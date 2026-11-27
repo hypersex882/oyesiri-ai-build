@@ -6,19 +6,20 @@ struct LoginView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var keyFocused: Bool
+    @State private var showDevStates = false
 
     var body: some View {
         ZStack {
             AppBackground()
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: 15) {
                     brand
                     loginCard
                     foot
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 34)
-                .padding(.bottom, 30)
+                .padding(.top, 18)
+                .padding(.bottom, 18)
                 .frame(maxWidth: 460)
                 .frame(maxWidth: .infinity)
             }
@@ -40,16 +41,16 @@ struct LoginView: View {
     // MARK: - Marca
 
     private var brand: some View {
-        VStack(spacing: 12) {
-            BrandMark(size: 72)
-            Wordmark(size: 30)
+        VStack(spacing: 9) {
+            BrandMark(size: 64)
+            Wordmark(size: 27)
             Text("OYE SIRI")
-                .font(.system(size: 11, weight: .bold))
-                .kerning(2.6)
+                .font(.system(size: 10, weight: .bold))
+                .kerning(2.4)
                 .foregroundStyle(Tokens.textSecondary)
             Text("ACCESS CONTROL")
-                .font(.system(size: 10, weight: .heavy))
-                .kerning(3.0)
+                .font(.system(size: 9.5, weight: .heavy))
+                .kerning(2.8)
                 .foregroundStyle(Tokens.textTertiary)
         }
     }
@@ -58,7 +59,7 @@ struct LoginView: View {
 
     private var loginCard: some View {
         HeroCard {
-            VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 11) {
                 Text("Acceso privado")
                     .font(Typography.cardTitle)
                     .foregroundStyle(Tokens.textPrimary)
@@ -230,17 +231,37 @@ struct LoginView: View {
     // MARK: - Pie
 
     private var foot: some View {
-        VStack(spacing: 12) {
-            Text("PROBAR ESTADOS")
-                .font(Typography.micro)
-                .kerning(1.2)
-                .foregroundStyle(Tokens.textTertiary)
-            HStack(spacing: 6) {
-                devChip("Verificando", .verifying)
-                devChip("Sin conexión", .offline)
-                devChip("Inválida", .invalid)
-                devChip("Éxito", .success)
+        VStack(spacing: 9) {
+            Button {
+                if reduceMotion {
+                    showDevStates.toggle()
+                } else {
+                    withAnimation(.easeInOut(duration: 0.18)) { showDevStates.toggle() }
+                }
+            } label: {
+                Text(showDevStates ? "OCULTAR ESTADOS" : "PROBAR ESTADOS")
+                    .font(Typography.micro)
+                    .kerning(1.2)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Tokens.surface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .frame(minHeight: 40)
+
+            if showDevStates {
+                HStack(spacing: 6) {
+                    devChip("Verificando", .verifying)
+                    devChip("Sin conexión", .offline)
+                    devChip("Inválida", .invalid)
+                    devChip("Éxito", .success)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             Text("Prototipo de interfaz · OYE SIRI v1. Datos de ejemplo. No modifica el sistema.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
@@ -250,9 +271,7 @@ struct LoginView: View {
                 .font(.system(size: 10, weight: .heavy))
                 .kerning(3.0)
                 .foregroundStyle(Tokens.textTertiary)
-                .padding(.top, 4)
         }
-        .padding(.top, 2)
     }
 
     private func devChip(_ title: String, _ step: LicenseStep) -> some View {

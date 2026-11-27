@@ -181,7 +181,6 @@ struct HoloArmView: View {
     private var hud: some View {
         VStack {
             HStack {
-                hudChip("HOLO ARMA")
                 Spacer()
                 hudChip(selectedArt.title)
             }

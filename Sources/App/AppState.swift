@@ -34,7 +34,7 @@ final class AppState: ObservableObject {
     @Published var udidAccessName: String = ""
     @Published var udidBusy: Bool = false
     @Published var voiceEnabled: Bool = false
-    @Published var selectedAim: AimType = .cabeza {
+    @Published var selectedAim: AimType = .none {
         didSet { preferences.selectedAimRaw = selectedAim.rawValue }
     }
     @Published var selectedHoloArt: HoloArt = .verde {
@@ -43,7 +43,7 @@ final class AppState: ObservableObject {
     @Published var selectedHoloGame: HoloGame = .normal {
         didSet { preferences.holoGameRaw = selectedHoloGame.rawValue }
     }
-    @Published var holoEnabled: Bool = true {
+    @Published var holoEnabled: Bool = false {
         didSet { preferences.holoEnabled = holoEnabled }
     }
 
@@ -106,10 +106,17 @@ final class AppState: ObservableObject {
         let stored = Preferences()
         self.themeMode = ThemeMode(rawValue: stored.themeRaw) ?? Preferences.defaultTheme
         self.language = AppLanguage(rawValue: stored.languageRaw) ?? Preferences.defaultLanguage
-        self.selectedAim = AimType(rawValue: stored.selectedAimRaw) ?? .cabeza
+        self.selectedAim = AimType(rawValue: stored.selectedAimRaw) ?? .none
         self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
         self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
         self.holoEnabled = stored.holoEnabled
+        if stored.selectionDefaultsVersion < 2 {
+            self.selectedAim = .none
+            self.holoEnabled = false
+            self.preferences.selectedAimRaw = AimType.none.rawValue
+            self.preferences.holoEnabled = false
+            self.preferences.selectionDefaultsVersion = 2
+        }
         self.device = MockData.device
         self.containers = (try? environment.containers.loadContainers()) ?? []
         self.logs = MockData.logSeed
@@ -578,6 +585,10 @@ final class AppState: ObservableObject {
 
     // MARK: - Activación real (paquetes .3106 + motor)
 
+    var hasActivationSelection: Bool {
+        selectedAim != .none || holoEnabled
+    }
+
     private var activationConfigKey: String {
         "\(selectedAim.rawValue)|\(holoEnabled ? selectedHoloArt.remoteToken : "none")|\(selectedHoloGame.title)"
     }
@@ -589,6 +600,12 @@ final class AppState: ObservableObject {
     /// Lanza la preparación en segundo plano cuando cambia la selección.
     /// Así al pulsar ACTIVAR en el 40% solo queda escribir (rápido).
     func scheduleActivationPrepare() {
+        guard hasActivationSelection else {
+            if !activationState.isActive && activationState != .unsupported("") {
+                activationState = .inactive
+            }
+            return
+        }
         guard !isDemoSession, remoteSession != nil else { return }
         guard activationState != .active, !activationState.isBusy else { return }
         guard engineIsSupported else {
@@ -643,6 +660,10 @@ final class AppState: ObservableObject {
             activationState = .unsupported(engineUnavailableMessage)
             return
         }
+        guard hasActivationSelection else {
+            activationState = .inactive
+            return
+        }
         let key = activationConfigKey
         if !force, preparedConfigKey == key, !preparedPackages.isEmpty {
             activationState = .ready
@@ -652,11 +673,16 @@ final class AppState: ObservableObject {
         aimSync = .syncing
         holoSync = .syncing
         do {
-            let aimPackage = try await RemoteControlService.shared.prepareAim(
-                aim: selectedAim.rawValue,
-                game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
-                session: session
-            )
+            let aimPackage: RemotePreparedPackage?
+            if selectedAim != .none {
+                aimPackage = try await RemoteControlService.shared.prepareAim(
+                    aim: selectedAim.rawValue,
+                    game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
+                    session: session
+                )
+            } else {
+                aimPackage = nil
+            }
             let holoPackage: RemotePreparedPackage?
             if holoEnabled {
                 holoPackage = try await RemoteControlService.shared.prepareHolo(
@@ -667,8 +693,13 @@ final class AppState: ObservableObject {
             } else {
                 holoPackage = nil
             }
-            var remotePackages: [RemotePreparedPackage] = [aimPackage]
+            var remotePackages: [RemotePreparedPackage] = []
+            if let aimPackage { remotePackages.append(aimPackage) }
             if let holoPackage { remotePackages.append(holoPackage) }
+            guard !remotePackages.isEmpty else {
+                activationState = .inactive
+                return
+            }
             let packages = try await Task.detached(priority: .userInitiated) { () throws -> [PreparedPatchPackage] in
                 var prepared: [PreparedPatchPackage] = []
                 if SandboxPatchEngine.shared.hasJournal, !SandboxPatchEngine.shared.isActive {
@@ -696,9 +727,10 @@ final class AppState: ObservableObject {
             self.activationState = .ready
             self.aimSync = .applied
             self.holoSync = holoEnabled ? .applied : .idle
-            let aimRules = packages.first?.project.rules.count ?? 0
-            let holoRules = packages.count > 1 ? packages[1].project.rules.count : 0
-            self.appendLog("AIM \(aimRules) reglas · Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
+            let aimRules = selectedAim == .none ? 0 : packages[0].project.rules.count
+            let holoStart = selectedAim == .none ? 0 : 1
+            let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
+            self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") · Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
             self.showToast("Listo · pulsa ACTIVAR en el 40%", style: .success)
             if self.preparedConfigKey != self.activationConfigKey {
@@ -734,6 +766,10 @@ final class AppState: ObservableObject {
         guard !activationState.isBusy, activationState != .active else { return }
         guard !isDemoSession, remoteSession != nil else {
             activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
+            return
+        }
+        guard hasActivationSelection else {
+            activationState = .failed("Selecciona al menos un Aim o un Holo antes de activar.")
             return
         }
         guard engineIsSupported else {

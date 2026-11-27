@@ -45,7 +45,7 @@ struct ActivationBar: View {
                         .font(.system(size: 10, weight: .heavy))
                         .kerning(1.1)
                         .foregroundStyle(stateColor)
-                    Text(t(state.activationState.detailKey))
+                    Text(state.hasActivationSelection ? t(state.activationState.detailKey) : t("Selecciona un Aim o un Holo para preparar el paquete."))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -84,8 +84,8 @@ struct ActivationBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(state.activationState.isBusy || state.activationState.isActive)
-        .opacity(state.activationState.isBusy || state.activationState.isActive ? 0.55 : 1)
+        .disabled(state.activationState.isBusy || state.activationState.isActive || !state.hasActivationSelection)
+        .opacity(state.activationState.isBusy || state.activationState.isActive || !state.hasActivationSelection ? 0.55 : 1)
     }
 
     private var deactivateButton: some View {

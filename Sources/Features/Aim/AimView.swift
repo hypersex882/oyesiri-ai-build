@@ -5,6 +5,7 @@ import UIKit
 
 /// Tipos de AIM (los mismos del Estudio: cabeza, cuello, pecho, drag y balas mágicas).
 enum AimType: String, CaseIterable, Identifiable {
+    case none
     case cabeza
     case cuello
     case pecho
@@ -15,6 +16,7 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .none: return "None"
         case .cabeza: return "Cabeza"
         case .cuello: return "Cuello"
         case .pecho: return "Pecho"
@@ -25,6 +27,7 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
+        case .none: return "sin AIM"
         case .cabeza: return "sobre la cabeza"
         case .cuello: return "al cuello"
         case .pecho: return "al pecho"
@@ -35,6 +38,7 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .none: return "Sin AIM: no se aplicará ningún parche de puntería."
         case .cabeza: return "El punto de mira se coloca por encima de la cabeza real del avatar."
         case .cuello: return "El punto de mira cae en el cuello, a la altura de la cabeza real."
         case .pecho: return "El punto de mira apunta al pecho, entre la columna y el cuello."
@@ -46,6 +50,7 @@ enum AimType: String, CaseIterable, Identifiable {
     /// Posición del check dentro de la tarjeta (0...1).
     var checkAnchor: CGPoint {
         switch self {
+        case .none: return CGPoint(x: 0.5, y: 0.92)
         case .cabeza: return CGPoint(x: 0.13, y: 0.155)
         case .cuello: return CGPoint(x: 0.82, y: 0.205)
         case .pecho: return CGPoint(x: 0.11, y: 0.465)
@@ -57,6 +62,7 @@ enum AimType: String, CaseIterable, Identifiable {
     /// Punto del avatar al que apunta la línea del check (0...1).
     var targetAnchor: CGPoint {
         switch self {
+        case .none: return CGPoint(x: 0.5, y: 0.92)
         case .cabeza: return CGPoint(x: 0.50, y: 0.165)
         case .cuello: return CGPoint(x: 0.50, y: 0.235)
         case .pecho: return CGPoint(x: 0.50, y: 0.345)
@@ -108,7 +114,7 @@ struct AimView: View {
     }
 
     private static var launchAim: AimType {
-        launchAimArg ?? .cabeza
+        launchAimArg ?? .none
     }
 
     var body: some View {
@@ -237,7 +243,7 @@ struct AimView: View {
 
     private func zoneOverlay(in size: CGSize) -> some View {
         ZStack {
-            ForEach(AimType.allCases) { option in
+            ForEach(AimType.allCases.filter { $0 != .none }) { option in
                 connectorLine(for: option, in: size)
             }
             ForEach(AimType.allCases) { option in

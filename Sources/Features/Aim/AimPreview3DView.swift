@@ -335,6 +335,12 @@ struct AimPreview3DView: UIViewRepresentable {
             guard currentAim != aim else { return }
             currentAim = aim
 
+            if aim == .none {
+                crosshair.isHidden = true
+                crosshair.removeAllActions()
+                return
+            }
+            crosshair.isHidden = false
             crosshair.removeAction(forKey: dragKey)
             SCNTransaction.begin()
             SCNTransaction.animationDuration = 0.16
@@ -398,6 +404,8 @@ struct AimPreview3DView: UIViewRepresentable {
 
         private func position(for aim: AimType) -> SCNVector3 {
             switch aim {
+            case .none:
+                return SCNVector3(0, 1.2, 0.2)
             case .cabeza:
                 return SCNVector3(0, 1.86, 0.24)
             case .cuello:

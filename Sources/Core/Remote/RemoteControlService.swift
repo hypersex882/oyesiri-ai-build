@@ -213,7 +213,7 @@ final class RemoteControlService {
             return try await perform(with: AuthService.shared.cookies(for: session))
         } catch {
             // El enlace firmado puede no necesitar cookies; reintento limpio.
-            return try await perform(with: [])
+            return try await perform(with: [:])
         }
     }
 

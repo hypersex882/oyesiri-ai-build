@@ -51,7 +51,7 @@ final class AppState: ObservableObject {
     @Published var accessStatus: AccessStatus = .ready
     @Published var containers: [AppContainer]
     @Published var logs: [LogEntry]
-    @Published var patches: [EnginePatchProject]
+    @Published var patches: [PatchProject]
     @Published var patchFilter: PatchFilter = .all
     @Published var wallpapers: [WallpaperPackage]
     @Published var cacheGroups: [CacheGroup]
@@ -221,7 +221,7 @@ final class AppState: ObservableObject {
         return container.folders.first(where: { $0.id == id })
     }
 
-    var filteredPatches: [EnginePatchProject] {
+    var filteredPatches: [PatchProject] {
         switch patchFilter {
         case .all: return patches
         case .saved: return patches.filter { $0.status == .saved }
@@ -713,7 +713,7 @@ final class AppState: ObservableObject {
 
     // MARK: - Riesgo (aplicar / restaurar / reset)
 
-    func requestApply(_ patch: EnginePatchProject) {
+    func requestApply(_ patch: PatchProject) {
         present(.risk(RiskRequest(
             id: UUID(),
             title: "Antes de aplicar",
@@ -724,7 +724,7 @@ final class AppState: ObservableObject {
         )))
     }
 
-    func requestRestore(_ patch: EnginePatchProject) {
+    func requestRestore(_ patch: PatchProject) {
         present(.risk(RiskRequest(
             id: UUID(),
             title: "Restaurar originales",

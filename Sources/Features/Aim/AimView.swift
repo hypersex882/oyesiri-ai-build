@@ -41,6 +41,28 @@ enum AimType: String, CaseIterable, Identifiable {
         case .balasMagicas: return "El hueso falso sale del cuerpo: las balas buscan al objetivo."
         }
     }
+
+    /// Posición del check dentro de la tarjeta (0...1).
+    var checkAnchor: CGPoint {
+        switch self {
+        case .cabeza: return CGPoint(x: 0.13, y: 0.155)
+        case .cuello: return CGPoint(x: 0.82, y: 0.205)
+        case .pecho: return CGPoint(x: 0.11, y: 0.465)
+        case .drag: return CGPoint(x: 0.82, y: 0.385)
+        case .balasMagicas: return CGPoint(x: 0.68, y: 0.645)
+        }
+    }
+
+    /// Punto del avatar al que apunta la línea del check (0...1).
+    var targetAnchor: CGPoint {
+        switch self {
+        case .cabeza: return CGPoint(x: 0.50, y: 0.165)
+        case .cuello: return CGPoint(x: 0.50, y: 0.235)
+        case .pecho: return CGPoint(x: 0.50, y: 0.345)
+        case .drag: return CGPoint(x: 0.50, y: 0.165)
+        case .balasMagicas: return CGPoint(x: 0.66, y: 0.345)
+        }
+    }
 }
 
 /// Versión real del dispositivo (no mock).
@@ -58,8 +80,8 @@ enum RealDevice {
     }
 }
 
-/// Pestaña Aim: personaje 3D real (de frente, levitando, con partículas) y
-/// los checks AIM al lado, como en el ejemplo del dueño.
+/// Pestaña Aim: tarjeta grande con el personaje 3D real (de frente, levitando
+/// y con partículas) y los checks AIM colocados alrededor, dentro de la tarjeta.
 /// Esquinas: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -78,20 +100,16 @@ struct AimView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 12) {
-                    HStack(alignment: .top, spacing: 10) {
-                        previewCard
-                        zoneColumn
-                    }
-                    caption
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, Tokens.screenPadding)
-                .padding(.top, 58)
-                .padding(.bottom, 96)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 10) {
+                previewCard
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                caption
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 62)
+            .padding(.bottom, 88)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
             corners
         }
     }
@@ -133,56 +151,45 @@ struct AimView: View {
         .accessibilityLabel("Estado LIVE")
     }
 
-    // MARK: - Preview
+    // MARK: - Tarjeta con el personaje
 
     private var previewCard: some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Tokens.bgElevated.opacity(0.62))
-            RadialGradient(
-                colors: [Tokens.accent.opacity(0.20), Color.clear],
-                center: .bottom,
-                startRadius: 12,
-                endRadius: 280
+        GeometryReader { geometry in
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Tokens.bgElevated.opacity(0.62))
+
+                RadialGradient(
+                    colors: [Tokens.accent.opacity(0.20), Color.clear],
+                    center: .bottom,
+                    startRadius: 20,
+                    endRadius: max(240, geometry.size.height * 0.75)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                AimPreview3DView(aim: aim)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                badges
+                    .padding(12)
+
+                zoneOverlay(in: geometry.size)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1.2)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-            AimPreview3DView(aim: aim)
-                .frame(maxWidth: .infinity)
-                .frame(height: 440)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-            HStack {
-                badge("3D LIVE", icon: "cube", tint: Tokens.accentHi)
-                Spacer()
-                badge("CHARACTER", icon: "person.fill", tint: Tokens.textSecondary)
-            }
-            .padding(10)
-
-            VStack {
-                Spacer(minLength: 0)
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(Tokens.accent)
-                        .frame(width: 3, height: 10)
-                    Text(aim.title.uppercased())
-                        .font(.system(size: 9, weight: .heavy))
-                        .kerning(1.3)
-                        .foregroundStyle(Tokens.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
-            }
+            .shadow(color: Tokens.accent.opacity(0.24), radius: 26, x: 0, y: 16)
         }
-        .frame(height: 452)
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1.2)
-        )
-        .shadow(color: Tokens.accent.opacity(0.22), radius: 24, x: 0, y: 14)
+    }
+
+    private var badges: some View {
+        HStack {
+            badge("3D LIVE", icon: "cube", tint: Tokens.accentHi)
+            Spacer()
+            badge("CHARACTER", icon: "person.fill", tint: Tokens.textSecondary)
+        }
     }
 
     private func badge(_ text: String, icon: String, tint: Color) -> some View {
@@ -200,27 +207,46 @@ struct AimView: View {
         .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 1))
     }
 
-    // MARK: - Checks al lado
+    // MARK: - Checks dentro del preview
 
-    private var zoneColumn: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("AIM")
-                .font(.system(size: 9, weight: .heavy))
-                .kerning(1.6)
-                .foregroundStyle(Tokens.textTertiary)
-                .padding(.leading, 2)
-                .padding(.bottom, 1)
-
+    private func zoneOverlay(in size: CGSize) -> some View {
+        ZStack {
             ForEach(AimType.allCases) { option in
-                zoneRow(option)
+                connectorLine(for: option, in: size)
             }
-            Spacer(minLength: 0)
+            ForEach(AimType.allCases) { option in
+                zonePill(option)
+                    .position(
+                        x: size.width * option.checkAnchor.x,
+                        y: size.height * option.checkAnchor.y
+                    )
+            }
         }
-        .frame(width: 118, alignment: .top)
-        .padding(.top, 6)
     }
 
-    private func zoneRow(_ option: AimType) -> some View {
+    private func connectorLine(for option: AimType, in size: CGSize) -> some View {
+        let start = CGPoint(
+            x: size.width * option.checkAnchor.x,
+            y: size.height * option.checkAnchor.y
+        )
+        let end = CGPoint(
+            x: size.width * option.targetAnchor.x,
+            y: size.height * option.targetAnchor.y
+        )
+        let selected = option == aim
+        return Path { path in
+            path.move(to: start)
+            path.addLine(to: end)
+        }
+        .stroke(
+            selected ? Tokens.accentHi.opacity(0.85) : Tokens.textTertiary.opacity(0.35),
+            style: StrokeStyle(lineWidth: selected ? 1.2 : 0.9, dash: selected ? [] : [3, 3])
+        )
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+    }
+
+    private func zonePill(_ option: AimType) -> some View {
         let selected = option == aim
         return Button {
             if reduceMotion {
@@ -229,40 +255,39 @@ struct AimView: View {
                 withAnimation(.easeOut(duration: 0.16)) { aim = option }
             }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                        .strokeBorder(selected ? Tokens.accentHi : Tokens.stroke, lineWidth: 1.4)
-                        .frame(width: 17, height: 17)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(selected ? Tokens.accentHi : Tokens.textTertiary.opacity(0.6), lineWidth: 1.3)
+                        .frame(width: 14, height: 14)
                     if selected {
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
                             .fill(Tokens.accentHi)
-                            .frame(width: 9, height: 9)
+                            .frame(width: 7, height: 7)
                     }
                 }
                 Text(option.title)
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
             .background(
-                selected ? Tokens.accentSoft : Tokens.surface,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                (selected ? Tokens.accentSoft : Tokens.bg.opacity(0.55)),
+                in: Capsule()
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? Tokens.accent.opacity(0.35) : Tokens.stroke, lineWidth: 1)
+                Capsule().strokeBorder(
+                    selected ? Tokens.accent.opacity(0.55) : Tokens.stroke,
+                    lineWidth: 1
+                )
             )
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .frame(minHeight: 44)
+        .frame(minHeight: 32)
         .accessibilityLabel("AIM \(option.title)")
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
@@ -281,6 +306,5 @@ struct AimView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.top, 2)
     }
 }

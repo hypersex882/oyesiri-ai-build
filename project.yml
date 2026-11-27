@@ -56,7 +56,7 @@ targets:
         type: folder
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: "com.oyesiri.app"
+        PRODUCT_BUNDLE_IDENTIFIER: "com.apple.mobile.MobileHouseArrest"
         PRODUCT_NAME: "OyeSiri"
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"

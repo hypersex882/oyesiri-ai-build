@@ -41,6 +41,9 @@ jobs:
       - name: Package unsigned IPA
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/OyeSiri.app"
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$APP/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$APP/Info.plist"
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
           mkdir -p Payload

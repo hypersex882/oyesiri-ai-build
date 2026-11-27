@@ -27,7 +27,7 @@ final class ActivationSoundPlayer {
                 try session.setCategory(
                     .playAndRecord,
                     mode: .measurement,
-                    options: [.defaultToSpeaker, .duckOthers, .allowBluetooth]
+                    options: [.defaultToSpeaker, .mixWithOthers, .allowBluetooth]
                 )
             } else {
                 try session.setCategory(.playback, mode: .default, options: [.duckOthers])

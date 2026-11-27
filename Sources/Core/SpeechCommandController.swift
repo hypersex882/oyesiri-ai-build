@@ -1,10 +1,14 @@
 import AVFoundation
 import Foundation
 import Speech
+import UIKit
 
-/// Reconocimiento de voz en la app para los comandos «activar» y «desactivar».
-/// Solo escucha mientras OYE SIRI está en primer plano (iOS no permite micrófono
-/// continuo en segundo plano).
+/// Reconocimiento de voz de «activar» y «desactivar».
+///
+/// Con `UIBackgroundModes: audio` mantiene una sesión de audio activa y un
+/// reproductor silencioso en bucle para no ser suspendida al abrir Free Fire.
+/// Si el reconocimiento se corta (límite de Apple o interrupción), se reinicia
+/// solo mientras el usuario mantenga la voz activada.
 final class SpeechCommandController: ObservableObject {
     @Published private(set) var isListening = false
     @Published private(set) var statusMessage: String?
@@ -14,11 +18,22 @@ final class SpeechCommandController: ObservableObject {
     private var audioEngine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
+    private var keepAlivePlayer: AVAudioPlayer?
+    private var restartWorkItem: DispatchWorkItem?
+    private var observers: [NSObjectProtocol] = []
     private var lastCommandDate = Date.distantPast
     private var handler: ((VoiceCommand) -> Void)?
+    private var wantsListening = false
 
     init() {
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: "es-ES"))
+        registerAudioObservers()
+    }
+
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        restartWorkItem?.cancel()
+        keepAlivePlayer?.stop()
     }
 
     // MARK: - Permisos
@@ -41,18 +56,44 @@ final class SpeechCommandController: ObservableObject {
     // MARK: - Escucha
 
     func start(handler: @escaping (VoiceCommand) -> Void) {
-        guard !isListening else { return }
         self.handler = handler
+        wantsListening = true
+        startRecognition()
+    }
+
+    func stop(message: String? = nil) {
+        wantsListening = false
+        restartWorkItem?.cancel()
+        restartWorkItem = nil
+        cleanupRecognition()
+        keepAlivePlayer?.stop()
+        keepAlivePlayer = nil
+        isListening = false
+        statusMessage = message
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    // MARK: - Motor de reconocimiento
+
+    private func startRecognition() {
+        guard wantsListening else { return }
         guard let recognizer, recognizer.isAvailable else {
             statusMessage = "Reconocimiento de voz no disponible en este dispositivo."
+            scheduleRestart(after: 3.0)
             return
         }
+        cleanupRecognition()
         do {
-            let audio = AVAudioEngine()
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers, .allowBluetooth])
+            try session.setCategory(
+                .playAndRecord,
+                mode: .measurement,
+                options: [.mixWithOthers, .allowBluetooth, .defaultToSpeaker]
+            )
             try session.setActive(true, options: .notifyOthersOnDeactivation)
+            startKeepAlive()
 
+            let audio = AVAudioEngine()
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
             if recognizer.supportsOnDeviceRecognition {
@@ -71,21 +112,33 @@ final class SpeechCommandController: ObservableObject {
 
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 guard let self else { return }
-                if let result {
-                    self.inspect(result.bestTranscription.formattedString)
-                }
-                if let error {
-                    self.stop(message: "Micrófono detenido: \(error.localizedDescription)")
+                DispatchQueue.main.async {
+                    if let result {
+                        self.inspect(result.bestTranscription.formattedString)
+                    }
+                    if error != nil {
+                        // El reconocimiento continuo de iOS termina tras un rato o
+                        // se corta al pasar a segundo plano. Se reinicia solo.
+                        self.cleanupRecognition()
+                        if self.wantsListening {
+                            self.scheduleRestart(after: 1.2)
+                        }
+                    }
                 }
             }
             isListening = true
             statusMessage = "Escuchando… di «activar» o «desactivar»"
         } catch {
-            stop(message: "No se pudo iniciar el micrófono.")
+            isListening = false
+            statusMessage = "Micrófono no disponible. Reintentando…"
+            cleanupRecognition()
+            if wantsListening {
+                scheduleRestart(after: 2.0)
+            }
         }
     }
 
-    func stop(message: String? = nil) {
+    private func cleanupRecognition() {
         audioEngine?.stop()
         if let audioEngine {
             audioEngine.inputNode.removeTap(onBus: 0)
@@ -96,12 +149,94 @@ final class SpeechCommandController: ObservableObject {
         request = nil
         audioEngine = nil
         isListening = false
-        if let message {
-            statusMessage = message
-        } else {
-            statusMessage = nil
+    }
+
+    private func scheduleRestart(after delay: TimeInterval) {
+        restartWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.wantsListening else { return }
+            self.startRecognition()
         }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        restartWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    // MARK: - Audio en segundo plano
+
+    private func startKeepAlive() {
+        guard keepAlivePlayer == nil else { return }
+        let url = Bundle.main.url(forResource: "keepalive", withExtension: "wav", subdirectory: "Sounds")
+            ?? Bundle.main.url(forResource: "keepalive", withExtension: "wav")
+        guard let url, let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        player.numberOfLoops = -1
+        player.volume = 0.015
+        player.prepareToPlay()
+        player.play()
+        keepAlivePlayer = player
+    }
+
+    private func registerAudioObservers() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self, self.wantsListening else { return }
+            guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .ended {
+                self.scheduleRestart(after: 0.8)
+            }
+        })
+        observers.append(center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.wantsListening else { return }
+            self.ensureBackgroundAudio()
+            if self.task == nil {
+                self.scheduleRestart(after: 0.5)
+            }
+        })
+        observers.append(center.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.wantsListening else { return }
+            self.ensureBackgroundAudio()
+            if self.task == nil {
+                self.scheduleRestart(after: 0.3)
+            }
+        })
+        observers.append(center.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.wantsListening else { return }
+            self.keepAlivePlayer = nil
+            self.scheduleRestart(after: 0.6)
+        })
+    }
+
+    private func ensureBackgroundAudio() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(
+            .playAndRecord,
+            mode: .measurement,
+            options: [.mixWithOthers, .allowBluetooth, .defaultToSpeaker]
+        )
+        try? session.setActive(true, options: .notifyOthersOnDeactivation)
+        startKeepAlive()
+        if audioEngine?.isRunning != true {
+            isListening = false
+            if wantsListening {
+                scheduleRestart(after: 0.3)
+            }
+        }
     }
 
     // MARK: - Detección del comando

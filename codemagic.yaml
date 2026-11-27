@@ -35,6 +35,9 @@ workflows:
             PROVISIONING_PROFILE_SPECIFIER=""
           APP_PATH="build/Build/Products/Release-iphoneos/OyeSiri.app"
           test -d "$APP_PATH"
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$APP_PATH/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$APP_PATH/Info.plist"
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa

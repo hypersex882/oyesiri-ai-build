@@ -109,6 +109,8 @@ struct HoloArmView: View {
     }
 
     private var holoStatusText: String? {
+        if !state.holoEnabled { return t("Sin holograma: se aplicará solo el AIM.") }
+
         guard state.remoteSession != nil, !state.isDemoSession else { return nil }
         switch state.holoSync {
         case .idle:
@@ -123,6 +125,7 @@ struct HoloArmView: View {
     }
 
     private var holoStatusIcon: String {
+        if !state.holoEnabled { return "slash.circle" }
         switch state.holoSync {
         case .idle: return "checkmark.circle"
         case .syncing: return "arrow.triangle.2.circlepath"
@@ -132,6 +135,7 @@ struct HoloArmView: View {
     }
 
     private var holoStatusTint: Color {
+        if !state.holoEnabled { return Tokens.textTertiary }
         switch state.holoSync {
         case .idle: return Tokens.textTertiary
         case .syncing: return Tokens.accentHi
@@ -175,18 +179,34 @@ struct HoloArmView: View {
             HStack {
                 SectionLabel(text: t("VISTA PREVIA"))
                 Spacer()
-                Text(selectedArt.title)
+                Text(state.holoEnabled ? selectedArt.title : t("SIN HOLO"))
                     .font(.system(size: 9, weight: .heavy))
                     .kerning(1.0)
-                    .foregroundStyle(selectedArt.accent)
+                    .foregroundStyle(state.holoEnabled ? selectedArt.accent : Tokens.textTertiary)
             }
 
             ZStack(alignment: .topLeading) {
                 Color(red: 0.015, green: 0.02, blue: 0.04)
-                HoloArtImage(asset: selectedArt.asset)
-                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                scanlineOverlay
-                hud
+                if state.holoEnabled {
+                    HoloArtImage(asset: selectedArt.asset)
+                        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    scanlineOverlay
+                    hud
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "slash.circle")
+                            .font(.system(size: 30, weight: .light))
+                            .foregroundStyle(Tokens.textTertiary)
+                        Text(t("SIN HOLO"))
+                            .font(.system(size: 10, weight: .heavy))
+                            .kerning(1.4)
+                            .foregroundStyle(Tokens.textTertiary)
+                        Text(t("Solo se aplicará el AIM seleccionado."))
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(Tokens.textTertiary.opacity(0.8))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -194,10 +214,10 @@ struct HoloArmView: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1.1)
             )
-            .shadow(color: selectedArt.accent.opacity(0.28), radius: 22, x: 0, y: 12)
+            .shadow(color: (state.holoEnabled ? selectedArt.accent : Color.black).opacity(0.28), radius: 22, x: 0, y: 12)
 
             HStack(spacing: 10) {
-                metaTag("ARTE", selectedArt.title)
+                metaTag("ARTE", state.holoEnabled ? selectedArt.title : t("NINGUNO"))
                 metaTag("JUEGO", selectedGame.title)
             }
 
@@ -305,6 +325,7 @@ struct HoloArmView: View {
                 columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
                 spacing: 8
             ) {
+                noHoloCard
                 ForEach(HoloArt.allCases) { art in
                     artCard(art)
                 }
@@ -312,10 +333,72 @@ struct HoloArmView: View {
         }
     }
 
-    private func artCard(_ art: HoloArt) -> some View {
-        let selected = art == selectedArt
+    private var noHoloCard: some View {
+        let selected = !state.holoEnabled
         return Button {
+            state.holoEnabled = false
+            state.scheduleActivationPrepare()
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    ZStack {
+                        Color(red: 0.035, green: 0.03, blue: 0.05)
+                        VStack(spacing: 4) {
+                            Image(systemName: "slash.circle")
+                                .font(.system(size: 18, weight: .light))
+                                .foregroundStyle(Tokens.textTertiary)
+                            Text(t("SIN HOLO"))
+                                .font(.system(size: 7, weight: .heavy))
+                                .kerning(0.8)
+                                .foregroundStyle(Tokens.textTertiary)
+                        }
+                    }
+                    .frame(height: 64)
+                    .frame(maxWidth: .infinity)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 7, weight: .black))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 15, height: 15)
+                            .background(Tokens.accent, in: Circle())
+                            .padding(4)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8)
+                )
+                Text(t("NINGUNO"))
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .kerning(0.4)
+                    .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity)
+            .background(
+                selected ? Tokens.accentSoft : Tokens.surface,
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(selected ? Tokens.accent.opacity(0.75) : Tokens.stroke, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t("Sin holograma"))
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
+    }
+
+    private func artCard(_ art: HoloArt) -> some View {
+        let selected = state.holoEnabled && art == selectedArt
+        return Button {
+            state.holoEnabled = true
             withAnimation(.easeOut(duration: 0.16)) { selectedArt = art }
+            state.scheduleActivationPrepare()
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .topTrailing) {

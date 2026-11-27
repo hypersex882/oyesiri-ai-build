@@ -43,6 +43,9 @@ final class AppState: ObservableObject {
     @Published var selectedHoloGame: HoloGame = .normal {
         didSet { preferences.holoGameRaw = selectedHoloGame.rawValue }
     }
+    @Published var holoEnabled: Bool = true {
+        didSet { preferences.holoEnabled = holoEnabled }
+    }
 
     /// Control de comandos de voz («activar» / «desactivar»).
     let speech = SpeechCommandController()
@@ -106,6 +109,7 @@ final class AppState: ObservableObject {
         self.selectedAim = AimType(rawValue: stored.selectedAimRaw) ?? .cabeza
         self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
         self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
+        self.holoEnabled = stored.holoEnabled
         self.device = MockData.device
         self.containers = (try? environment.containers.loadContainers()) ?? []
         self.logs = MockData.logSeed
@@ -575,7 +579,7 @@ final class AppState: ObservableObject {
     // MARK: - Activación real (paquetes .3106 + motor)
 
     private var activationConfigKey: String {
-        "\(selectedAim.rawValue)|\(selectedHoloArt.remoteToken)|\(selectedHoloGame.title)"
+        "\(selectedAim.rawValue)|\(holoEnabled ? selectedHoloArt.remoteToken : "none")|\(selectedHoloGame.title)"
     }
 
     private var engineIsSupported: Bool {
@@ -653,17 +657,24 @@ final class AppState: ObservableObject {
                 game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
                 session: session
             )
-            let holoPackage = try await RemoteControlService.shared.prepareHolo(
-                art: selectedHoloArt,
-                game: selectedHoloGame,
-                session: session
-            )
+            let holoPackage: RemotePreparedPackage?
+            if holoEnabled {
+                holoPackage = try await RemoteControlService.shared.prepareHolo(
+                    art: selectedHoloArt,
+                    game: selectedHoloGame,
+                    session: session
+                )
+            } else {
+                holoPackage = nil
+            }
+            var remotePackages: [RemotePreparedPackage] = [aimPackage]
+            if let holoPackage { remotePackages.append(holoPackage) }
             let packages = try await Task.detached(priority: .userInitiated) { () throws -> [PreparedPatchPackage] in
                 var prepared: [PreparedPatchPackage] = []
                 if SandboxPatchEngine.shared.hasJournal, !SandboxPatchEngine.shared.isActive {
                     SandboxPatchEngine.shared.discardPrepared()
                 }
-                for remote in [aimPackage, holoPackage] {
+                for remote in remotePackages {
                     let decoded = try PatchPackageCodec.decode(remote.data, password: nil)
                     guard !decoded.project.rules.isEmpty else {
                         throw PatchEngineError.invalidPackage
@@ -684,7 +695,10 @@ final class AppState: ObservableObject {
             self.preparedConfigKey = key
             self.activationState = .ready
             self.aimSync = .applied
-            self.holoSync = .applied
+            self.holoSync = holoEnabled ? .applied : .idle
+            let aimRules = packages.first?.project.rules.count ?? 0
+            let holoRules = packages.count > 1 ? packages[1].project.rules.count : 0
+            self.appendLog("AIM \(aimRules) reglas · Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
             self.showToast("Listo · pulsa ACTIVAR en el 40%", style: .success)
             if self.preparedConfigKey != self.activationConfigKey {
@@ -855,7 +869,8 @@ final class AppState: ObservableObject {
                     self?.handleVoiceCommand(command)
                 }
             }
-            self.appendLog("Comandos de voz activados", kind: .info)
+            self.appendLog("Comandos de voz activados (siguen en segundo plano)", kind: .info)
+            self.showToast("Voz activa · sigue escuchando en Free Fire", style: .success)
         }
     }
 

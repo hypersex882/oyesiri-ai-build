@@ -170,6 +170,7 @@ struct AimPreview3DView: UIViewRepresentable {
             sparks.birthLocation = .volume
             sparks.blendMode = .additive
             sparks.isAffectedByGravity = false
+            sparks.particleImage = softParticleImage()
             node.addParticleSystem(sparks)
 
             let glow = SCNParticleSystem()
@@ -188,6 +189,7 @@ struct AimPreview3DView: UIViewRepresentable {
             glow.birthLocation = .surface
             glow.blendMode = .additive
             glow.isAffectedByGravity = false
+            glow.particleImage = softParticleImage()
             let glowNode = SCNNode()
             glowNode.position = SCNVector3(0, 0.05, 0)
             glowNode.addParticleSystem(glow)
@@ -197,10 +199,36 @@ struct AimPreview3DView: UIViewRepresentable {
             return node
         }
 
+        private func softParticleImage() -> UIImage {
+            let size = CGSize(width: 64, height: 64)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            return renderer.image { context in
+                let colors = [
+                    UIColor.white.withAlphaComponent(0).cgColor,
+                    UIColor.white.withAlphaComponent(0.9).cgColor,
+                    UIColor.white.withAlphaComponent(0).cgColor
+                ]
+                guard let gradient = CGGradient(
+                    colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                    colors: colors as CFArray,
+                    locations: [0.0, 0.4, 1.0]
+                ) else { return }
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                context.cgContext.drawRadialGradient(
+                    gradient,
+                    startCenter: center,
+                    startRadius: 0,
+                    endCenter: center,
+                    endRadius: size.width / 2,
+                    options: []
+                )
+            }
+        }
+
         private func levitateAction() -> SCNAction {
-            let up = SCNAction.moveBy(x: 0, y: 0.055, z: 0, duration: 1.9)
+            let up = SCNAction.moveBy(x: 0, y: 0.075, z: 0, duration: 2.0)
             up.timingMode = .easeInEaseOut
-            let down = SCNAction.moveBy(x: 0, y: -0.055, z: 0, duration: 1.9)
+            let down = SCNAction.moveBy(x: 0, y: -0.075, z: 0, duration: 2.0)
             down.timingMode = .easeInEaseOut
             return .repeatForever(.sequence([up, down]))
         }

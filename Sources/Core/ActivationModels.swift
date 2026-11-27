@@ -58,6 +58,11 @@ enum ActivationState: Equatable {
     }
 }
 
+enum LoginStage {
+    case license
+    case udid
+}
+
 enum VoiceCommand {
     case activate
     case deactivate

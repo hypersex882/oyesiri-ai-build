@@ -19,7 +19,11 @@ struct LoginView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     brand
-                    loginCard
+                    if state.loginStage == .udid {
+                        udidStepCard
+                    } else {
+                        loginCard
+                    }
                     foot
                 }
                 .padding(.horizontal, 22)
@@ -42,7 +46,6 @@ struct LoginView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: state.toast?.id)
         .onAppear(perform: startGlow)
-        .onAppear { state.refreshUDIDAccess() }
     }
 
     private func startGlow() {
@@ -91,6 +94,7 @@ struct LoginView: View {
     private var loginCard: some View {
         VStack(alignment: .leading, spacing: 13) {
             statusBanner
+            stepHeader(current: 1)
 
             Text(t("Acceso privado"))
                 .font(.system(size: 24, weight: .heavy))
@@ -124,8 +128,6 @@ struct LoginView: View {
             .disabled(state.licenseStep == .verifying)
 
             buyButton
-
-            udidCard
 
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "lock.shield.fill")
@@ -172,114 +174,238 @@ struct LoginView: View {
         .shadow(color: Color(red: 0.35, green: 0.30, blue: 1.0).opacity(0.22), radius: 26, x: 0, y: 14)
     }
 
-    private var udidCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
-                Image(systemName: "iphone.gen3")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Tokens.accentHi)
-                Text(t("ACCESO AL ESTUDIO POR UDID"))
-                    .font(.system(size: 10, weight: .heavy))
-                    .kerning(1.1)
-                    .foregroundStyle(Tokens.textSecondary)
-                Spacer(minLength: 0)
-                statusPill
-            }
+    // MARK: - Paso 2 · UDID
 
-            Text(t("Envía este UDID al dueño del Estudio. Cuando lo apruebe, tu licencia podrá abrir sesión."))
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary)
+    private var udidStepCard: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            statusBanner
+            stepHeader(current: 2)
+
+            Text(t("Verifica tu dispositivo"))
+                .font(.system(size: 24, weight: .heavy))
+                .foregroundStyle(Tokens.textPrimary)
+
+            Text(t("Licencia verificada. Pega el UDID de este iPhone para abrir la sesión del Estudio."))
+                .font(Typography.body)
+                .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                Text(DeviceUDID.display)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Tokens.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                    .textSelection(.enabled)
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Tokens.success)
+                Text(t("Licencia") + " · " + (state.verifiedLicensePlan.isEmpty ? t("verificada") : state.verifiedLicensePlan))
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textSecondary)
                 Spacer(minLength: 0)
-                Button {
-                    state.copyDeviceUDID()
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Tokens.accentHi)
-                        .frame(width: 32, height: 32)
-                        .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("Copiar UDID"))
+                Text(RemoteConfig.maskLicenseKey(state.licenseKey))
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Tokens.textTertiary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Tokens.stroke, lineWidth: 1)
-            )
+            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                Text(t("Pega el UDID que te muestra udid.tech. Debe ser el de este iPhone."))
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 Button {
-                    state.requestUDIDAccess()
+                    if let url = URL(string: "https://udid.tech/") {
+                        UIApplication.shared.open(url)
+                    }
                 } label: {
-                    Text(t("Solicitar aprobación"))
-                        .font(.system(size: 11, weight: .heavy))
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 38)
-                        .background(Tokens.buttonGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(t("Obtener UDID"))
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .kerning(0.4)
+                    }
+                    .foregroundStyle(Tokens.accentHi)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(Tokens.accentSoft, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Tokens.accent.opacity(0.3), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .disabled(state.udidBusy)
+            }
 
+            udidField
+
+            if state.udidAccessStatus == "pending" {
+                InlineBanner(
+                    kind: .warn,
+                    title: t("UDID PENDIENTE"),
+                    message: t("El dueño del Estudio debe aprobar tu UDID. Puedes comprobarlo ahora.")
+                )
+            } else if state.udidAccessStatus == "denied" {
+                InlineBanner(
+                    kind: .error,
+                    title: t("UDID DENEGADO"),
+                    message: t("El dueño del Estudio denegó este UDID. Contacta con soporte.")
+                )
+            } else if state.udidAccessStatus == "approved" {
+                InlineBanner(
+                    kind: .ok,
+                    title: t("UDID APROBADO"),
+                    message: t("Tu dispositivo está aprobado. Pulsa «Verificar y entrar».")
+                )
+            }
+
+            if state.udidBusy {
+                HStack(spacing: 8) {
+                    ProgressView().tint(Tokens.accentHi)
+                    Text(t("Verificando dispositivo…"))
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+            }
+
+            PrimaryButton(t("Verificar y entrar"), systemImage: "checkmark.shield.fill") {
+                state.submitUDID()
+            }
+            .disabled(state.udidBusy || state.udidInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            HStack(spacing: 10) {
                 Button {
                     state.refreshUDIDAccess(showToast: true)
                 } label: {
-                    Text(t("Comprobar"))
+                    Text(t("Comprobar aprobación"))
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Tokens.textPrimary)
-                        .frame(minWidth: 88, minHeight: 38)
-                        .background(Tokens.surfaceStrong, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(Tokens.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 40)
+                        .background(Tokens.surfaceStrong, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(Tokens.stroke, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.backToLicense()
+                } label: {
+                    Text(t("Volver"))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Tokens.textSecondary)
+                        .frame(minWidth: 86, minHeight: 40)
+                        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .strokeBorder(Tokens.stroke, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
             }
 
-            if state.udidAccessRequired {
-                Text(t("El Estudio exige UDID aprobado para abrir sesión."))
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(Tokens.warning)
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Tokens.success)
+                Text(t("El UDID se envía al Estudio solo para aprobar tu dispositivo. No se muestra en la interfaz."))
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
         }
-        .padding(12)
-        .background(Tokens.bgElevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .padding(18)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.075, green: 0.035, blue: 0.05),
+                    Color(red: 0.045, green: 0.025, blue: 0.035)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1.2)
+        )
+        .shadow(color: Color.black.opacity(0.35), radius: 26, x: 0, y: 14)
+    }
+
+    private var udidField: some View {
+        HStack(spacing: 8) {
+            TextField(t("Pega el UDID"), text: $state.udidInput)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Tokens.textPrimary)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .keyboardType(.asciiCapable)
+            if !state.udidInput.isEmpty {
+                Button {
+                    state.udidInput = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t("Borrar UDID"))
+            }
+            Button {
+                if let value = UIPasteboard.general.string {
+                    state.udidInput = value
+                }
+            } label: {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Tokens.accentHi)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("Pegar UDID"))
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .strokeBorder(Tokens.stroke, lineWidth: 1)
         )
     }
 
-    private var statusPill: some View {
-        let (label, color): (String, Color) = {
-            switch state.udidAccessStatus {
-            case "approved": return (t("APROBADO"), Tokens.success)
-            case "pending": return (t("PENDIENTE"), Tokens.warning)
-            case "denied": return (t("DENEGADO"), Tokens.danger)
-            default: return (t("SIN SOLICITUD"), Tokens.textTertiary)
+    private func stepHeader(current: Int) -> some View {
+        HStack(spacing: 7) {
+            stepDot(index: 1, title: t("LICENCIA"), current: current)
+            Rectangle()
+                .fill(current >= 2 ? Tokens.success.opacity(0.7) : Tokens.stroke)
+                .frame(height: 1)
+            stepDot(index: 2, title: t("UDID"), current: current)
+        }
+        .padding(.top, 2)
+    }
+
+    private func stepDot(index: Int, title: String, current: Int) -> some View {
+        let done = index < current
+        let active = index == current
+        return HStack(spacing: 5) {
+            ZStack {
+                Circle()
+                    .fill(done ? Tokens.success : (active ? Tokens.accent : Tokens.surfaceStrong))
+                    .frame(width: 17, height: 17)
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .heavy))
+                        .foregroundStyle(Color.white)
+                } else {
+                    Text("\(index)")
+                        .font(.system(size: 8.5, weight: .heavy))
+                        .foregroundStyle(active ? Color.white : Tokens.textTertiary)
+                }
             }
-        }()
-        return Text(label)
-            .font(.system(size: 8.5, weight: .heavy))
-            .kerning(0.8)
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(color.opacity(0.3), lineWidth: 1))
+            Text(title)
+                .font(.system(size: 8.5, weight: .heavy))
+                .kerning(0.7)
+                .foregroundStyle(active ? Tokens.textPrimary : Tokens.textTertiary)
+        }
     }
 
     private var buyButton: some View {

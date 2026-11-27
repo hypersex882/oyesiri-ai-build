@@ -11,7 +11,7 @@ final class AuthService {
 
     // MARK: - Login
 
-    func login(key rawKey: String) async throws -> RemoteSession {
+    func login(key rawKey: String, udid: String? = nil) async throws -> RemoteSession {
         let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard RemoteConfig.isValidLicenseFormat(trimmed) else {
             throw RemoteError(
@@ -38,9 +38,15 @@ final class AuthService {
             try Self.solveProofOfWork(challenge: challenge, difficulty: difficulty)
         }.value
 
+        var payload: [String: Any] = [
+            "code": key, "challenge": challenge, "nonce": nonce, "totp": ""
+        ]
+        if let udid, !udid.isEmpty {
+            payload["udid"] = udid
+        }
         let authResponse = try await client.post(
             path: RemoteConfig.sessionPath,
-            payload: ["code": key, "challenge": challenge, "nonce": nonce, "totp": ""]
+            payload: payload
         )
         let authJSON = authResponse.jsonDictionary() ?? [:]
         guard authJSON["ok"] as? Bool == true,
@@ -66,10 +72,10 @@ final class AuthService {
         let name: String
     }
 
-    func requestUDIDAccess(name: String = "Cliente OYE SIRI") async throws -> UDIDAccessState {
+    func requestUDIDAccess(udid: String, name: String = "Cliente OYE SIRI") async throws -> UDIDAccessState {
         let response = try await client.post(
             path: RemoteConfig.udidRequestPath,
-            payload: ["udid": DeviceUDID.value, "name": name]
+            payload: ["udid": udid, "name": name]
         )
         let json = response.jsonDictionary() ?? [:]
         guard json["ok"] as? Bool == true else {
@@ -85,10 +91,10 @@ final class AuthService {
         )
     }
 
-    func fetchUDIDAccessStatus() async throws -> UDIDAccessState {
+    func fetchUDIDAccessStatus(udid: String) async throws -> UDIDAccessState {
         let response = try await client.get(
             path: RemoteConfig.udidStatusPath,
-            query: ["udid": DeviceUDID.value]
+            query: ["udid": udid]
         )
         let json = response.jsonDictionary() ?? [:]
         guard json["ok"] as? Bool == true else {

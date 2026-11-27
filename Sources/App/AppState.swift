@@ -25,6 +25,10 @@ final class AppState: ObservableObject {
     @Published var securityWarning: String?
     @Published var activationState: ActivationState = .inactive
     @Published var studioAccessError: String?
+    @Published var loginStage: LoginStage = .license
+    @Published var udidInput: String = ""
+    @Published var verifiedUDID: String = ""
+    @Published var verifiedLicensePlan: String = ""
     @Published var udidAccessStatus: String = "unknown"
     @Published var udidAccessRequired: Bool = false
     @Published var udidAccessName: String = ""
@@ -333,59 +337,160 @@ final class AppState: ObservableObject {
             guard let self else { return }
             do {
                 let verified = try await LicenseValidator.shared.validate(key: key)
-                let license = RemoteLicense(
-                    plan: verified.plan,
-                    note: "Cliente Estudio IPA",
-                    expiresAt: verified.expiresAt,
-                    keyMasked: RemoteConfig.maskLicenseKey(key),
-                    activatedAt: verified.activatedAt,
-                    durationDays: verified.durationDays
-                )
-                var session = RemoteSession(
-                    sessionToken: "license",
-                    deviceToken: "",
-                    csrf: "",
-                    role: "user",
-                    owner: false,
-                    name: "Cliente Estudio IPA",
-                    license: license,
-                    expiresAt: verified.expiresAt,
-                    sessionId: "",
-                    savedAt: Date().timeIntervalSince1970,
-                    studioAvailable: false
-                )
-                // Sesión del Estudio para AIM/Holo (si el servidor la concede).
-                do {
-                    let studio = try await AuthService.shared.login(key: key)
-                    session.sessionToken = studio.sessionToken
-                    session.deviceToken = studio.deviceToken
-                    session.csrf = studio.csrf
-                    session.role = studio.role
-                    session.owner = studio.owner
-                    session.name = studio.name
-                    session.sessionId = studio.sessionId
-                    session.expiresAt = studio.expiresAt
-                    session.studioAvailable = true
-                    self.studioAccessError = nil
-                } catch {
-                    let detail = (error as? LocalizedError)?.errorDescription
-                        ?? error.localizedDescription
-                    self.studioAccessError = detail
-                    self.appendLog("Sesión del Estudio: \(detail)", kind: .warning)
-                }
-                SessionStore.shared.save(session)
-                self.remoteSession = session
-                self.studioSessionAvailable = session.studioAvailable
-                self.licenseStep = .success
-                self.licenseMessage = "Licencia verificada. Entrando…"
-                self.appendLog("Licencia validada en el servidor", kind: .success)
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                self.finishLogin()
+                self.verifiedLicensePlan = verified.plan
+                self.licenseStep = .idle
+                self.licenseMessage = "Licencia verificada · paso 2: UDID"
+                self.loginStage = .udid
+                self.udidAccessStatus = "unknown"
+                self.appendLog("Licencia validada · ahora verifica el UDID", kind: .success)
+                self.showToast("Licencia verificada · ahora el UDID", style: .success)
             } catch let failure as LicenseValidator.Failure {
                 self.applyLicenseFailure(failure)
             } catch {
                 self.licenseStep = .offline
                 self.loginError = "No se pudo validar la licencia. Revisa tu conexión."
+            }
+        }
+    }
+
+    /// Paso 2: registra el UDID pegado (obtenido en udid.tech) y abre la
+    /// sesión del Estudio con licencia + UDID.
+    func submitUDID() {
+        guard !udidBusy else { return }
+        loginError = nil
+        let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let udid = Self.normalizeUDID(udidInput)
+        guard RemoteConfig.isValidLicenseFormat(key) else {
+            loginStage = .license
+            loginError = "Vuelve a validar tu licencia."
+            return
+        }
+        guard !udid.isEmpty else {
+            loginError = "Pega tu UDID o pulsa «Obtener UDID»."
+            return
+        }
+        guard udid.count >= 16, udid.count <= 64 else {
+            loginError = "UDID no válido. Debe tener 24 o 40 caracteres hexadecimales."
+            return
+        }
+        guard let session = remoteSession else {
+            // Aún no hay sesión local: se crea al abrir la del Estudio.
+            udidBusy = true
+            Task { @MainActor [weak self] in
+                await self?.performUDIDLogin(key: key, udid: udid)
+            }
+            return
+        }
+        _ = session
+        udidBusy = true
+        Task { @MainActor [weak self] in
+            await self?.performUDIDLogin(key: key, udid: udid)
+        }
+    }
+
+    private func performUDIDLogin(key: String, udid: String) async {
+        do {
+            let access = try await AuthService.shared.requestUDIDAccess(udid: udid)
+            udidAccessStatus = access.status
+            udidAccessRequired = access.required
+            if access.required && access.status != "approved" {
+                loginError = udidStatusMessage(access.status)
+                udidBusy = false
+                return
+            }
+            let studio = try await AuthService.shared.login(key: key, udid: udid)
+            installStudioSession(studio, udid: udid)
+        } catch {
+            let detail = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+            loginError = detail
+            appendLog("UDID/Estudio: \(detail)", kind: .warning)
+            udidBusy = false
+        }
+    }
+
+    private func installStudioSession(_ studio: RemoteSession, udid: String) {
+        var session = studio
+        if session.license == nil || session.license?.isActive == false {
+            session.license = RemoteLicense(
+                plan: "Acceso UDID",
+                note: "Dispositivo aprobado",
+                expiresAt: Date().addingTimeInterval(30 * 86_400).timeIntervalSince1970,
+                keyMasked: "UDID aprobado",
+                activatedAt: Date().timeIntervalSince1970,
+                durationDays: 30
+            )
+        }
+        SessionStore.shared.save(session)
+        remoteSession = session
+        studioSessionAvailable = true
+        verifiedUDID = udid
+        studioAccessError = nil
+        loginStage = .license
+        udidInput = ""
+        licenseStep = .success
+        licenseMessage = "Dispositivo verificado. Entrando…"
+        udidBusy = false
+        appendLog("UDID aprobado · sesión del Estudio abierta", kind: .success)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            self?.finishLogin()
+        }
+    }
+
+    private func udidStatusMessage(_ status: String) -> String {
+        switch status {
+        case "pending":
+            return "UDID pendiente de aprobación. Envíaselo al dueño del Estudio y vuelve a pulsar «Verificar»."
+        case "denied":
+            return "El dueño del Estudio denegó este UDID. Contacta con soporte."
+        case "unknown":
+            return "UDID registrado. El dueño del Estudio debe aprobarlo antes de entrar."
+        default:
+            return "UDID no aprobado."
+        }
+    }
+
+    static func normalizeUDID(_ raw: String) -> String {
+        String(raw.uppercased().filter { $0.isHexDigit })
+    }
+
+    func backToLicense() {
+        loginStage = .license
+        udidInput = ""
+        loginError = nil
+        licenseMessage = nil
+    }
+
+    func refreshUDIDAccess(showToast: Bool = false) {
+        let udid = Self.normalizeUDID(udidInput)
+        guard udid.count >= 16 else {
+            if showToast { showToast("Pega primero tu UDID", style: .error) }
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let access = try await AuthService.shared.fetchUDIDAccessStatus(udid: udid)
+                self.udidAccessStatus = access.status
+                self.udidAccessRequired = access.required
+                self.udidAccessName = access.name
+                if showToast {
+                    let label: String
+                    switch access.status {
+                    case "approved": label = "UDID aprobado · pulsa Verificar"
+                    case "pending": label = "UDID pendiente de aprobación"
+                    case "denied": label = "UDID denegado"
+                    default: label = "UDID sin solicitud"
+                    }
+                    self.showToast(label, style: access.status == "approved" ? .success : .info)
+                }
+            } catch {
+                if showToast {
+                    let detail = (error as? LocalizedError)?.errorDescription
+                        ?? error.localizedDescription
+                    self.showToast(detail, style: .error)
+                }
             }
         }
     }
@@ -406,6 +511,8 @@ final class AppState: ObservableObject {
     private func finishLogin() {
         isDemoSession = false
         isLoggedIn = true
+        loginStage = .license
+        udidInput = ""
         licenseStep = .idle
         licenseMessage = nil
         loginError = nil
@@ -436,6 +543,12 @@ final class AppState: ObservableObject {
         licenseMessage = nil
         loginError = nil
         licenseKey = ""
+        loginStage = .license
+        udidInput = ""
+        verifiedUDID = ""
+        udidAccessStatus = "unknown"
+        udidAccessRequired = false
+        udidBusy = false
         preferences.demoSession = false
         aimSync = .idle
         holoSync = .idle
@@ -650,7 +763,10 @@ final class AppState: ObservableObject {
             return
         }
         do {
-            let studio = try await AuthService.shared.login(key: key)
+            let studio = try await AuthService.shared.login(
+                key: key,
+                udid: verifiedUDID.isEmpty ? nil : verifiedUDID
+            )
             var merged = studio
             if let localLicense = remoteSession?.license {
                 merged.license = localLicense
@@ -709,71 +825,6 @@ final class AppState: ObservableObject {
             showToast("Voz: desactivar", style: .info)
             deactivatePatches()
         }
-    }
-
-    // MARK: - Acceso por UDID
-
-    func requestUDIDAccess() {
-        guard !udidBusy else { return }
-        udidBusy = true
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { self.udidBusy = false }
-            do {
-                let access = try await AuthService.shared.requestUDIDAccess()
-                self.udidAccessStatus = access.status
-                self.udidAccessRequired = access.required
-                self.appendLog("UDID registrado: \(access.status)", kind: .info)
-                let message: String
-                switch access.status {
-                case "approved":
-                    message = "UDID ya aprobado · ya puedes entrar con tu licencia"
-                case "denied":
-                    message = "UDID denegado por el dueño del Estudio"
-                default:
-                    message = "Solicitud enviada · espera la aprobación del dueño"
-                }
-                self.showToast(message, style: access.status == "approved" ? .success : .info)
-            } catch {
-                let detail = (error as? LocalizedError)?.errorDescription
-                    ?? error.localizedDescription
-                self.appendLog("UDID: \(detail)", kind: .warning)
-                self.showToast(detail, style: .error)
-            }
-        }
-    }
-
-    func refreshUDIDAccess(showToast: Bool = false) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let access = try await AuthService.shared.fetchUDIDAccessStatus()
-                self.udidAccessStatus = access.status
-                self.udidAccessRequired = access.required
-                self.udidAccessName = access.name
-                if showToast {
-                    let label: String
-                    switch access.status {
-                    case "approved": label = "UDID aprobado"
-                    case "denied": label = "UDID denegado"
-                    case "pending": label = "UDID pendiente de aprobación"
-                    default: label = "UDID sin solicitud"
-                    }
-                    self.showToast(label, style: access.status == "approved" ? .success : .info)
-                }
-            } catch {
-                if showToast {
-                    let detail = (error as? LocalizedError)?.errorDescription
-                        ?? error.localizedDescription
-                    self.showToast(detail, style: .error)
-                }
-            }
-        }
-    }
-
-    func copyDeviceUDID() {
-        UIPasteboard.general.string = DeviceUDID.value
-        showToast("UDID copiado", style: .success)
     }
 
     // MARK: - Acceso al sistema

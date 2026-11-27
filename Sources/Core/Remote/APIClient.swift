@@ -83,7 +83,6 @@ final class APIClient: NSObject, URLSessionDelegate {
         request.setValue(RemoteConfig.clientUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(RemoteConfig.clientVersion, forHTTPHeaderField: "X-Client-Version")
         request.setValue(KeychainStore.deviceUUID, forHTTPHeaderField: "X-Device-Id")
-        request.setValue(DeviceUDID.value, forHTTPHeaderField: "X-Device-UDID")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "X-Request-Id")
         request.setValue("https://estudio.hypersexresellers.com", forHTTPHeaderField: "Origin")
         request.setValue("https://estudio.hypersexresellers.com/", forHTTPHeaderField: "Referer")

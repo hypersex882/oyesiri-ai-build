@@ -66,6 +66,12 @@ jobs:
           xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab cofing -openSettings
           sleep 3
           xcrun simctl io "$DEVICE" screenshot "cofing-settings.png"
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab cofing -openSettings -language en
+          sleep 3
+          xcrun simctl io "$DEVICE" screenshot "cofing-settings-en.png"
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -language en
+          sleep 3
+          xcrun simctl io "$DEVICE" screenshot "login-en.png"
 
       - name: Screenshots aim states
         run: |

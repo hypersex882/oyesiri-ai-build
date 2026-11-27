@@ -123,6 +123,12 @@ final class AppState: ObservableObject {
             themeMode = mode
         }
 
+        if let index = args.firstIndex(of: "-language"),
+           index + 1 < args.count,
+           let language = AppLanguage(rawValue: args[index + 1]) {
+            self.language = language
+        }
+
         if let index = args.firstIndex(of: "-loginState"), index + 1 < args.count {
             switch args[index + 1] {
             case "offline": licenseStep = .offline

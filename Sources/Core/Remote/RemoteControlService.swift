@@ -83,8 +83,8 @@ final class RemoteControlService {
     }
 
     /// Genera el paquete AIM y lo devuelve en memoria (sin escribir en disco).
-    func prepareAim(aim: String, session: RemoteSession) async throws -> RemotePreparedPackage {
-        let game = await aimGameToken(session: session)
+    func prepareAim(aim: String, game requestedGame: String? = nil, session: RemoteSession) async throws -> RemotePreparedPackage {
+        let game = requestedGame ?? (await aimGameToken(session: session))
         let response = try await client.post(
             path: RemoteConfig.aimGeneratePath,
             payload: [

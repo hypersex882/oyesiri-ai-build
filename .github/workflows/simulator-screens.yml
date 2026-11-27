@@ -61,6 +61,15 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "$tab.png"
           done
 
+      - name: Screenshots aim states
+        run: |
+          for a in cabeza cuello pecho drag balas_magicas; do
+            echo "Capturando AIM $a"
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab aim -aim "$a"
+            sleep 2
+            xcrun simctl io "$DEVICE" screenshot "aim-$a.png"
+          done
+
       - name: Screenshots login states
         run: |
           for state in offline invalid; do

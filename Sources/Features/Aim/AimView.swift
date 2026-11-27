@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -80,7 +81,18 @@ enum RealDevice {
 /// Arriba: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var aim: AimType = .cabeza
+    @State private var aim: AimType = AimView.launchAim
+
+    /// Estado inicial por argumento (capturas automaticas): -aim cabeza|cuello|pecho|drag|balas_magicas
+    private static var launchAim: AimType {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-aim"),
+           index + 1 < args.count,
+           let value = AimType(rawValue: args[index + 1]) {
+            return value
+        }
+        return .cabeza
+    }
 
     var body: some View {
         ZStack(alignment: .top) {

@@ -413,9 +413,9 @@ struct ConfigSettingsSheet: View {
             }
         } label: {
             Text(language.title)
-                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 9)
                 .frame(height: 34)
                 .background(selected ? Color(white: 0.34) : Color.clear)
                 .contentShape(Rectangle())

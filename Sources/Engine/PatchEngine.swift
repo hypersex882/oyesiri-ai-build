@@ -14,6 +14,7 @@ enum PatchEngineError: LocalizedError {
     case missingAppGroup
     case accessDenied
     case containerUnavailable(String)
+    case containerUnavailableDetail(String)
     case unsafePath
     case alreadyActive
     case noPreparedSession
@@ -31,6 +32,8 @@ enum PatchEngineError: LocalizedError {
             return "No se pudo obtener acceso al contenedor de Free Fire."
         case .containerUnavailable(let bundleID):
             return "No se encontró el contenedor de \(bundleID). ¿Está instalado el juego?"
+        case .containerUnavailableDetail(let detail):
+            return detail
         case .unsafePath:
             return "El paquete contiene una ruta no segura."
         case .alreadyActive:

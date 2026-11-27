@@ -51,6 +51,8 @@ final class AppState: ObservableObject {
     private var preparedPackages: [PreparedPatchPackage] = []
     private var preparedConfigKey: String?
     private var prepareTask: Task<Void, Never>?
+    private var preparing = false
+    private var prepareQueued = false
 
     // MARK: - Navegación y avisos
 
@@ -536,6 +538,8 @@ final class AppState: ObservableObject {
         let current = remoteSession
         prepareTask?.cancel()
         prepareTask = nil
+        preparing = false
+        prepareQueued = false
         if SandboxPatchEngine.shared.hasJournal {
             Task.detached(priority: .userInitiated) {
                 try? SandboxPatchEngine.shared.restore()
@@ -590,10 +594,18 @@ final class AppState: ObservableObject {
         if preparedConfigKey == key, !preparedPackages.isEmpty, activationState.isReady {
             return
         }
+        if preparing {
+            prepareQueued = true
+            return
+        }
         prepareTask?.cancel()
         prepareTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 900_000_000)
             guard !Task.isCancelled, let self else { return }
+            if self.preparing {
+                self.prepareQueued = true
+                return
+            }
             await self.prepareActivation(force: false)
         }
     }
@@ -601,6 +613,18 @@ final class AppState: ObservableObject {
     /// Genera los paquetes en el servidor, los decodifica y hace el backup de
     /// los originales. No escribe nada en el juego todavía.
     private func prepareActivation(force: Bool) async {
+        guard !preparing else {
+            prepareQueued = true
+            return
+        }
+        preparing = true
+        defer {
+            preparing = false
+            if prepareQueued {
+                prepareQueued = false
+                scheduleActivationPrepare()
+            }
+        }
         if !studioSessionAvailable {
             await ensureStudioSession()
         }
@@ -618,9 +642,6 @@ final class AppState: ObservableObject {
             activationState = .ready
             return
         }
-        guard activationState != .preparing else { return }
-
-        prepareTask?.cancel()
         activationState = .preparing
         aimSync = .syncing
         holoSync = .syncing
@@ -666,6 +687,10 @@ final class AppState: ObservableObject {
             if self.preparedConfigKey != self.activationConfigKey {
                 self.scheduleActivationPrepare()
             }
+        } catch is CancellationError {
+            self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
         } catch let error as RemoteError {
             self.activationState = .failed(error.message)
             self.aimSync = .failed(error.message)

@@ -376,7 +376,7 @@ struct AssistiveTouchGuideSheet: View {
         """
         JARVIS · AssistiveTouch
         1) Abrir Free Fire: Atajos → JARVIS → Abrir Free Fire. (Si falla, usa Abrir app → Free Fire).
-Si no aparece Activar: JARVIS → Controlar parches JARVIS → Accion: Activar.
+        Si no aparece Activar: JARVIS → Controlar parches JARVIS → Acción: Activar.
         2) Activar: Atajos → JARVIS → Activar parches.
         3) Desactivar: Atajos → JARVIS → Desactivar parches.
         4) Ajustes → Accesibilidad → Toque → AssistiveTouch → Menú personalizado → añadir los 3.

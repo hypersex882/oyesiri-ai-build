@@ -1,4 +1,3 @@
-import ModelIO
 import SceneKit
 import SwiftUI
 import UIKit
@@ -92,33 +91,7 @@ struct AimPreview3DView: UIViewRepresentable {
         // MARK: Personaje real
 
         private func loadCharacter() -> SCNNode? {
-            let url = Bundle.main.url(
-                forResource: "character",
-                withExtension: "obj",
-                subdirectory: "Character"
-            ) ?? Bundle.main.url(forResource: "character", withExtension: "obj")
-            guard let url = url else { return nil }
-
-            let asset = MDLAsset(url: url)
-            asset.loadTextures()
-            guard asset.count > 0 else { return nil }
-
-            let modelScene = SCNScene(mdlAsset: asset)
-            let holder = SCNNode()
-            for child in modelScene.rootNode.childNodes {
-                holder.addChildNode(child)
-            }
-
-            holder.enumerateHierarchy { node, _ in
-                guard let geometry = node.geometry else { return }
-                for material in geometry.materials {
-                    material.isDoubleSided = true
-                    material.lightingModel = .blinn
-                    material.specular.contents = UIColor(white: 0.25, alpha: 1)
-                    material.shininess = 0.15
-                }
-            }
-
+            guard let holder = CharacterModelLoader.load() else { return nil }
             let (minBox, maxBox) = holder.boundingBox
             let height = CGFloat(maxBox.y - minBox.y)
             guard height > 0.001 else { return nil }

@@ -146,11 +146,11 @@ enum ContainerResolver {
                 guard UUID(uuidString: name) != nil else { continue }
                 let container = root + "/" + name
                 guard let metadata = readContainerMetadata(containerPath: container) else { continue }
-                if metadata.bundleIDCaseInsensitiveCaseInsensitive == bundleID.lowercased() {
+                if metadata.bundleIDCaseInsensitive == bundleID.lowercased() {
                     return container
                 }
-                if metadata.bundleIDCaseInsensitiveCaseInsensitive.contains("freefire") ||
-                    metadata.bundleIDCaseInsensitiveCaseInsensitive.contains("garena") {
+                if metadata.bundleIDCaseInsensitive.contains("freefire") ||
+                    metadata.bundleIDCaseInsensitive.contains("garena") {
                     freeFireHits.append(metadata.bundleIDCaseInsensitive)
                 }
             }

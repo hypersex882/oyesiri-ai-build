@@ -45,30 +45,18 @@ struct AppShell: View {
             }
         case .holoPj:
             NavigationStack {
-                PlaceholderTabView(
-                    title: "Holo PJ",
-                    subtitle: "Personaje completo: aquí irá el catálogo HOLO PJ.",
-                    systemImage: "figure.stand"
-                )
-                .toolbar(.hidden, for: .navigationBar)
+                ComingSoonView(title: "Holo PJ", systemImage: "figure.stand")
+                    .toolbar(.hidden, for: .navigationBar)
             }
         case .skins:
             NavigationStack {
-                PlaceholderTabView(
-                    title: "Skins",
-                    subtitle: "Catálogo de skins y paquetes: aquí irá el contenido.",
-                    systemImage: "tshirt.fill"
-                )
-                .toolbar(.hidden, for: .navigationBar)
+                ComingSoonView(title: "Skins", systemImage: "tshirt.fill")
+                    .toolbar(.hidden, for: .navigationBar)
             }
         case .cofing:
             NavigationStack {
-                PlaceholderTabView(
-                    title: "Cofing",
-                    subtitle: "Configuración del producto: aquí irá el relleno de esta pestaña.",
-                    systemImage: "gearshape.fill"
-                )
-                .toolbar(.hidden, for: .navigationBar)
+                ConfigView()
+                    .toolbar(.hidden, for: .navigationBar)
             }
         }
     }

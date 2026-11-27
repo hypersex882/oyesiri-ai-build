@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Enlaces reales de la app de referencia (mismos que Configuración).
 enum ConfigLinks {
@@ -8,46 +9,53 @@ enum ConfigLinks {
     static let whatsapp = URL(string: "https://wa.me/584221790574")!
 }
 
-/// Pestaña Configuración: licencia, accesos y contacto, replicando la
-/// configuración de la app de referencia (mismos enlaces).
+/// Pestaña Configuración replicada de la app de referencia:
+/// LICENSE STATUS, DEVICE y SOCIAL / CONTACT.
 struct ConfigView: View {
     @EnvironmentObject private var state: AppState
     @State private var showSettings = false
 
-    private static let expiryFormatter: DateFormatter = {
+    private static let activated: Date = Date().addingTimeInterval(-3 * 3600)
+    private static let expiry = Calendar.current.date(byAdding: .day, value: 30, to: activated) ?? activated
+
+    private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "es_ES")
-        formatter.dateFormat = "dd/MM/yyyy"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "dd MMM yyyy 'at' h:mm a"
         return formatter
     }()
 
-    private var statusText: String {
-        if state.isDemoSession { return "DEMO" }
-        return state.isLoggedIn ? "ACTIVA" : "SIN SESIÓN"
+    private var remainingText: String {
+        let seconds = max(0, Self.expiry.timeIntervalSinceNow)
+        let days = Int(seconds) / 86400
+        let hours = (Int(seconds) % 86400) / 3600
+        return "\(days)d \(hours)h"
     }
 
-    private var statusKind: PillKind {
-        if state.isDemoSession { return .warn }
-        return state.isLoggedIn ? .ok : .off
-    }
-
-    private var expiryDate: String {
-        let date = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
-        return Self.expiryFormatter.string(from: date)
+    private var modelIdentifier: String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let machine = withUnsafeBytes(of: &systemInfo.machine) { buffer -> String in
+            let bytes = buffer.prefix { $0 != 0 }
+            return String(bytes: bytes, encoding: .utf8) ?? ""
+        }
+        if machine.hasPrefix("iPhone") || machine.hasPrefix("iPad") {
+            return machine
+        }
+        return UIDevice.current.model
     }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
                 licenseCard
-                accessSection
-                socialSection
-                footer
+                deviceCard
+                socialCard
             }
-            .padding(.horizontal, Tokens.screenPadding)
-            .padding(.top, 8)
-            .padding(.bottom, 104)
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 108)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .sheet(isPresented: $showSettings) {
@@ -59,219 +67,215 @@ struct ConfigView: View {
     // MARK: - Encabezado
 
     private var header: some View {
-        HStack(alignment: .center) {
-            Text("CONFIG")
-                .font(Typography.screenTitle)
-                .foregroundStyle(Tokens.textPrimary)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("CONFIG")
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundStyle(Tokens.textPrimary)
+                Text("LICENSE • DEVICE • APPEARANCE")
+                    .font(.system(size: 10.5, weight: .heavy))
+                    .kerning(1.5)
+                    .foregroundStyle(Tokens.accent)
+            }
             Spacer()
-            StatusPill(text: statusText, kind: statusKind)
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Tokens.textSecondary)
+                    .frame(width: 46, height: 46)
+                    .background(Tokens.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(Tokens.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ajustes de apariencia")
         }
     }
 
     // MARK: - Licencia
 
     private var licenseCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                SectionLabel(text: "LICENCIA")
+        VStack(alignment: .leading, spacing: 0) {
+            Text("LICENSE STATUS")
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(1.4)
+                .foregroundStyle(Tokens.accent)
+
+            HStack(alignment: .center) {
+                Text("ACTIVA")
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundStyle(Tokens.textPrimary)
                 Spacer()
-                Text("v\(AppVersion.text)")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(Tokens.textTertiary)
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(Tokens.success)
             }
-            HStack(spacing: 8) {
-                statCard("ACTIVACIÓN", statusText)
-                statCard("DURACIÓN", "30 DÍAS")
+            .padding(.top, 6)
+            .padding(.bottom, 14)
+
+            licenseRow("KEY", "DEMO-5142-77A9-5F87-C63A", monospaced: true)
+            licenseRow("PLAN", "Private External")
+            licenseRow("DURACIÓN", "30 días")
+            licenseRow("ACTIVADA", Self.dateFormatter.string(from: Self.activated))
+            licenseRow("EXPIRA", Self.dateFormatter.string(from: Self.expiry))
+            licenseRow("RESTANTE", remainingText)
+
+            HStack(spacing: 10) {
+                lightStat("BUILD", AppVersion.build)
+                lightStat("VERSION", AppVersion.marketing)
             }
-            HStack(spacing: 8) {
-                statCard("EXPIRA", expiryDate)
-                statCard("RESTANTE", "30 DÍAS")
-            }
+            .padding(.top, 12)
         }
-        .padding(14)
-        .glassCardBackground(cornerRadius: 18)
+        .padding(16)
+        .background(configCardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Tokens.accent.opacity(0.30), lineWidth: 1.2)
+        )
     }
 
-    private func statCard(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 8, weight: .heavy))
-                .kerning(1.2)
+    private func licenseRow(_ label: String, _ value: String, monospaced: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(1.3)
                 .foregroundStyle(Tokens.textTertiary)
+            Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 13, weight: .bold))
+                .font(
+                    monospaced
+                        ? .system(size: 13, weight: .semibold, design: .monospaced)
+                        : .system(size: 13, weight: .semibold)
+                )
                 .foregroundStyle(Tokens.textPrimary)
+                .multilineTextAlignment(.trailing)
                 .lineLimit(1)
-                .minimumScaleFactor(0.65)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func lightStat(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 9, weight: .heavy))
+                .kerning(1.2)
+                .foregroundStyle(Color(white: 0.35))
+            Text(value)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(Color(white: 0.08))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Color(white: 0.93), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: - Dispositivo
+
+    private var deviceCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("DEVICE")
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(1.4)
+                .foregroundStyle(Tokens.accent)
+                .padding(.bottom, 8)
+
+            licenseRow("MODEL", modelIdentifier, monospaced: true)
+            licenseRow("IOS", UIDevice.current.systemVersion, monospaced: true)
+
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("COMPATIBILITY")
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(1.3)
+                    .foregroundStyle(Tokens.textTertiary)
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Tokens.success)
+                    Text("SUPPORTED")
+                        .font(.system(size: 11, weight: .heavy))
+                        .kerning(0.8)
+                        .foregroundStyle(Tokens.success)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .padding(16)
+        .background(configCardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(Tokens.stroke, lineWidth: 1)
         )
     }
 
-    // MARK: - Accesos
-
-    private var accessSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "ACCESOS")
-            VStack(spacing: 0) {
-                ListRow(
-                    systemImage: "gearshape.fill",
-                    title: "Ajustes",
-                    subtitle: "Tema, idioma y versión",
-                    action: { showSettings = true }
-                )
-                separator
-                ListRow(
-                    systemImage: "arrow.down.circle.fill",
-                    title: "Buscar actualizaciones",
-                    detail: AppVersion.marketing,
-                    tint: Tokens.success,
-                    action: { state.present(.update) }
-                )
-                separator
-                ListRow(
-                    systemImage: "key.fill",
-                    title: "Mi licencia",
-                    subtitle: "Estado y clave",
-                    tint: Tokens.warning,
-                    action: { state.present(.license) }
-                )
-                separator
-                ListRow(
-                    systemImage: "waveform.path.ecg",
-                    title: "Diagnóstico",
-                    subtitle: "Dispositivo y compatibilidad",
-                    tint: Tokens.textSecondary,
-                    action: { state.present(.diagnostics) }
-                )
-                separator
-                ListRow(
-                    systemImage: "doc.text.magnifyingglass",
-                    title: "Registros",
-                    subtitle: "Actividad de la app",
-                    tint: Tokens.textSecondary,
-                    action: { state.present(.logs) }
-                )
-                separator
-                ListRow(
-                    systemImage: "info.circle.fill",
-                    title: "Acerca de",
-                    detail: AppVersion.text,
-                    tint: Tokens.textSecondary,
-                    action: { state.present(.about) }
-                )
-            }
-            .padding(.horizontal, 14)
-            .glassCardBackground(cornerRadius: 14)
-        }
-    }
-
-    private var separator: some View {
-        Rectangle()
-            .fill(Tokens.separator)
-            .frame(height: 1)
-    }
-
     // MARK: - Social / Contacto (mismos enlaces)
 
-    private var socialSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "SOCIAL / CONTACT")
-            VStack(spacing: 0) {
-                socialLink(
-                    ConfigLinks.discord,
-                    icon: "bubble.left.and.bubble.right.fill",
-                    tint: Color(red: 0.42, green: 0.50, blue: 0.98),
-                    title: "Discord",
-                    subtitle: "Comunidad y soporte"
-                )
-                separator
-                socialLink(
-                    ConfigLinks.instagram,
-                    icon: "camera.fill",
-                    tint: Color(red: 0.95, green: 0.35, blue: 0.55),
-                    title: "Instagram",
-                    subtitle: "@hyperss.studio"
-                )
-                separator
-                socialLink(
-                    ConfigLinks.tiktok,
-                    icon: "music.note",
-                    tint: Color(red: 0.35, green: 0.90, blue: 0.85),
-                    title: "TikTok",
-                    subtitle: "@hyperlfnm2022"
-                )
-                separator
-                socialLink(
-                    ConfigLinks.whatsapp,
-                    icon: "phone.fill",
-                    tint: Tokens.success,
-                    title: "WhatsApp",
-                    subtitle: "Contactar al desarrollador"
-                )
-            }
-            .padding(.horizontal, 14)
-            .glassCardBackground(cornerRadius: 14)
+    private var socialCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("SOCIAL / CONTACT")
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(1.4)
+                .foregroundStyle(Tokens.accent)
+
+            socialButton(ConfigLinks.discord, icon: "envelope.fill", title: "Discord • Contact Dev")
+            socialButton(ConfigLinks.whatsapp, icon: "bubble.left.fill", title: "WhatsApp")
+            socialButton(ConfigLinks.tiktok, icon: "play.rectangle.fill", title: "TikTok")
+            socialButton(ConfigLinks.instagram, icon: "globe", title: "Inst")
+            socialButton(ConfigLinks.discord, icon: "bubble.left.and.bubble.right.fill", title: "Discord")
         }
+        .padding(16)
+        .background(configCardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1)
+        )
     }
 
-    private func socialLink(
-        _ url: URL,
-        icon: String,
-        tint: Color,
-        title: String,
-        subtitle: String
-    ) -> some View {
+    private func socialButton(_ url: URL, icon: String, title: String) -> some View {
         Link(destination: url) {
-            HStack(spacing: 11) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(tint)
-                    .frame(width: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(Typography.rowTitle)
-                        .foregroundStyle(Tokens.textPrimary)
-                    Text(subtitle)
-                        .font(Typography.caption)
-                        .foregroundStyle(Tokens.textSecondary)
-                        .lineLimit(1)
-                }
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 24)
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white)
                 Spacer(minLength: 6)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Tokens.textTertiary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white)
             }
-            .padding(.vertical, 10)
-            .frame(minHeight: 50)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 16)
+            .frame(minHeight: 54)
+            .background(
+                Color(red: 0.20, green: 0.075, blue: 0.10),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Tokens.accent.opacity(0.28), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Pie
+    // MARK: - Fondo de tarjeta
 
-    private var footer: some View {
-        VStack(spacing: 4) {
-            Text("OYE SIRI · v\(AppVersion.text)")
-                .font(.system(size: 9, weight: .heavy))
-                .kerning(1.6)
-                .foregroundStyle(Tokens.textTertiary)
-            Text("Interfaz P0 · sin parches")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(Tokens.textTertiary.opacity(0.8))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
+    private var configCardBackground: Color {
+        Color(uiColor: UIColor { trait in
+            trait.userInterfaceStyle == .dark
+                ? UIColor(red: 0.10, green: 0.055, blue: 0.075, alpha: 1)
+                : UIColor(red: 0.975, green: 0.965, blue: 0.975, alpha: 1)
+        })
     }
 }
 
-// MARK: - Hoja de ajustes
+// MARK: - Hoja de ajustes (engranaje)
 
 struct ConfigSettingsSheet: View {
     @EnvironmentObject private var state: AppState
@@ -282,8 +286,20 @@ struct ConfigSettingsSheet: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     SectionLabel(text: "APARIENCIA")
-                    themeSelector
-                    languageSelector
+                    HStack(spacing: 8) {
+                        ForEach(ThemeMode.allCases) { mode in
+                            pill(title: mode.title, selected: state.themeMode == mode) {
+                                state.setTheme(mode)
+                            }
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(AppLanguage.allCases) { language in
+                            pill(title: language.shortTitle, selected: state.language == language) {
+                                state.setLanguage(language)
+                            }
+                        }
+                    }
 
                     SectionLabel(text: "APLICACIÓN")
                     VStack(spacing: 0) {
@@ -327,42 +343,12 @@ struct ConfigSettingsSheet: View {
                     SectionLabel(text: "SOPORTE")
                     VStack(spacing: 0) {
                         Link(destination: ConfigLinks.discord) {
-                            HStack(spacing: 11) {
-                                Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(Color(red: 0.42, green: 0.50, blue: 0.98))
-                                    .frame(width: 26)
-                                Text("Contactar al desarrollador")
-                                    .font(Typography.rowTitle)
-                                    .foregroundStyle(Tokens.textPrimary)
-                                Spacer(minLength: 6)
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Tokens.textTertiary)
-                            }
-                            .padding(.vertical, 10)
-                            .frame(minHeight: 50)
-                            .contentShape(Rectangle())
+                            supportRow(icon: "envelope.fill", title: "Discord • Contact Dev", tint: Tokens.accentHi)
                         }
                         .buttonStyle(.plain)
                         separator
                         Link(destination: ConfigLinks.whatsapp) {
-                            HStack(spacing: 11) {
-                                Image(systemName: "phone.fill")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(Tokens.success)
-                                    .frame(width: 26)
-                                Text("WhatsApp")
-                                    .font(Typography.rowTitle)
-                                    .foregroundStyle(Tokens.textPrimary)
-                                Spacer(minLength: 6)
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Tokens.textTertiary)
-                            }
-                            .padding(.vertical, 10)
-                            .frame(minHeight: 50)
-                            .contentShape(Rectangle())
+                            supportRow(icon: "bubble.left.fill", title: "WhatsApp", tint: Tokens.success)
                         }
                         .buttonStyle(.plain)
                     }
@@ -386,26 +372,6 @@ struct ConfigSettingsSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Cerrar") { dismiss() }
                         .foregroundStyle(Tokens.accentHi)
-                }
-            }
-        }
-    }
-
-    private var themeSelector: some View {
-        HStack(spacing: 8) {
-            ForEach(ThemeMode.allCases) { mode in
-                pill(title: mode.title, selected: state.themeMode == mode) {
-                    state.setTheme(mode)
-                }
-            }
-        }
-    }
-
-    private var languageSelector: some View {
-        HStack(spacing: 8) {
-            ForEach(AppLanguage.allCases) { language in
-                pill(title: language.shortTitle, selected: state.language == language) {
-                    state.setLanguage(language)
                 }
             }
         }
@@ -442,23 +408,11 @@ struct ConfigSettingsSheet: View {
         Group {
             if let action = action {
                 Button(action: action) {
-                    settingsRowContent(
-                        icon: icon,
-                        title: title,
-                        detail: detail,
-                        tint: tint,
-                        showsChevron: true
-                    )
+                    settingsRowContent(icon: icon, title: title, detail: detail, tint: tint, showsChevron: true)
                 }
                 .buttonStyle(.plain)
             } else {
-                settingsRowContent(
-                    icon: icon,
-                    title: title,
-                    detail: detail,
-                    tint: tint,
-                    showsChevron: false
-                )
+                settingsRowContent(icon: icon, title: title, detail: detail, tint: tint, showsChevron: false)
             }
         }
     }
@@ -490,6 +444,25 @@ struct ConfigSettingsSheet: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Tokens.textTertiary)
             }
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 50)
+        .contentShape(Rectangle())
+    }
+
+    private func supportRow(icon: String, title: String, tint: Color) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 26)
+            Text(title)
+                .font(Typography.rowTitle)
+                .foregroundStyle(Tokens.textPrimary)
+            Spacer(minLength: 6)
+            Image(systemName: "arrow.up.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Tokens.textTertiary)
         }
         .padding(.vertical, 10)
         .frame(minHeight: 50)

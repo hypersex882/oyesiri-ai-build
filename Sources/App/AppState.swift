@@ -493,6 +493,9 @@ final class AppState: ObservableObject {
             )
             let packages = try await Task.detached(priority: .userInitiated) { () throws -> [PreparedPatchPackage] in
                 var prepared: [PreparedPatchPackage] = []
+                if SandboxPatchEngine.shared.hasJournal, !SandboxPatchEngine.shared.isActive {
+                    SandboxPatchEngine.shared.discardPrepared()
+                }
                 for remote in [aimPackage, holoPackage] {
                     let decoded = try PatchPackageCodec.decode(remote.data, password: nil)
                     guard !decoded.project.rules.isEmpty else {
@@ -517,6 +520,9 @@ final class AppState: ObservableObject {
             self.holoSync = .applied
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
             self.showToast("Listo · pulsa ACTIVAR en el 40%", style: .success)
+            if self.preparedConfigKey != self.activationConfigKey {
+                self.scheduleActivationPrepare()
+            }
         } catch let error as RemoteError {
             self.activationState = .failed(error.message)
             self.aimSync = .failed(error.message)

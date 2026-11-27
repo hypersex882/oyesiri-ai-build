@@ -150,6 +150,22 @@ final class SandboxPatchEngine {
             }
 
             for package in packages {
+                for directory in package.project.directories {
+                    let root = try ContainerResolver.resolve(bundleID: directory.bundleID)
+                    let target = try safeTarget(root: root, relativePath: directory.relativePath)
+                    if !fileManager.fileExists(atPath: target.path) {
+                        let missing = missingDirectories(from: root, to: target)
+                        for url in missing {
+                            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+                            createdDirectories.append(
+                                DirectoryRecord(
+                                    bundleID: directory.bundleID,
+                                    relativePath: relativePath(from: root, to: url)
+                                )
+                            )
+                        }
+                    }
+                }
                 for rule in package.project.rules {
                     let root = try ContainerResolver.resolve(bundleID: rule.bundleID)
                     let target = try safeTarget(root: root, relativePath: rule.relativePath)

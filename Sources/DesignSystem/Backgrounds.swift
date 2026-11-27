@@ -83,7 +83,7 @@ struct StormBackground: View {
     private func drawBolts(_ context: GraphicsContext, size: CGSize, time: Double) {
         for index in 0..<3 {
             let phase = Double(index) * 3.17
-            let flash = pow(max(0, sin(time * 0.42 + phase)), 12.0)
+            let flash = pow(max(0, sin(time * 0.78 + phase)), 9.0)
             guard flash > 0.02 else { continue }
             let x = size.width * (index == 0 ? 0.80 : (index == 1 ? 0.21 : 0.62))
             let bolt = boltPath(

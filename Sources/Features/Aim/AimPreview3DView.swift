@@ -143,58 +143,56 @@ struct AimPreview3DView: UIViewRepresentable {
             let node = SCNNode()
             let body = bodyMaterial()
 
-            let head = SCNSphere(radius: 0.145)
-            add(head, to: node, position: SCNVector3(0, 1.73, 0), material: body)
+            let head = SCNSphere(radius: 0.135)
+            add(head, to: node, position: SCNVector3(0, 1.72, 0), material: body)
 
-            let neck = SCNCylinder(radius: 0.052, height: 0.14)
+            let neck = SCNCylinder(radius: 0.046, height: 0.15)
             add(neck, to: node, position: SCNVector3(0, 1.56, 0), material: body)
 
-            let torso = SCNCapsule(capRadius: 0.205, height: 0.64)
-            add(torso, to: node, position: SCNVector3(0, 1.22, 0), material: body)
+            let torso = SCNCapsule(capRadius: 0.165, height: 0.60)
+            add(torso, to: node, position: SCNVector3(0, 1.25, 0), material: body)
 
-            let hips = SCNCapsule(capRadius: 0.16, height: 0.30)
-            add(hips, to: node, position: SCNVector3(0, 0.87, 0), material: body)
+            let hips = SCNCapsule(capRadius: 0.125, height: 0.26)
+            add(hips, to: node, position: SCNVector3(0, 0.88, 0), material: body)
 
-            let leftArm = SCNCapsule(capRadius: 0.06, height: 0.54)
+            let shoulder = SCNCapsule(capRadius: 0.10, height: 0.30)
+            add(
+                shoulder,
+                to: node,
+                position: SCNVector3(0, 1.44, 0),
+                euler: SCNVector3(0, 0, Float.pi / 2),
+                material: body
+            )
+
+            let leftArm = SCNCapsule(capRadius: 0.052, height: 0.54)
             add(
                 leftArm,
                 to: node,
-                position: SCNVector3(-0.29, 1.20, 0),
-                euler: SCNVector3(0, 0, 0.16),
+                position: SCNVector3(-0.255, 1.22, 0),
+                euler: SCNVector3(0, 0, 0.13),
                 material: body
             )
 
-            let rightArm = SCNCapsule(capRadius: 0.06, height: 0.54)
+            let rightArm = SCNCapsule(capRadius: 0.052, height: 0.54)
             add(
                 rightArm,
                 to: node,
-                position: SCNVector3(0.29, 1.20, 0),
-                euler: SCNVector3(0, 0, -0.16),
+                position: SCNVector3(0.255, 1.22, 0),
+                euler: SCNVector3(0, 0, -0.13),
                 material: body
             )
 
-            let leftLeg = SCNCapsule(capRadius: 0.075, height: 0.60)
-            add(leftLeg, to: node, position: SCNVector3(-0.105, 0.40, 0), material: body)
+            let leftLeg = SCNCapsule(capRadius: 0.065, height: 0.62)
+            add(leftLeg, to: node, position: SCNVector3(-0.10, 0.42, 0), material: body)
 
-            let rightLeg = SCNCapsule(capRadius: 0.075, height: 0.60)
-            add(rightLeg, to: node, position: SCNVector3(0.105, 0.40, 0), material: body)
+            let rightLeg = SCNCapsule(capRadius: 0.065, height: 0.62)
+            add(rightLeg, to: node, position: SCNVector3(0.10, 0.42, 0), material: body)
 
-            let leftBoot = SCNBox(width: 0.15, height: 0.10, length: 0.24, chamferRadius: 0.03)
-            add(leftBoot, to: node, position: SCNVector3(-0.105, 0.05, 0.03), material: body)
+            let leftBoot = SCNBox(width: 0.13, height: 0.09, length: 0.23, chamferRadius: 0.03)
+            add(leftBoot, to: node, position: SCNVector3(-0.10, 0.05, 0.03), material: body)
 
-            let rightBoot = SCNBox(width: 0.15, height: 0.10, length: 0.24, chamferRadius: 0.03)
-            add(rightBoot, to: node, position: SCNVector3(0.105, 0.05, 0.03), material: body)
-
-            // Cabeza real (referencia del Estudio): aro punteado vertical.
-            let realHead = SCNTorus(ringRadius: 0.155, pipeRadius: 0.003)
-            realHead.firstMaterial = accentMaterial(UIColor(red: 0.45, green: 0.75, blue: 1.0, alpha: 0.55), intensity: 0.7)
-            add(
-                realHead,
-                to: node,
-                position: SCNVector3(0, 1.73, 0),
-                euler: SCNVector3(Float.pi / 2, 0, 0),
-                material: nil
-            )
+            let rightBoot = SCNBox(width: 0.13, height: 0.09, length: 0.23, chamferRadius: 0.03)
+            add(rightBoot, to: node, position: SCNVector3(0.10, 0.05, 0.03), material: body)
 
             return node
         }
@@ -265,8 +263,8 @@ struct AimPreview3DView: UIViewRepresentable {
             crosshair.removeAction(forKey: dragActionKey)
             crosshair.position = position(for: aim)
             if aim == .drag {
-                let left = SCNAction.move(to: SCNVector3(-0.30, 1.97, 0), duration: 0.95)
-                let right = SCNAction.move(to: SCNVector3(0.30, 1.97, 0), duration: 0.95)
+                let left = SCNAction.move(to: SCNVector3(-0.30, 1.95, 0.20), duration: 0.95)
+                let right = SCNAction.move(to: SCNVector3(0.30, 1.95, 0.20), duration: 0.95)
                 crosshair.runAction(
                     .repeatForever(.sequence([left, right])),
                     forKey: dragActionKey
@@ -277,15 +275,15 @@ struct AimPreview3DView: UIViewRepresentable {
         private func position(for aim: AimType) -> SCNVector3 {
             switch aim {
             case .cabeza:
-                return SCNVector3(0, 1.97, 0)
+                return SCNVector3(0, 1.95, 0.20)
             case .cuello:
-                return SCNVector3(0, 1.56, 0)
+                return SCNVector3(0, 1.55, 0.30)
             case .pecho:
-                return SCNVector3(0, 1.36, 0)
+                return SCNVector3(0, 1.36, 0.30)
             case .drag:
-                return SCNVector3(0, 1.97, 0)
+                return SCNVector3(0, 1.95, 0.20)
             case .balasMagicas:
-                return SCNVector3(0.44, 1.42, 0.34)
+                return SCNVector3(0.46, 1.42, 0.62)
             }
         }
     }

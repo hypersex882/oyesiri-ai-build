@@ -24,6 +24,7 @@ final class AppState: ObservableObject {
     @Published var holoSync: RemoteSyncState = .idle
     @Published var securityWarning: String?
     @Published var activationState: ActivationState = .inactive
+    @Published var studioAccessError: String?
     @Published var voiceEnabled: Bool = false
     @Published var selectedAim: AimType = .cabeza
     @Published var selectedHoloArt: HoloArt = .verde
@@ -345,7 +346,8 @@ final class AppState: ObservableObject {
                     studioAvailable: false
                 )
                 // Sesión del Estudio para AIM/Holo (si el servidor la concede).
-                if let studio = try? await AuthService.shared.login(key: key) {
+                do {
+                    let studio = try await AuthService.shared.login(key: key)
                     session.sessionToken = studio.sessionToken
                     session.deviceToken = studio.deviceToken
                     session.csrf = studio.csrf
@@ -355,6 +357,12 @@ final class AppState: ObservableObject {
                     session.sessionId = studio.sessionId
                     session.expiresAt = studio.expiresAt
                     session.studioAvailable = true
+                    self.studioAccessError = nil
+                } catch {
+                    let detail = (error as? LocalizedError)?.errorDescription
+                        ?? error.localizedDescription
+                    self.studioAccessError = detail
+                    self.appendLog("Sesión del Estudio: \(detail)", kind: .warning)
                 }
                 SessionStore.shared.save(session)
                 self.remoteSession = session
@@ -441,7 +449,7 @@ final class AppState: ObservableObject {
     /// Lanza la preparación en segundo plano cuando cambia la selección.
     /// Así al pulsar ACTIVAR en el 40% solo queda escribir (rápido).
     func scheduleActivationPrepare() {
-        guard !isDemoSession, studioSessionAvailable, remoteSession != nil else { return }
+        guard !isDemoSession, remoteSession != nil else { return }
         guard activationState != .active, !activationState.isBusy else { return }
         guard engineIsSupported else {
             activationState = .unsupported(engineUnavailableMessage)
@@ -462,8 +470,12 @@ final class AppState: ObservableObject {
     /// Genera los paquetes en el servidor, los decodifica y hace el backup de
     /// los originales. No escribe nada en el juego todavía.
     private func prepareActivation(force: Bool) async {
+        if !studioSessionAvailable {
+            await ensureStudioSession()
+        }
         guard !isDemoSession, studioSessionAvailable, let session = remoteSession else {
-            activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
+            let detail = studioAccessError ?? "El servidor del Estudio no abrió sesión."
+            activationState = .failed("Estudio: \(detail) Vuelve a validar tu licencia.")
             return
         }
         guard engineIsSupported else {
@@ -544,7 +556,7 @@ final class AppState: ObservableObject {
     /// ACTIVAR: aplica los parches ya preparados. Rápido (solo escrituras).
     func activatePatches() {
         guard !activationState.isBusy, activationState != .active else { return }
-        guard !isDemoSession, studioSessionAvailable, remoteSession != nil else {
+        guard !isDemoSession, remoteSession != nil else {
             activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
             return
         }
@@ -615,6 +627,34 @@ final class AppState: ObservableObject {
                 self.activationState = .failed(message)
                 self.appendLog("Falló la restauración: \(message)", kind: .warning)
             }
+        }
+    }
+
+    /// Reintenta abrir la sesión del Estudio con la clave que el usuario acaba
+    /// de validar (solo en memoria). Así ACTIVAR no se bloquea si el primer
+    /// intento falló o si el servidor estaba ocupado.
+    private func ensureStudioSession() async {
+        guard !studioSessionAvailable else { return }
+        let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard RemoteConfig.isValidLicenseFormat(key) else {
+            studioAccessError = studioAccessError ?? "Vuelve a entrar con tu licencia."
+            return
+        }
+        do {
+            let studio = try await AuthService.shared.login(key: key)
+            var merged = studio
+            if let localLicense = remoteSession?.license {
+                merged.license = localLicense
+            }
+            remoteSession = merged
+            studioSessionAvailable = true
+            studioAccessError = nil
+            SessionStore.shared.save(merged)
+            appendLog("Sesión del Estudio restablecida", kind: .success)
+        } catch {
+            studioAccessError = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+            appendLog("Sesión del Estudio: \(studioAccessError ?? "error")", kind: .warning)
         }
     }
 

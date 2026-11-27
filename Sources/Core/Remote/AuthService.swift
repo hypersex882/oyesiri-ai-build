@@ -39,7 +39,7 @@ final class AuthService {
         }.value
 
         let authResponse = try await client.post(
-            path: RemoteConfig.authPath,
+            path: RemoteConfig.sessionPath,
             payload: ["code": key, "challenge": challenge, "nonce": nonce, "totp": ""]
         )
         let authJSON = authResponse.jsonDictionary() ?? [:]

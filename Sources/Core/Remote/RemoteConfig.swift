@@ -24,6 +24,7 @@ enum RemoteConfig {
     // Rutas del servidor del Estudio (server.py).
     static let challengePath = "/api/challenge"
     static let authPath = "/api/auth"
+    static let sessionPath = "/api/session"
     static let logoutPath = "/api/logout"
     static let aimOptionsPath = "/api/aim/options"
     static let aimGeneratePath = "/api/generate/3105/aim"

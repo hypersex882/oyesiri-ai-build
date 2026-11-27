@@ -258,14 +258,16 @@ struct AimView: View {
             HStack(spacing: 6) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(selected ? Tokens.accentHi : Color.clear)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .strokeBorder(selected ? Tokens.accentHi : Tokens.textTertiary.opacity(0.6), lineWidth: 1.3)
-                        .frame(width: 14, height: 14)
                     if selected {
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(Tokens.accentHi)
-                            .frame(width: 7, height: 7)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 7.5, weight: .black))
+                            .foregroundStyle(Color.white)
                     }
                 }
+                .frame(width: 14, height: 14)
                 Text(option.title)
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)

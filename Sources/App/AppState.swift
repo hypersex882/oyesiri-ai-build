@@ -53,6 +53,7 @@ final class AppState: ObservableObject {
     private var prepareTask: Task<Void, Never>?
     private var preparing = false
     private var prepareQueued = false
+    private var prepareBlockedUntil: Date = .distantPast
 
     // MARK: - Navegación y avisos
 
@@ -590,6 +591,7 @@ final class AppState: ObservableObject {
             activationState = .unsupported(engineUnavailableMessage)
             return
         }
+        if Date() < prepareBlockedUntil { return }
         let key = activationConfigKey
         if preparedConfigKey == key, !preparedPackages.isEmpty, activationState.isReady {
             return
@@ -693,6 +695,9 @@ final class AppState: ObservableObject {
         } catch let urlError as URLError where urlError.code == .cancelled {
             self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
         } catch let error as RemoteError {
+            if case .rateLimited(let retry) = error.code {
+                self.prepareBlockedUntil = Date().addingTimeInterval(TimeInterval(max(5, retry)))
+            }
             self.activationState = .failed(error.message)
             self.aimSync = .failed(error.message)
             self.holoSync = .failed(error.message)

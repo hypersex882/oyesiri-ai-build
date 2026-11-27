@@ -133,7 +133,6 @@ struct AimView: View {
             } else {
                 aim = state.selectedAim
             }
-            state.scheduleActivationPrepare()
         }
         .onChange(of: aim) { value in
             state.selectedAim = value
@@ -285,8 +284,7 @@ struct AimView: View {
             } else {
                 withAnimation(.easeOut(duration: 0.16)) { aim = option }
             }
-            state.selectedAim = option
-            state.scheduleActivationPrepare()
+            _ = option
         } label: {
             HStack(spacing: 6) {
                 ZStack {

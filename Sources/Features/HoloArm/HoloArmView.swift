@@ -96,7 +96,6 @@ struct HoloArmView: View {
         .onAppear {
             selectedArt = state.selectedHoloArt
             selectedGame = state.selectedHoloGame
-            state.scheduleActivationPrepare()
         }
         .onChange(of: selectedArt) { _ in scheduleHoloSync() }
         .onChange(of: selectedGame) { _ in scheduleHoloSync() }

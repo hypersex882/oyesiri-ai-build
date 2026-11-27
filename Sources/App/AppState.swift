@@ -117,12 +117,17 @@ final class AppState: ObservableObject {
             SessionStore.shared.clear()
             return
         }
+        // Una sesión antigua sin Estudio no puede preparar AIM/Holo. Se pide
+        // login de nuevo para abrir POST /api/session correctamente.
+        guard stored.studioAvailable else {
+            SessionStore.shared.clear()
+            return
+        }
         remoteSession = stored
         studioSessionAvailable = stored.studioAvailable
         isLoggedIn = true
         isDemoSession = false
         licenseStep = .success
-        guard stored.studioAvailable else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {

@@ -165,7 +165,7 @@ struct AssistiveTouchGuideSheet: View {
                 number: "01",
                 icon: "gamecontroller.fill",
                 title: "Abrir Free Fire",
-                detail: "Atajos → Abrir app → Free Fire.",
+                detail: "Atajos → JARVIS → Abrir Free Fire.",
                 tint: Color(red: 0.40, green: 0.78, blue: 0.48),
                 done: $didFreeFire
             )
@@ -364,7 +364,7 @@ struct AssistiveTouchGuideSheet: View {
     private var guideText: String {
         """
         JARVIS · AssistiveTouch
-        1) Abrir Free Fire: Atajos → Abrir app → Free Fire.
+        1) Abrir Free Fire: Atajos → JARVIS → Abrir Free Fire. (Si falla, usa Abrir app → Free Fire).
         2) Activar: Atajos → JARVIS → Activar parches.
         3) Desactivar: Atajos → JARVIS → Desactivar parches.
         4) Ajustes → Accesibilidad → Toque → AssistiveTouch → Menú personalizado → añadir los 3.

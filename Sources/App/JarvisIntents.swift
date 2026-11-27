@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import ObjectiveC
 
 /// Puente entre los Atajos/Siri y el AppState que está vivo en segundo plano.
 final class JarvisCommandCenter {
@@ -56,6 +57,50 @@ struct DeactivateJarvisIntent: AppIntent {
     }
 }
 
+
+/// Abre Free Fire desde una acción de Atajos/AssistiveTouch. iOS no ofrece una
+/// API pública para abrir otra app, así que se usa el espacio de trabajo del
+/// sistema (el mismo que usa SpringBoard) y se prueban NORMAL y MAX.
+enum FreeFireLauncher {
+    private static let bundleIDs = ["com.dts.freefireth", "com.dts.freefiremax"]
+
+    static func open() -> Bool {
+        guard let cls = NSClassFromString("LSApplicationWorkspace") else { return false }
+        let defaultSelector = NSSelectorFromString("defaultWorkspace")
+        guard let meta = object_getClass(cls),
+              let defaultIMP = class_getMethodImplementation(meta, defaultSelector) else { return false }
+        typealias ClassGetter = @convention(c) (AnyClass, Selector) -> AnyObject?
+        let getWorkspace = unsafeBitCast(defaultIMP, to: ClassGetter.self)
+        guard let workspace = getWorkspace(cls, defaultSelector) as? NSObject else { return false }
+
+        let openSelector = NSSelectorFromString("openApplicationWithBundleID:")
+        guard let openIMP = class_getMethodImplementation(type(of: workspace), openSelector) else { return false }
+        typealias Opener = @convention(c) (AnyObject, Selector, NSString) -> Bool
+        let open = unsafeBitCast(openIMP, to: Opener.self)
+        for bundleID in bundleIDs {
+            if open(workspace, openSelector, bundleID as NSString) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+@available(iOS 17.0, *)
+struct OpenFreeFireIntent: AppIntent {
+    static var title: LocalizedStringResource = "Abrir Free Fire"
+    static var description = IntentDescription("Abre Free Fire desde JARVIS para el control rápido.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult {
+        let opened = await MainActor.run { FreeFireLauncher.open() }
+        if opened {
+            return .result(dialog: "Abriendo Free Fire")
+        }
+        return .result(dialog: "No se pudo abrir Free Fire. Añade la app en Atajos.")
+    }
+}
+
 @available(iOS 17.0, *)
 struct JarvisAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -76,6 +121,14 @@ struct JarvisAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Desactivar parches",
             systemImageName: "bolt.slash.fill"
+        )
+        AppShortcut(
+            intent: OpenFreeFireIntent(),
+            phrases: [
+                "Abrir Free Fire con \(.applicationName)"
+            ],
+            shortTitle: "Abrir Free Fire",
+            systemImageName: "gamecontroller.fill"
         )
     }
 }

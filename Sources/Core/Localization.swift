@@ -106,7 +106,7 @@ enum L10n {
         "Sin parches aplicados. El juego está en su estado original.": "No patches applied. The game is in its original state.",
         "Generando la configuración en el servidor del Estudio…": "Generating the configuration on the Studio server…",
         "Configuración generada en el servidor. La inyección en el juego se activará al conectar el túnel (fase 2).": "Configuration generated on the server. In-game injection will be enabled when the tunnel is connected (phase 2).",
-        "Restaurando el estado original…": "Restoring the original state…"
+        "Restaurando el estado original…": "Restoring the original state…",
         "NO SE PUDO VALIDAR": "VERIFICATION FAILED",
         "DISPOSITIVO NO SEGURO": "UNSECURE DEVICE",
         "Conexión cifrada TLS · validación en el servidor": "TLS encrypted connection · server-side validation",
@@ -209,7 +209,7 @@ enum L10n {
         "Sin parches aplicados. El juego está en su estado original.": "Chưa áp dụng patch. Game ở trạng thái gốc.",
         "Generando la configuración en el servidor del Estudio…": "Đang tạo cấu hình trên máy chủ Estudio…",
         "Configuración generada en el servidor. La inyección en el juego se activará al conectar el túnel (fase 2).": "Cấu hình đã tạo trên máy chủ. Việc tiêm vào game sẽ bật khi kết nối tunnel (giai đoạn 2).",
-        "Restaurando el estado original…": "Đang khôi phục trạng thái gốc…"
+        "Restaurando el estado original…": "Đang khôi phục trạng thái gốc…",
         "NO SE PUDO VALIDAR": "KHÔNG THỂ XÁC MINH",
         "DISPOSITIVO NO SEGURO": "THIẾT BỊ KHÔNG AN TOÀN",
         "Conexión cifrada TLS · validación en el servidor": "Kết nối mã hóa TLS · xác minh trên máy chủ",
@@ -312,7 +312,7 @@ enum L10n {
         "Sin parches aplicados. El juego está en su estado original.": "未应用补丁。游戏处于原始状态。",
         "Generando la configuración en el servidor del Estudio…": "正在 Estudio 服务器生成配置…",
         "Configuración generada en el servidor. La inyección en el juego se activará al conectar el túnel (fase 2).": "配置已在服务器生成。连接隧道后将启用游戏内注入（第 2 阶段）。",
-        "Restaurando el estado original…": "正在恢复原始状态…"
+        "Restaurando el estado original…": "正在恢复原始状态…",
         "NO SE PUDO VALIDAR": "验证失败",
         "DISPOSITIVO NO SEGURO": "设备不安全",
         "Conexión cifrada TLS · validación en el servidor": "TLS 加密连接 · 服务器端验证",
@@ -415,7 +415,7 @@ enum L10n {
         "Sin parches aplicados. El juego está en su estado original.": "Nenhum patch aplicado. O jogo está no estado original.",
         "Generando la configuración en el servidor del Estudio…": "Gerando a configuração no servidor do Estudio…",
         "Configuración generada en el servidor. La inyección en el juego se activará al conectar el túnel (fase 2).": "Configuração gerada no servidor. A injeção no jogo será ativada ao conectar o túnel (fase 2).",
-        "Restaurando el estado original…": "Restaurando o estado original…"
+        "Restaurando el estado original…": "Restaurando o estado original…",
         "NO SE PUDO VALIDAR": "NÃO FOI POSSÍVEL VALIDAR",
         "DISPOSITIVO NO SEGURO": "DISPOSITIVO NÃO SEGURO",
         "Conexión cifrada TLS · validación en el servidor": "Conexão criptografada TLS · validação no servidor",

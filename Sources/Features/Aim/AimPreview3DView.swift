@@ -33,8 +33,13 @@ struct AimPreview3DView: UIViewRepresentable {
         let scene = SCNScene()
         private let characterPivot = SCNNode()
         private let crosshair = SCNNode()
+        private let crosshairContent = SCNNode()
+        private let shotFlash = SCNNode()
+        private let shotRingA = SCNNode()
+        private let shotRingB = SCNNode()
         private let dragKey = "drag"
         private var loadedRealModel = false
+        private var hasFired = false
 
         init() {
             build()
@@ -246,30 +251,31 @@ struct AimPreview3DView: UIViewRepresentable {
 
         private func makeCrosshair() -> SCNNode {
             let container = crosshair
+            let content = crosshairContent
             let accent = UIColor(red: 1.0, green: 0.28, blue: 0.34, alpha: 1)
 
-            let ring = SCNTorus(ringRadius: 0.085, pipeRadius: 0.0055)
+            let ring = SCNTorus(ringRadius: 0.060, pipeRadius: 0.0042)
             ring.firstMaterial = accentMaterial(accent, intensity: 1.4)
             let ringNode = SCNNode(geometry: ring)
             ringNode.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
-            container.addChildNode(ringNode)
+            content.addChildNode(ringNode)
 
-            let dot = SCNSphere(radius: 0.013)
+            let dot = SCNSphere(radius: 0.009)
             dot.firstMaterial = accentMaterial(UIColor.white, intensity: 1.8)
-            container.addChildNode(SCNNode(geometry: dot))
+            content.addChildNode(SCNNode(geometry: dot))
 
             for (dx, dy, rotation) in [
-                (0.125, 0.0, 0.0),
-                (-0.125, 0.0, 0.0),
-                (0.0, 0.125, Double.pi / 2),
-                (0.0, -0.125, Double.pi / 2)
+                (0.088, 0.0, 0.0),
+                (-0.088, 0.0, 0.0),
+                (0.0, 0.088, Double.pi / 2),
+                (0.0, -0.088, Double.pi / 2)
             ] {
-                let tick = SCNBox(width: 0.05, height: 0.007, length: 0.007, chamferRadius: 0.003)
+                let tick = SCNBox(width: 0.036, height: 0.0055, length: 0.0055, chamferRadius: 0.002)
                 tick.firstMaterial = accentMaterial(accent, intensity: 1.1)
                 let tickNode = SCNNode(geometry: tick)
                 tickNode.position = SCNVector3(Float(dx), Float(dy), 0)
                 tickNode.eulerAngles = SCNVector3(0, 0, Float(rotation))
-                container.addChildNode(tickNode)
+                content.addChildNode(tickNode)
             }
 
             let billboard = SCNBillboardConstraint()
@@ -277,10 +283,27 @@ struct AimPreview3DView: UIViewRepresentable {
             container.constraints = [billboard]
 
             let pulse = SCNAction.sequence([
-                .scale(to: 1.16, duration: 0.8),
-                .scale(to: 1.0, duration: 0.8)
+                .scale(to: 1.08, duration: 1.2),
+                .scale(to: 1.0, duration: 1.2)
             ])
-            container.runAction(.repeatForever(pulse))
+            content.runAction(.repeatForever(pulse))
+            container.addChildNode(content)
+
+            let flashGeometry = SCNSphere(radius: 0.020)
+            flashGeometry.firstMaterial = accentMaterial(UIColor.white, intensity: 5.0)
+            shotFlash.geometry = flashGeometry
+            shotFlash.opacity = 0
+            container.addChildNode(shotFlash)
+
+            for ringShot in [shotRingA, shotRingB] {
+                let shotRingGeometry = SCNTorus(ringRadius: 0.062, pipeRadius: 0.0034)
+                shotRingGeometry.firstMaterial = accentMaterial(UIColor.white, intensity: 3.0)
+                ringShot.geometry = shotRingGeometry
+                ringShot.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+                ringShot.opacity = 0
+                container.addChildNode(ringShot)
+            }
+
             return container
         }
 
@@ -288,11 +311,63 @@ struct AimPreview3DView: UIViewRepresentable {
 
         func setAim(_ aim: AimType) {
             crosshair.removeAction(forKey: dragKey)
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.16
             crosshair.position = position(for: aim)
+            SCNTransaction.commit()
+
             if aim == .drag {
                 let left = SCNAction.move(to: SCNVector3(-0.26, 1.86, 0.26), duration: 0.9)
                 let right = SCNAction.move(to: SCNVector3(0.26, 1.86, 0.26), duration: 0.9)
                 crosshair.runAction(.repeatForever(.sequence([left, right])), forKey: dragKey)
+            }
+
+            if hasFired {
+                fire()
+            } else {
+                hasFired = true
+            }
+        }
+
+        /// Animacion de disparos: retroceso de la mira, fogonazo y anillos de impacto.
+        private func fire() {
+            crosshairContent.removeAction(forKey: "recoil")
+            let recoil = SCNAction.sequence([
+                .scale(to: 1.45, duration: 0.045),
+                .scale(to: 0.82, duration: 0.055),
+                .scale(to: 1.12, duration: 0.045),
+                .scale(to: 1.0, duration: 0.10)
+            ])
+            crosshairContent.runAction(
+                .sequence([recoil, .wait(duration: 0.08), recoil]),
+                forKey: "recoil"
+            )
+
+            shotFlash.removeAllActions()
+            shotFlash.opacity = 0
+            shotFlash.scale = SCNVector3(0.4, 0.4, 0.4)
+            shotFlash.runAction(.sequence([
+                .group([.fadeIn(duration: 0.02), .scale(to: 1.5, duration: 0.05)]),
+                .group([.fadeOut(duration: 0.18), .scale(to: 2.3, duration: 0.18)])
+            ]))
+
+            for (index, ringShot) in [shotRingA, shotRingB].enumerated() {
+                ringShot.removeAllActions()
+                ringShot.opacity = 0
+                ringShot.scale = SCNVector3(1, 1, 1)
+                let start = SCNAction.group([
+                    .fadeOpacity(to: 0.95, duration: 0.03),
+                    .scale(to: 0.75, duration: 0.03)
+                ])
+                let end = SCNAction.group([
+                    .fadeOut(duration: 0.28),
+                    .scale(to: 2.7, duration: 0.28)
+                ])
+                ringShot.runAction(.sequence([
+                    start,
+                    .wait(duration: Double(index) * 0.05),
+                    end
+                ]))
             }
         }
 

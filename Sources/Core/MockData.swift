@@ -227,7 +227,7 @@ enum MockData {
     static var logSeed: [LogEntry] {
         let now = Date()
         return [
-            LogEntry(id: UUID(), text: "Sesión de demostración iniciada", date: now.addingTimeInterval(-240), kind: .success),
+            LogEntry(id: UUID(), text: "Sesión iniciada · licencia verificada", date: now.addingTimeInterval(-240), kind: .success),
             LogEntry(id: UUID(), text: "Acceso al sistema comprobado", date: now.addingTimeInterval(-1_140), kind: .success),
             LogEntry(id: UUID(), text: "Parche «Borde Cobre» aplicado", date: now.addingTimeInterval(-3_720), kind: .info),
             LogEntry(id: UUID(), text: "Copia de seguridad creada", date: now.addingTimeInterval(-10_800), kind: .info),

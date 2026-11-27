@@ -17,13 +17,13 @@ struct DiagnosticsSheet: View {
                 }
             }
 
-            WarningBanner(text: "Estas comprobaciones son de ejemplo. En la app real leerán backend, App Group y versión del sistema en P1.")
+            WarningBanner(text: "Informe informativo del dispositivo y del estado de la conexión segura.")
 
             PrimaryButton("Copiar informe", systemImage: "doc.on.doc") {
                 copyReport()
             }
 
-            Text("El informe copiado es solo informativo y contiene datos de demostración.")
+            Text("El informe copiado contiene datos del dispositivo y de la versión instalada.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -48,7 +48,7 @@ struct DiagnosticsSheet: View {
 
     private func copyReport() {
         let report = """
-        OYE SIRI · informe de diagnóstico (demo)
+        OYE SIRI · informe de diagnóstico
         Plataforma: \(state.device.systemName)
         Backend: \(state.device.backendConnected ? "conectado" : "sin conexión")
         App Group: \(state.device.appGroupActive ? "activo" : "inactivo")

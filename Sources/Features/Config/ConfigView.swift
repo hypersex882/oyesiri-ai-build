@@ -19,9 +19,6 @@ struct ConfigView: View {
         L10n.t(key, state.language)
     }
 
-    private static let activated: Date = Date().addingTimeInterval(-3 * 3600)
-    private static let expiry = Calendar.current.date(byAdding: .day, value: 30, to: activated) ?? activated
-
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -29,12 +26,44 @@ struct ConfigView: View {
         return formatter
     }()
 
-    private var remainingText: String {
-        let seconds = max(0, Self.expiry.timeIntervalSinceNow)
-        let days = Int(seconds) / 86400
-        let hours = (Int(seconds) % 86400) / 3600
-        return "\(days)d \(hours)h"
+    private var license: RemoteLicense? { state.remoteSession?.license }
+    private var hasSession: Bool { state.remoteSession != nil }
+    private var licenseActive: Bool { license?.isActive ?? false }
+
+    private var statusText: String {
+        guard hasSession else { return t("SIN LICENCIA") }
+        guard let license else { return t("ACTIVA") }
+        return license.isActive ? t("ACTIVA") : t("EXPIRADA")
     }
+
+    private var keyText: String { license?.keyMasked ?? "—" }
+
+    private var planText: String {
+        if let plan = license?.plan, !plan.isEmpty { return plan }
+        if let note = license?.note, !note.isEmpty, note.lowercased() != "cliente estudio ipa" {
+            return note
+        }
+        return "Private External"
+    }
+
+    private var activatedText: String {
+        guard let saved = state.remoteSession?.savedAt, saved > 0 else { return "—" }
+        return Self.dateFormatter.string(from: Date(timeIntervalSince1970: saved))
+    }
+
+    private var expiryText: String {
+        guard let date = license?.expiresDate else { return "—" }
+        return Self.dateFormatter.string(from: date)
+    }
+
+    private var durationText: String {
+        guard let date = license?.expiresDate,
+              let saved = state.remoteSession?.savedAt, saved > 0 else { return "—" }
+        let days = max(1, Int(((date.timeIntervalSince1970 - saved) / 86400).rounded()))
+        return "\(days) " + t("días")
+    }
+
+    private var remainingText: String { license?.remainingText ?? "—" }
 
     private var modelIdentifier: String {
         var systemInfo = utsname()
@@ -112,22 +141,22 @@ struct ConfigView: View {
                 .foregroundStyle(Tokens.accent)
 
             HStack(alignment: .center) {
-                Text(t("ACTIVA"))
+                Text(statusText)
                     .font(.system(size: 34, weight: .heavy))
                     .foregroundStyle(Tokens.textPrimary)
                 Spacer()
-                Image(systemName: "checkmark.shield.fill")
+                Image(systemName: licenseActive ? "checkmark.shield.fill" : "xmark.shield.fill")
                     .font(.system(size: 34, weight: .bold))
-                    .foregroundStyle(Tokens.success)
+                    .foregroundStyle(licenseActive ? Tokens.success : Tokens.danger)
             }
             .padding(.top, 6)
             .padding(.bottom, 14)
 
-            licenseRow("KEY", "DEMO-5142-77A9-5F87-C63A", monospaced: true)
-            licenseRow("PLAN", "Private External")
-            licenseRow(t("DURACIÓN"), t("30 días"))
-            licenseRow(t("ACTIVADA"), Self.dateFormatter.string(from: Self.activated))
-            licenseRow(t("EXPIRA"), Self.dateFormatter.string(from: Self.expiry))
+            licenseRow("KEY", keyText, monospaced: true)
+            licenseRow("PLAN", planText)
+            licenseRow(t("DURACIÓN"), durationText)
+            licenseRow(t("ACTIVADA"), activatedText)
+            licenseRow(t("EXPIRA"), expiryText)
             licenseRow(t("RESTANTE"), remainingText)
 
             HStack(spacing: 10) {
@@ -326,6 +355,7 @@ struct ConfigSettingsSheet: View {
                         deviceSection
                         verifiedSection
                         updatesSection
+                        sessionSection
                         Spacer(minLength: 12)
                     }
                     .padding(.horizontal, 16)
@@ -450,6 +480,41 @@ struct ConfigSettingsSheet: View {
                 }
             }
             .padding(.vertical, 7)
+        }
+    }
+
+    private var sessionSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionTitle(t("Cuenta"))
+            if let session = state.remoteSession {
+                HStack {
+                    Text(session.name)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer()
+                    Text(session.role.uppercased())
+                        .font(.system(size: 11, weight: .heavy))
+                        .kerning(0.8)
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+                .padding(.vertical, 7)
+            }
+            Button {
+                state.signOut()
+                dismiss()
+            } label: {
+                HStack {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(t("Cerrar sesión"))
+                        .font(.system(size: 16, weight: .medium))
+                    Spacer()
+                }
+                .foregroundStyle(Tokens.danger)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 

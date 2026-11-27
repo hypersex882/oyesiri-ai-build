@@ -1,0 +1,193 @@
+import CryptoKit
+import Foundation
+
+/// Servicio de autenticación contra el servidor del Estudio.
+/// Protocolo: challenge anti-bot (PoW SHA-256) + auth con licencia `Hyp-...`.
+/// La clave nunca se guarda: solo el resultado de la sesión en Keychain.
+final class AuthService {
+    static let shared = AuthService()
+
+    private let client = APIClient.shared
+
+    // MARK: - Login
+
+    func login(key rawKey: String) async throws -> RemoteSession {
+        let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard RemoteConfig.isValidLicenseFormat(key) else {
+            throw RemoteError(
+                code: .invalidKey,
+                message: "La clave no tiene el formato correcto. Debe ser Hyp- seguido de 16 caracteres."
+            )
+        }
+
+        let challengeResponse = try await client.get(path: RemoteConfig.challengePath)
+        let challengeJSON = challengeResponse.jsonDictionary() ?? [:]
+        guard let challenge = challengeJSON["challenge"] as? String,
+              let difficulty = challengeJSON["difficulty"] as? Int else {
+            throw RemoteError(code: .badResponse, message: "El servidor no devolvió un desafío válido.")
+        }
+        if challengeJSON["totp"] as? Bool == true {
+            throw RemoteError(
+                code: .totpRequired,
+                message: "Este acceso requiere verificación en dos pasos desde el panel."
+            )
+        }
+
+        let nonce = try await Task.detached(priority: .userInitiated) {
+            try Self.solveProofOfWork(challenge: challenge, difficulty: difficulty)
+        }.value
+
+        let authResponse = try await client.post(
+            path: RemoteConfig.authPath,
+            payload: ["code": key, "challenge": challenge, "nonce": nonce, "totp": ""]
+        )
+        let authJSON = authResponse.jsonDictionary() ?? [:]
+        guard authJSON["ok"] as? Bool == true,
+              let csrf = authJSON["csrf"] as? String,
+              !csrf.isEmpty else {
+            throw RemoteError(code: .badResponse, message: "Respuesta de autenticación no válida.")
+        }
+
+        let session = try makeSession(
+            from: authJSON,
+            cookies: authResponse.cookies,
+            key: key
+        )
+        SessionStore.shared.save(session)
+        return session
+    }
+
+    // MARK: - Sesión
+
+    func restore() -> RemoteSession? {
+        SessionStore.shared.load()
+    }
+
+    /// Revalida la sesión contra el servidor. Si caduca lanza `.unauthorized`.
+    func refresh(session: RemoteSession) async throws -> RemoteSession {
+        let response = try await client.get(
+            path: RemoteConfig.authPath,
+            cookies: cookies(for: session)
+        )
+        let json = response.jsonDictionary() ?? [:]
+        guard json["ok"] as? Bool == true else {
+            throw RemoteError(code: .unauthorized, message: "La sesión ya no es válida. Vuelve a entrar.")
+        }
+        let refreshed = try makeSession(from: json, cookies: response.cookies, key: nil, previous: session)
+        SessionStore.shared.save(refreshed)
+        return refreshed
+    }
+
+    func logout(session: RemoteSession?) async {
+        if let session {
+            _ = try? await client.post(
+                path: RemoteConfig.logoutPath,
+                payload: [:],
+                cookies: cookies(for: session),
+                csrf: session.csrf
+            )
+        }
+        SessionStore.shared.clear()
+    }
+
+    // MARK: - Interno
+
+    func cookies(for session: RemoteSession) -> [String: String] {
+        var result: [String: String] = ["__Host-ipa_session": session.sessionToken]
+        if !session.deviceToken.isEmpty {
+            result["__Host-ipa_device"] = session.deviceToken
+        }
+        return result
+    }
+
+    private func makeSession(
+        from json: [String: Any],
+        cookies: [String: String],
+        key: String?,
+        previous: RemoteSession? = nil
+    ) throws -> RemoteSession {
+        let sessionToken = cookies["__Host-ipa_session"]
+            ?? cookies["ipa_session"]
+            ?? previous?.sessionToken
+        guard let sessionToken, !sessionToken.isEmpty else {
+            throw RemoteError(code: .badResponse, message: "El servidor no entregó una sesión válida.")
+        }
+        let deviceToken = cookies["__Host-ipa_device"]
+            ?? cookies["ipa_device"]
+            ?? previous?.deviceToken
+            ?? ""
+        let csrf = (json["csrf"] as? String) ?? previous?.csrf ?? ""
+        guard !csrf.isEmpty else {
+            throw RemoteError(code: .badResponse, message: "El servidor no entregó el token CSRF.")
+        }
+        let expiresIn = (json["expires_in"] as? Double) ?? Double(json["expires_in"] as? Int ?? 0)
+        let previousLicense = previous?.license
+        let license = Self.makeLicense(
+            from: json["license"] as? [String: Any],
+            key: key,
+            previous: previousLicense
+        )
+        let role = (json["role"] as? String) ?? previous?.role ?? "user"
+        let owner = (json["owner"] as? Bool) ?? previous?.owner ?? false
+        let name = (json["name"] as? String) ?? previous?.name ?? "Cliente"
+        let sessionId = (json["session"] as? String) ?? previous?.sessionId ?? ""
+
+        return RemoteSession(
+            sessionToken: sessionToken,
+            deviceToken: deviceToken,
+            csrf: csrf,
+            role: role,
+            owner: owner,
+            name: name,
+            license: license,
+            expiresAt: expiresIn > 0 ? Date().addingTimeInterval(expiresIn).timeIntervalSince1970 : (previous?.expiresAt ?? 0),
+            sessionId: sessionId,
+            savedAt: Date().timeIntervalSince1970
+        )
+    }
+
+    private static func makeLicense(
+        from raw: [String: Any]?,
+        key: String?,
+        previous: RemoteLicense?
+    ) -> RemoteLicense? {
+        guard let raw else { return previous }
+        let plan = (raw["plan"] as? String) ?? previous?.plan ?? ""
+        let note = (raw["note"] as? String) ?? previous?.note ?? ""
+        let expires = (raw["expires_at"] as? Double) ?? Double(raw["expires_at"] as? Int ?? 0)
+        let masked: String
+        if let key {
+            masked = RemoteConfig.maskLicenseKey(key)
+        } else {
+            masked = previous?.keyMasked ?? "Hyp-••••••••"
+        }
+        return RemoteLicense(
+            plan: plan,
+            note: note,
+            expiresAt: expires,
+            keyMasked: masked
+        )
+    }
+
+    // MARK: - Proof of work
+
+    private static func solveProofOfWork(challenge: String, difficulty: Int) throws -> String {
+        let prefix = String(repeating: "0", count: max(1, difficulty))
+        let tries = 12_000_000
+        for index in 0..<tries {
+            let nonce = String(index)
+            let digest = SHA256.hash(data: Data("\(challenge):\(nonce)".utf8))
+            let hex = digest.map { String(format: "%02x", $0) }.joined()
+            if hex.hasPrefix(prefix) {
+                return nonce
+            }
+            if index % 250_000 == 0 && Task.isCancelled {
+                throw RemoteError(code: .network, message: "Verificación cancelada.")
+            }
+        }
+        throw RemoteError(
+            code: .server,
+            message: "No se pudo completar la verificación anti-bot. Inténtalo de nuevo."
+        )
+    }
+}

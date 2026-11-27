@@ -7,7 +7,6 @@ struct LoginView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var keyFocused: Bool
-    @State private var showDevStates = false
     @State private var glowPulse = false
 
     private func t(_ key: String) -> String {
@@ -126,26 +125,19 @@ struct LoginView: View {
             buyButton
 
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "lock.fill")
+                Image(systemName: "lock.shield.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Tokens.textTertiary)
-                Text(t("Tu key se valida de forma segura."))
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Tokens.success)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("Tu key se valida de forma segura."))
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                    Text(t("Conexión cifrada TLS · validación en el servidor"))
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                Spacer(minLength: 0)
             }
-
-            Button {
-                state.enterDemo()
-            } label: {
-                Text(t("Entrar en modo demo →"))
-                    .font(Typography.captionStrong)
-                    .foregroundStyle(Tokens.accentHi)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 40)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
         .padding(18)
         .background(
@@ -179,7 +171,9 @@ struct LoginView: View {
 
     private var buyButton: some View {
         Button {
-            state.present(.buy)
+            if let url = ConfigLinks.whatsapp {
+                UIApplication.shared.open(url)
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "cart.fill")
@@ -215,6 +209,11 @@ struct LoginView: View {
 
     @ViewBuilder
     private var statusBanner: some View {
+        if let warning = state.securityWarning {
+            InlineBanner(kind: .error, title: t("DISPOSITIVO NO SEGURO"), message: warning)
+        } else if let loginError = state.loginError {
+            InlineBanner(kind: .error, title: t("NO SE PUDO VALIDAR"), message: loginError)
+        }
         switch state.licenseStep {
         case .offline:
             InlineBanner(
@@ -252,7 +251,7 @@ struct LoginView: View {
             Image(systemName: "key.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Tokens.accentHi)
-            TextField("OYE-XXXX-XXXX-XXXX", text: Binding(
+            TextField("Hyp-XXXXXXXXXXXXXXXX", text: Binding(
                 get: { state.licenseKey },
                 set: { state.updateLicenseKey($0) }
             ))
@@ -293,77 +292,27 @@ struct LoginView: View {
         if let value = UIPasteboard.general.string, !value.isEmpty {
             state.updateLicenseKey(value.trimmingCharacters(in: .whitespacesAndNewlines))
         } else {
-            state.updateLicenseKey("OYE-DEMO-0000-0001")
-            state.showToast(t("Portapapeles no disponible: clave de ejemplo"), style: .info)
+            state.showToast(t("El portapapeles está vacío"), style: .info)
         }
     }
 
     // MARK: - Pie
 
     private var foot: some View {
-        VStack(spacing: 9) {
-            Button {
-                if reduceMotion {
-                    showDevStates.toggle()
-                } else {
-                    withAnimation(.easeInOut(duration: 0.18)) { showDevStates.toggle() }
-                }
-            } label: {
-                Text(t(showDevStates ? "OCULTAR ESTADOS" : "PROBAR ESTADOS"))
-                    .font(.system(size: 9.5, weight: .heavy))
-                    .kerning(1.3)
-                    .foregroundStyle(Tokens.textTertiary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Tokens.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .frame(minHeight: 38)
-
-            if showDevStates {
-                HStack(spacing: 6) {
-                    devChip(t("Verificando"), .verifying)
-                    devChip(t("Sin conexión"), .offline)
-                    devChip(t("Inválida"), .invalid)
-                    devChip(t("Éxito"), .success)
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            Text(t("Prototipo de interfaz · OYE SIRI v1. Datos de ejemplo. No modifica el sistema."))
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary.opacity(0.85))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("OYE SIRI")
+        VStack(spacing: 5) {
+            Text(t("Conexión segura con el servidor del Estudio"))
+                .font(.system(size: 9, weight: .medium))
+                .kerning(0.8)
+                .foregroundStyle(Tokens.textTertiary.opacity(0.9))
+            Text("OYE SIRI · v\(AppVersion.text)")
                 .font(.system(size: 9.5, weight: .heavy))
-                .kerning(3.0)
+                .kerning(2.6)
                 .foregroundStyle(Tokens.textTertiary.opacity(0.7))
         }
-    }
-
-    private func devChip(_ title: String, _ step: LicenseStep) -> some View {
-        Button {
-            state.simulateLicense(step)
-        } label: {
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Tokens.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(Tokens.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: 40)
+        .multilineTextAlignment(.center)
+        .padding(.top, 2)
     }
 }
-
 /// Aviso interno del login (sin dependencias de otras pantallas).
 private struct InlineBanner: View {
     enum Kind {

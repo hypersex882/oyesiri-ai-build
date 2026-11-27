@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hoja de compra de clave (demostración, sin abrir WhatsApp).
+/// Hoja de compra de clave: abre el WhatsApp real del equipo.
 struct BuySheet: View {
     @EnvironmentObject private var state: AppState
 
@@ -14,7 +14,7 @@ struct BuySheet: View {
                         .foregroundStyle(Tokens.accentHi)
                         .frame(width: 46, height: 46)
                         .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    Text("En la app real este botón abre WhatsApp con el equipo de soporte para comprar una clave.")
+                    Text("Compra tu licencia directamente con el equipo por WhatsApp.")
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textSecondary)
                         .multilineTextAlignment(.center)
@@ -23,8 +23,14 @@ struct BuySheet: View {
                 .frame(maxWidth: .infinity)
             }
 
-            PrimaryButton("Copiar mensaje (demo)", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = "Hola, quiero una clave de OYE SIRI. (mensaje de demostración)"
+            PrimaryButton("Abrir WhatsApp", systemImage: "arrow.up.right") {
+                if let url = ConfigLinks.whatsapp {
+                    UIApplication.shared.open(url)
+                }
+            }
+
+            SecondaryButton("Copiar mensaje", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = "Hola, quiero una clave de OYE SIRI."
                 state.showToast("Mensaje copiado", style: .success)
             }
 
@@ -32,7 +38,7 @@ struct BuySheet: View {
                 state.present(.license)
             }
 
-            Text("Esta demo no envía mensajes ni abre aplicaciones externas.")
+            Text("La compra se gestiona por WhatsApp con el equipo de soporte.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

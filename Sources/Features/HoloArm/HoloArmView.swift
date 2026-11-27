@@ -66,9 +66,9 @@ enum HoloGame: String, CaseIterable, Identifiable {
 
 // MARK: - Pantalla
 
-/// Pestaña Holo Arma: misma configuración del Estudio, SOLO INTERFAZ.
-/// Las imágenes y nombres salen de las tarjetas de la web.
-/// No incluye parches ni archivos del juego dentro de la IPA.
+/// Pestaña Holo Arma: configuración conectada al servidor del Estudio.
+/// Las imágenes y nombres salen de las tarjetas de la web; el paquete se genera
+/// en el servidor y nunca se almacena en el dispositivo.
 struct HoloArmView: View {
     @EnvironmentObject private var state: AppState
 
@@ -93,6 +93,45 @@ struct HoloArmView: View {
             .padding(.bottom, 104)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onChange(of: selectedArt) { _ in scheduleHoloSync() }
+        .onChange(of: selectedGame) { _ in scheduleHoloSync() }
+    }
+
+    private func scheduleHoloSync() {
+        guard !state.isDemoSession, state.remoteSession != nil else { return }
+        state.applyHoloRemote(art: selectedArt, game: selectedGame)
+    }
+
+    private var holoStatusText: String? {
+        guard state.remoteSession != nil, !state.isDemoSession else { return nil }
+        switch state.holoSync {
+        case .idle:
+            return t("Configuración sincronizada")
+        case .syncing:
+            return t("Procesando en el servidor…")
+        case .applied:
+            return t("Aplicado en el servidor")
+        case .failed(let message):
+            return message
+        }
+    }
+
+    private var holoStatusIcon: String {
+        switch state.holoSync {
+        case .idle: return "checkmark.circle"
+        case .syncing: return "arrow.triangle.2.circlepath"
+        case .applied: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var holoStatusTint: Color {
+        switch state.holoSync {
+        case .idle: return Tokens.textTertiary
+        case .syncing: return Tokens.accentHi
+        case .applied: return Tokens.success
+        case .failed: return Tokens.warning
+        }
     }
 
     // MARK: - Encabezado
@@ -105,14 +144,21 @@ struct HoloArmView: View {
                     .foregroundStyle(Tokens.textPrimary)
             }
             Spacer()
-            Text(t("INTERFAZ"))
-                .font(.system(size: 9, weight: .heavy))
-                .kerning(1.2)
-                .foregroundStyle(Tokens.accentHi)
+            if state.remoteSession != nil, !state.isDemoSession {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(Tokens.success)
+                        .frame(width: 5, height: 5)
+                    Text("SERVER")
+                        .font(.system(size: 9, weight: .heavy))
+                        .kerning(1.2)
+                        .foregroundStyle(Tokens.success)
+                }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(Tokens.accentSoft, in: Capsule())
-                .overlay(Capsule().strokeBorder(Tokens.accent.opacity(0.35), lineWidth: 1))
+                .background(Tokens.success.opacity(0.10), in: Capsule())
+                .overlay(Capsule().strokeBorder(Tokens.success.opacity(0.35), lineWidth: 1))
+            }
         }
     }
 
@@ -147,6 +193,21 @@ struct HoloArmView: View {
             HStack(spacing: 10) {
                 metaTag("ARTE", selectedArt.title)
                 metaTag("JUEGO", selectedGame.title)
+            }
+
+            if let status = holoStatusText {
+                HStack(spacing: 6) {
+                    Image(systemName: holoStatusIcon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(holoStatusTint)
+                    Text(status)
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 1)
             }
         }
     }
@@ -185,7 +246,9 @@ struct HoloArmView: View {
             HStack {
                 hudChip(t("PREVIEW"))
                 Spacer()
-                hudChip(t("SOLO INTERFAZ"))
+                if let status = holoStatusText {
+                    hudChip(status)
+                }
             }
         }
         .padding(10)
@@ -357,7 +420,7 @@ struct HoloArmView: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Tokens.textTertiary)
-            Text(t("Solo interfaz: esta versión no incluye parches ni archivos del juego dentro de la IPA. La generación real se conecta en P1."))
+            Text(t("Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo."))
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

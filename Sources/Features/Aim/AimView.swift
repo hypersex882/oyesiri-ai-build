@@ -267,6 +267,7 @@ struct AimView: View {
             } else {
                 withAnimation(.easeOut(duration: 0.16)) { aim = option }
             }
+            state.applyAimRemote(option)
         } label: {
             HStack(spacing: 6) {
                 ZStack {
@@ -309,6 +310,29 @@ struct AimView: View {
 
     // MARK: - Pie
 
+    @ViewBuilder
+    private var aimSyncIndicator: some View {
+        if state.remoteSession != nil, !state.isDemoSession {
+            switch state.aimSync {
+            case .syncing:
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(Tokens.accentHi)
+            case .applied:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Tokens.success)
+                    .accessibilityLabel(L10n.t("Aplicado en el servidor", state.language))
+            case .failed:
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Tokens.warning)
+            case .idle:
+                EmptyView()
+            }
+        }
+    }
+
     private var caption: some View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: "info.circle")
@@ -320,6 +344,7 @@ struct AimView: View {
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            aimSyncIndicator
         }
     }
 }

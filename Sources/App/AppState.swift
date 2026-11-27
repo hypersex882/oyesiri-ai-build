@@ -17,6 +17,11 @@ final class AppState: ObservableObject {
     @Published var licenseStep: LicenseStep = .idle
     @Published var licenseKey: String = ""
     @Published var licenseMessage: String?
+    @Published var remoteSession: RemoteSession?
+    @Published var loginError: String?
+    @Published var aimSync: RemoteSyncState = .idle
+    @Published var holoSync: RemoteSyncState = .idle
+    @Published var securityWarning: String?
 
     // MARK: - Navegación y avisos
 
@@ -79,6 +84,35 @@ final class AppState: ObservableObject {
         self.updateInfo = MockData.update
         self.cacheTotalBytes = scannedGroups.reduce(Int64(0)) { $0 + $1.bytes }
         applyLaunchArgumentsForPreviews()
+        restoreRemoteSession()
+    }
+
+    /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
+    private func restoreRemoteSession() {
+        securityWarning = SecurityGuard.blockReason
+        guard !isDemoSession else { return }
+        guard let stored = SessionStore.shared.load() else { return }
+        guard !stored.isExpired else {
+            SessionStore.shared.clear()
+            return
+        }
+        remoteSession = stored
+        isLoggedIn = true
+        isDemoSession = false
+        licenseStep = .success
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let refreshed = try await AuthService.shared.refresh(session: stored)
+                self.remoteSession = refreshed
+            } catch let error as RemoteError {
+                if error.code == .unauthorized {
+                    self.signOut()
+                }
+            } catch {
+                // Sin conexión: se mantiene la sesión hasta que caduque.
+            }
+        }
     }
 
     /// Argumentos de lanzamiento para capturas automaticas en simulador/CI.
@@ -94,6 +128,18 @@ final class AppState: ObservableObject {
             isLoggedIn = true
             isDemoSession = true
             licenseStep = .success
+            // Solo para capturas de CI: no existe un botón de demo en la app.
+            let now = Date().timeIntervalSince1970
+            remoteSession = RemoteSession(
+                sessionToken: "qa", deviceToken: "qa", csrf: "qa", role: "user",
+                owner: false, name: "Cliente Estudio IPA",
+                license: RemoteLicense(
+                    plan: "Private External", note: "Cliente Estudio IPA",
+                    expiresAt: now + 30 * 86400, keyMasked: "Hyp-••••••••C63A"
+                ),
+                expiresAt: now + 7 * 86400, sessionId: "qa",
+                savedAt: now
+            )
         }
 
         if let index = args.firstIndex(of: "-startTab"),
@@ -222,7 +268,7 @@ final class AppState: ObservableObject {
     func setLanguage(_ value: AppLanguage) {
         language = value
         preferences.languageRaw = value.rawValue
-        showToast("Idioma: \(value.title) · textos en español en P0")
+        showToast("Idioma: \(value.title)")
     }
 
     // MARK: - Licencia
@@ -233,95 +279,132 @@ final class AppState: ObservableObject {
 
     func submitLicense() {
         guard licenseStep != .verifying else { return }
+        loginError = nil
+        licenseMessage = nil
+        if let securityWarning {
+            loginError = securityWarning
+            return
+        }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else {
+            loginError = "Escribe tu clave de licencia."
+            return
+        }
+        guard RemoteConfig.isValidLicenseFormat(key) else {
             licenseStep = .invalid
-            licenseMessage = "Escribe una clave de licencia."
+            loginError = "Formato de clave no válido. Ejemplo: Hyp-B8BAE4E8184C0978."
             return
         }
         licenseStep = .verifying
-        licenseMessage = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
-            guard let self = self else { return }
-            self.evaluateLicense(key: key)
-        }
-    }
-
-    private func evaluateLicense(key: String) {
-        let upper = key.uppercased()
-        if upper.contains("OFF") || upper.contains("SIN") {
-            licenseStep = .offline
-            licenseMessage = "No hemos podido conectar. Revisa tu conexión e inténtalo de nuevo."
-            appendLog("Validación fallida · sin conexión", kind: .warning)
-            return
-        }
-        if upper.contains("EXP") {
-            licenseStep = .expired
-            licenseMessage = "La clave ha caducado. Consigue una nueva para continuar."
-            appendLog("Licencia caducada", kind: .warning)
-            return
-        }
-        if upper.contains("MAL") || upper.contains("INV") {
-            licenseStep = .invalid
-            licenseMessage = "Clave no válida. Revisa los caracteres e inténtalo de nuevo."
-            appendLog("Clave no válida", kind: .warning)
-            return
-        }
-        _ = try? environment.license.activate(key: key)
-        licenseStep = .success
-        licenseMessage = "Acceso concedido. Entrando…"
-        appendLog("Licencia validada (simulación local)", kind: .success)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            self?.finishLogin(demo: false)
-        }
-    }
-
-    func simulateLicense(_ step: LicenseStep) {
-        licenseStep = step
-        licenseMessage = nil
-        if step == .success {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-                self?.finishLogin(demo: false)
-            }
-        }
-        if step == .verifying {
-            // Estado de prueba: se resuelve solo para no dejar el login bloqueado.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-                guard let self = self, self.licenseStep == .verifying else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let session = try await AuthService.shared.login(key: key)
+                self.remoteSession = session
                 self.licenseStep = .success
-                self.licenseMessage = "Acceso concedido. Entrando…"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                    self?.finishLogin(demo: true)
-                }
+                self.licenseMessage = "Licencia verificada. Entrando…"
+                self.appendLog("Licencia verificada en el servidor", kind: .success)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                self.finishLogin()
+            } catch let error as RemoteError {
+                self.applyLoginError(error)
+            } catch {
+                self.licenseStep = .offline
+                self.loginError = "No se pudo validar la licencia. Revisa tu conexión."
             }
         }
     }
 
-    func enterDemo() {
-        finishLogin(demo: true)
+    private func applyLoginError(_ error: RemoteError) {
+        loginError = error.message
+        switch error.code {
+        case .invalidKey, .deviceLocked:
+            licenseStep = .invalid
+        case .expiredKey:
+            licenseStep = .expired
+        default:
+            licenseStep = .offline
+        }
+        appendLog("Validación rechazada", kind: .warning)
     }
 
-    private func finishLogin(demo: Bool) {
-        isDemoSession = demo
+    private func finishLogin() {
+        isDemoSession = false
         isLoggedIn = true
         licenseStep = .idle
         licenseMessage = nil
+        loginError = nil
         selectedTab = .aim
-        preferences.demoSession = demo
-        appendLog(demo ? "Sesión de demostración iniciada" : "Acceso concedido con clave", kind: .success)
-        showToast(demo ? "Sesión de demostración iniciada" : "Acceso concedido", style: .success)
+        preferences.demoSession = false
+        appendLog("Acceso concedido · servidor verificado", kind: .success)
+        showToast("Acceso concedido", style: .success)
     }
 
     func signOut() {
+        let current = remoteSession
+        remoteSession = nil
         isLoggedIn = false
         isDemoSession = false
         licenseStep = .idle
         licenseMessage = nil
+        loginError = nil
         licenseKey = ""
         preferences.demoSession = false
+        aimSync = .idle
+        holoSync = .idle
+        SessionStore.shared.clear()
         dismissSheet()
         appendLog("Sesión cerrada", kind: .info)
-        showToast("Sesión cerrada")
+        Task { await AuthService.shared.logout(session: current) }
+    }
+
+    // MARK: - Acciones remotas (AIM / HOLO)
+
+    func applyAimRemote(_ aim: AimType) {
+        guard !isDemoSession, let session = remoteSession else { return }
+        aimSync = .syncing
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let outcome = try await RemoteControlService.shared.applyAim(
+                    aim: aim.rawValue,
+                    session: session
+                )
+                self.aimSync = .applied
+                self.appendLog("AIM \(outcome.title) sincronizado en el servidor", kind: .success)
+            } catch let error as RemoteError {
+                self.aimSync = .failed(error.message)
+                if error.code == .unauthorized {
+                    self.signOut()
+                }
+            } catch {
+                self.aimSync = .failed("No se pudo sincronizar con el servidor.")
+            }
+        }
+    }
+
+    func applyHoloRemote(art: HoloArt, game: HoloGame) {
+        guard !isDemoSession, let session = remoteSession else { return }
+        holoSync = .syncing
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let outcome = try await RemoteControlService.shared.applyHolo(
+                    art: art,
+                    game: game,
+                    session: session
+                )
+                self.holoSync = .applied
+                self.appendLog("HOLO \(outcome.title) sincronizado en el servidor", kind: .success)
+            } catch let error as RemoteError {
+                self.holoSync = .failed(error.message)
+                if error.code == .unauthorized {
+                    self.signOut()
+                }
+            } catch {
+                self.holoSync = .failed("No se pudo sincronizar con el servidor.")
+            }
+        }
     }
 
     // MARK: - Acceso al sistema

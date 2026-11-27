@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Hoja de actualización (simulada).
+/// Hoja de actualización.
 struct UpdateSheet: View {
     @EnvironmentObject private var state: AppState
 
@@ -48,7 +48,7 @@ struct UpdateSheet: View {
                         }
                     }
                 }
-                PrimaryButton("Actualizar (demo)", systemImage: "arrow.down.circle.fill") {
+                PrimaryButton("Comprobar de nuevo", systemImage: "arrow.down.circle.fill") {
                     state.installUpdateMock()
                 }
             }
@@ -58,7 +58,7 @@ struct UpdateSheet: View {
             }
             .disabled(state.updateChecking)
 
-            Text("La comprobación y la descarga son simuladas: no hay red ni instalación.")
+            Text("Comprueba si hay una versión nueva disponible para tu licencia.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -9,7 +9,7 @@ struct AboutSheet: View {
             VStack(spacing: 12) {
                 BrandMark(size: 56)
                 Wordmark(size: 22)
-                Text("Prototipo de interfaz v1. Demostración sin conexión: no modifica el sistema ni instala nada.")
+                Text("OYE SIRI · interfaz de acceso y configuración conectada al servidor del Estudio.")
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textTertiary)
                     .multilineTextAlignment(.center)
@@ -23,11 +23,11 @@ struct AboutSheet: View {
                     divider
                     row(title: "Canal", value: "Estable")
                     divider
-                    row(title: "Fase", value: "P0 · esqueleto")
+                    row(title: "Conexión", value: "Servidor del Estudio")
                 }
             }
 
-            Text("Los datos de la app son de ejemplo. La lógica real se conectará en P1 a través de los protocolos de AppEnvironment.")
+            Text("Licencias y configuraciones se validan en el servidor. La app no almacena parches ni claves en claro.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

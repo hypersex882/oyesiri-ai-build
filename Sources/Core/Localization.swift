@@ -94,7 +94,21 @@ enum L10n {
         "Installed version": "Installed version",
         "Check for updates": "Check for updates",
         // Coming soon
-        "PRÓXIMAMENTE": "COMING SOON"
+        "PRÓXIMAMENTE": "COMING SOON",
+        "NO SE PUDO VALIDAR": "VERIFICATION FAILED",
+        "DISPOSITIVO NO SEGURO": "UNSECURE DEVICE",
+        "Conexión cifrada TLS · validación en el servidor": "TLS encrypted connection · server-side validation",
+        "Conexión segura con el servidor del Estudio": "Secure connection to the Studio server",
+        "El portapapeles está vacío": "The clipboard is empty",
+        "SIN LICENCIA": "NO LICENSE",
+        "EXPIRADA": "EXPIRED",
+        "días": "days",
+        "Cuenta": "Account",
+        "Configuración sincronizada": "Configuration synced",
+        "Procesando en el servidor…": "Processing on the server…",
+        "Aplicado en el servidor": "Applied on the server",
+        "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "Processed on the Studio server. No patches or files are stored on the device.",
+        "Cerrar sesión": "Sign out"
     ]
 
     // MARK: - Vietnamese
@@ -171,7 +185,21 @@ enum L10n {
         "Updates": "Cập nhật",
         "Installed version": "Phiên bản đã cài",
         "Check for updates": "Kiểm tra cập nhật",
-        "PRÓXIMAMENTE": "SẮP RA MẮT"
+        "PRÓXIMAMENTE": "SẮP RA MẮT",
+        "NO SE PUDO VALIDAR": "KHÔNG THỂ XÁC MINH",
+        "DISPOSITIVO NO SEGURO": "THIẾT BỊ KHÔNG AN TOÀN",
+        "Conexión cifrada TLS · validación en el servidor": "Kết nối mã hóa TLS · xác minh trên máy chủ",
+        "Conexión segura con el servidor del Estudio": "Kết nối an toàn tới máy chủ Estudio",
+        "El portapapeles está vacío": "Clipboard trống",
+        "SIN LICENCIA": "CHƯA CÓ BẢN QUYỀN",
+        "EXPIRADA": "HẾT HẠN",
+        "días": "ngày",
+        "Cuenta": "Tài khoản",
+        "Configuración sincronizada": "Cấu hình đã đồng bộ",
+        "Procesando en el servidor…": "Đang xử lý trên máy chủ…",
+        "Aplicado en el servidor": "Đã áp dụng trên máy chủ",
+        "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "Xử lý trên máy chủ Estudio. Không lưu patch hay tệp trên thiết bị.",
+        "Cerrar sesión": "Đăng xuất"
     ]
 
     // MARK: - Chinese (Simplified)
@@ -248,7 +276,21 @@ enum L10n {
         "Updates": "更新",
         "Installed version": "已安装版本",
         "Check for updates": "检查更新",
-        "PRÓXIMAMENTE": "即将推出"
+        "PRÓXIMAMENTE": "即将推出",
+        "NO SE PUDO VALIDAR": "验证失败",
+        "DISPOSITIVO NO SEGURO": "设备不安全",
+        "Conexión cifrada TLS · validación en el servidor": "TLS 加密连接 · 服务器端验证",
+        "Conexión segura con el servidor del Estudio": "与 Estudio 服务器的安全连接",
+        "El portapapeles está vacío": "剪贴板为空",
+        "SIN LICENCIA": "无许可证",
+        "EXPIRADA": "已过期",
+        "días": "天",
+        "Cuenta": "账户",
+        "Configuración sincronizada": "配置已同步",
+        "Procesando en el servidor…": "服务器处理中…",
+        "Aplicado en el servidor": "已在服务器应用",
+        "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "在 Estudio 服务器处理。设备上不存储补丁或文件。",
+        "Cerrar sesión": "退出登录"
     ]
 
     // MARK: - Portuguese (Brazil)
@@ -325,6 +367,20 @@ enum L10n {
         "Updates": "Atualizações",
         "Installed version": "Versão instalada",
         "Check for updates": "Verificar atualizações",
-        "PRÓXIMAMENTE": "EM BREVE"
+        "PRÓXIMAMENTE": "EM BREVE",
+        "NO SE PUDO VALIDAR": "NÃO FOI POSSÍVEL VALIDAR",
+        "DISPOSITIVO NO SEGURO": "DISPOSITIVO NÃO SEGURO",
+        "Conexión cifrada TLS · validación en el servidor": "Conexão criptografada TLS · validação no servidor",
+        "Conexión segura con el servidor del Estudio": "Conexão segura com o servidor do Estudio",
+        "El portapapeles está vacío": "A área de transferência está vazia",
+        "SIN LICENCIA": "SEM LICENÇA",
+        "EXPIRADA": "EXPIRADA",
+        "días": "dias",
+        "Cuenta": "Conta",
+        "Configuración sincronizada": "Configuração sincronizada",
+        "Procesando en el servidor…": "Processando no servidor…",
+        "Aplicado en el servidor": "Aplicado no servidor",
+        "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "Processado no servidor do Estudio. Nenhum patch ou arquivo é armazenado no dispositivo.",
+        "Cerrar sesión": "Sair"
     ]
 }

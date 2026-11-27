@@ -684,6 +684,18 @@ final class AppState: ObservableObject {
         "v\(AppVersion.text)"
     }
 
+    var bootLicenseExpiry: String {
+        guard let expires = remoteSession?.license?.expiresAt else { return "—" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.dateFormat = "dd MMM yyyy"
+        return formatter.string(from: Date(timeIntervalSince1970: expires)).uppercased()
+    }
+
+    var bootAppLine: String {
+        "JARVIS v\(AppVersion.text) · \(RealDevice.systemLine)"
+    }
+
     var bootPackagesLine: String {
         if preparedPackages.isEmpty { return "Sin paquetes preparados" }
         return "\(preparedPackages.count) paquete(s) preparado(s)"

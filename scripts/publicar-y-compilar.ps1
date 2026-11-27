@@ -1,5 +1,5 @@
-# OYE SIRI · publicar en GitHub y compilar la IPA sin firmar
-# Requisito: `gh auth refresh -h github.com -s repo,workflow` (una vez).
+# OYE SIRI - publicar en GitHub y compilar la IPA sin firmar
+# Requisito: gh auth refresh -h github.com -s repo,workflow (una vez).
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publicar-y-compilar.ps1
 
 param(
@@ -11,28 +11,25 @@ param(
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $PSScriptRoot
 Set-Location $src
-Write-Host "== OYE SIRI · publicar y compilar ==" -ForegroundColor Cyan
+Write-Host "== OYE SIRI - publicar y compilar ==" -ForegroundColor Cyan
 Write-Host "Origen:  $src"
 Write-Host "Repo:    $Repo"
 Write-Host "Destino: $Destino"
 
-# 1) Comprobar gh y scopes
+# 1) Comprobar gh y permisos
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-    Write-Error "No se encontró 'gh' (GitHub CLI). Instálalo o usa la vía manual."
+    Write-Error "No se encontro 'gh' (GitHub CLI). Instalalo o usa la via manual."
 }
-try {
-    $scopes = (& gh api -i /user 2>&1 | Out-String)
-} catch {
-    Write-Error "No se pudo consultar la sesión de gh. Ejecuta: gh auth login"
-}
+$scopes = ""
+try { $scopes = (& gh api -i /user 2>&1 | Out-String) } catch { $scopes = "" }
 if ($scopes -notmatch "X-Oauth-Scopes:\s*[^\r\n]*\brepo\b") {
     Write-Host ""
-    Write-Host "FALTA AUTORIZACIÓN. Ejecuta una vez:" -ForegroundColor Yellow
+    Write-Host "FALTA AUTORIZACION. Ejecuta una vez:" -ForegroundColor Yellow
     Write-Host "  gh auth refresh -h github.com -s repo,workflow" -ForegroundColor Yellow
     Write-Host "o haz doble clic en AUTORIZAR-GITHUB.cmd (en Proyect de 0)." -ForegroundColor Yellow
     exit 2
 }
-if (-not (& git --version 2>$null)) { Write-Error "No se encontró git." }
+if (-not (& git --version 2>$null)) { Write-Error "No se encontro git." }
 
 # 2) Git local y commit
 if (-not (Test-Path ".git")) {
@@ -42,7 +39,7 @@ if (-not (Test-Path ".git")) {
 & git add -A
 $pending = (& git status --porcelain | Out-String).Trim()
 if ($pending) {
-    & git -c user.name="OYE SIRI Build" -c user.email="build@oyesiri.local" commit -m "OYE SIRI P0: interfaz + CI $(Get-Date -Format 'yyyy-MM-dd HH:mm')" | Out-Null
+    & git -c user.name="OYE SIRI Build" -c user.email="build@oyesiri.local" commit -m ("OYE SIRI P0: interfaz + CI " + (Get-Date -Format "yyyy-MM-dd HH:mm")) | Out-Null
     Write-Host "Commit creado."
 } else {
     Write-Host "Sin cambios pendientes."
@@ -58,7 +55,7 @@ try {
 if (-not $exists) {
     Write-Host "== Creando repo privado $Repo y subiendo =="
     & gh repo create $Repo --private --source . --remote origin --push
-    if ($LASTEXITCODE -ne 0) { Write-Error "No se pudo crear el repo (¿permisos?)." }
+    if ($LASTEXITCODE -ne 0) { Write-Error "No se pudo crear el repo (permisos?)." }
 } else {
     Write-Host "== Repo existente: push =="
     $remotes = (& git remote) -split "\r?\n"
@@ -70,7 +67,7 @@ if (-not $exists) {
 }
 
 # 4) Esperar el workflow
-Write-Host "== Esperando al workflow (máx. $TimeoutMin min) =="
+Write-Host "== Esperando al workflow (max $TimeoutMin min) =="
 $runId = $null
 $deadline = (Get-Date).AddMinutes($TimeoutMin)
 Start-Sleep -Seconds 8
@@ -82,12 +79,12 @@ while ((Get-Date) -lt $deadline) {
         if ($run.status -eq "completed") { break }
         Write-Host "  estado: $($run.status)"
     } else {
-        Write-Host "  aún sin ejecución..."
+        Write-Host "  aun sin ejecucion..."
     }
     Start-Sleep -Seconds 20
 }
 
-if (-not $runId) { Write-Error "No se encontró la ejecución del workflow." }
+if (-not $runId) { Write-Error "No se encontro la ejecucion del workflow." }
 
 $final = & gh run view $runId -R $Repo --json status,conclusion,url | ConvertFrom-Json
 Write-Host "Resultado: $($final.status) / $($final.conclusion)"
@@ -98,7 +95,7 @@ if ($final.conclusion -ne "success") {
     Write-Host "== Build fallido: guardando log en $logDir ==" -ForegroundColor Red
     New-Item -ItemType Directory -Force -Path $Destino | Out-Null
     & gh run view $runId -R $Repo --log-failed 2>&1 | Out-File -FilePath $logDir -Encoding utf8
-    Write-Host "Pásame ese archivo y lo corrijo." -ForegroundColor Yellow
+    Write-Host "Pasame ese archivo y lo corrijo." -ForegroundColor Yellow
     exit 1
 }
 
@@ -115,4 +112,4 @@ Write-Host ""
 Write-Host "== IPA lista ==" -ForegroundColor Green
 Write-Host "  $(Join-Path $Destino $ipa.Name)"
 Write-Host "  SHA-256: $hash"
-Write-Host "  Fírmala con ESign/GBox (ver docs/FIRMA-ESIGN-GBOX.md)."
+Write-Host "  Firmala con ESign/GBox (ver docs/FIRMA-ESIGN-GBOX.md)."

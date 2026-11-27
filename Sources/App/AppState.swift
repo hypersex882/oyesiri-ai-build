@@ -71,12 +71,13 @@ final class AppState: ObservableObject {
         self.logs = MockData.logSeed
         self.patches = (try? environment.patches.loadPatches()) ?? []
         self.wallpapers = (try? environment.wallpapers.loadWallpapers()) ?? []
-        self.cacheGroups = (try? environment.cleaner.scan()) ?? []
+        let scannedGroups = (try? environment.cleaner.scan()) ?? []
+        self.cacheGroups = scannedGroups
         self.backups = (try? environment.backups.loadBackups()) ?? []
         self.repositories = MockData.repositories
         self.gestaltSettings = (try? environment.gestalt.loadSettings()) ?? []
         self.updateInfo = MockData.update
-        self.cacheTotalBytes = self.cacheGroups.reduce(Int64(0)) { $0 + $1.bytes }
+        self.cacheTotalBytes = scannedGroups.reduce(Int64(0)) { $0 + $1.bytes }
     }
 
     // MARK: - Derivados

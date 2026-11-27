@@ -38,7 +38,10 @@ targets:
       - path: Resources
         excludes:
           - "Character/**"
+          - "Holo/**"
       - path: Resources/Character
+        type: folder
+      - path: Resources/Holo
         type: folder
     settings:
       base:

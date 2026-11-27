@@ -101,6 +101,7 @@ struct AimView: View {
     @EnvironmentObject private var state: AppState
     @StateObject private var tracker = AimZoneTracker()
     @State private var aim: AimType = AimView.launchAim
+    @State private var showAssistiveGuide = false
 
     /// Estado inicial por argumento (capturas automaticas): -aim cabeza|cuello|pecho|drag|balas_magicas
     private static var launchAimArg: AimType? {
@@ -143,6 +144,10 @@ struct AimView: View {
         .onChange(of: aim) { value in
             state.selectedAim = value
             state.scheduleActivationPrepare()
+        }
+        .sheet(isPresented: $showAssistiveGuide) {
+            AssistiveTouchGuideSheet()
+                .environmentObject(state)
         }
     }
 
@@ -253,7 +258,37 @@ struct AimView: View {
                         y: size.height * option.checkAnchor.y
                     )
             }
+            assistiveShortcutButton
+                .position(x: size.width * 0.78, y: size.height * 0.92)
         }
+    }
+
+    private var assistiveShortcutButton: some View {
+        Button {
+            UINotificationFeedbackGenerator().notificationOccurred(.light)
+            showAssistiveGuide = true
+        } label: {
+            VStack(spacing: 2) {
+                ShortcutsGlyph(size: 24)
+                Text("ATAJOS")
+                    .font(.system(size: 5.8, weight: .heavy))
+                    .kerning(0.5)
+                    .foregroundStyle(Tokens.textSecondary)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Tokens.surface.opacity(0.94))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color(red: 0.28, green: 0.45, blue: 0.95).opacity(0.55), lineWidth: 1)
+            )
+            .shadow(color: Color(red: 0.20, green: 0.38, blue: 0.95).opacity(0.35), radius: 8, x: 0, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Crear accesos de AssistiveTouch")
     }
 
     private func connectorLine(for option: AimType, in size: CGSize) -> some View {

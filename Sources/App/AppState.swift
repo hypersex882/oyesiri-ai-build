@@ -909,6 +909,7 @@ final class AppState: ObservableObject {
                 }.value
                 self.activationState = .active
                 if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
+                ConfirmationVoice.shared.speak("Parches activados", voiceActive: voiceEnabled)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
                 self.showToast("ACTIVO · entra al juego", style: .success)
             } catch {
@@ -951,6 +952,7 @@ final class AppState: ObservableObject {
                 self.preparedConfigKey = nil
                 self.activationState = .inactive
                 if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { self.appendLog("Audio desactivar: \(audioError)", kind: .warning) }
+                ConfirmationVoice.shared.speak("Parches desactivados", voiceActive: voiceEnabled)
                 self.appendLog("Original restaurado y verificado", kind: .success)
                 self.showToast("Desactivado · juego original", style: .info)
             } catch {

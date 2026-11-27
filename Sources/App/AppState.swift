@@ -84,17 +84,53 @@ final class AppState: ObservableObject {
     /// Argumentos de lanzamiento para capturas automaticas en simulador/CI.
     /// -demoSession: entra sin pasar por el login.
     /// -startTab <home|files|patches|wallpapers|settings>: pestana inicial.
+    /// -startSheet <logs|search|backup|gestalt|update|diagnostics|about|license|buy>: abre esa hoja.
+    /// -appearance <dark|light|system>: fuerza el tema.
+    /// -loginState <offline|invalid|expired|verifying>: estado simulado del login.
     private func applyLaunchArgumentsForPreviews() {
         let args = ProcessInfo.processInfo.arguments
+
         if args.contains("-demoSession") {
             isLoggedIn = true
             isDemoSession = true
             licenseStep = .success
         }
+
         if let index = args.firstIndex(of: "-startTab"),
            index + 1 < args.count,
            let tab = AppTab(rawValue: args[index + 1]) {
             selectedTab = tab
+        }
+
+        if let index = args.firstIndex(of: "-startSheet"), index + 1 < args.count {
+            switch args[index + 1] {
+            case "logs": activeSheet = .logs
+            case "search": activeSheet = .search
+            case "backup": activeSheet = .backup
+            case "gestalt": activeSheet = .gestalt
+            case "update": activeSheet = .update
+            case "diagnostics": activeSheet = .diagnostics
+            case "about": activeSheet = .about
+            case "license": activeSheet = .license
+            case "buy": activeSheet = .buy
+            default: break
+            }
+        }
+
+        if let index = args.firstIndex(of: "-appearance"),
+           index + 1 < args.count,
+           let mode = ThemeMode(rawValue: args[index + 1]) {
+            themeMode = mode
+        }
+
+        if let index = args.firstIndex(of: "-loginState"), index + 1 < args.count {
+            switch args[index + 1] {
+            case "offline": licenseStep = .offline
+            case "invalid": licenseStep = .invalid
+            case "expired": licenseStep = .expired
+            case "verifying": licenseStep = .verifying
+            default: break
+            }
         }
     }
 

@@ -61,11 +61,31 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "$tab.png"
           done
 
-      - name: Screenshot sheets
+      - name: Screenshots login states
         run: |
-          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab home
-          sleep 2
-          xcrun simctl io "$DEVICE" screenshot home-extra.png
+          for state in offline invalid; do
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -loginState "$state"
+            sleep 3
+            xcrun simctl io "$DEVICE" screenshot "login-$state.png"
+          done
+
+      - name: Screenshots sheets
+        run: |
+          for sheet in search backup gestalt logs update diagnostics about license buy; do
+            echo "Capturando hoja $sheet"
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab home -startSheet "$sheet"
+            sleep 3
+            xcrun simctl io "$DEVICE" screenshot "sheet-$sheet.png"
+          done
+
+      - name: Screenshots light theme
+        run: |
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab home -appearance light
+          sleep 3
+          xcrun simctl io "$DEVICE" screenshot "home-light.png"
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab settings -appearance light
+          sleep 3
+          xcrun simctl io "$DEVICE" screenshot "settings-light.png"
 
       - name: Collect app logs (diagnostico)
         if: always()

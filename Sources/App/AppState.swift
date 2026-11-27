@@ -51,7 +51,7 @@ final class AppState: ObservableObject {
     @Published var accessStatus: AccessStatus = .ready
     @Published var containers: [AppContainer]
     @Published var logs: [LogEntry]
-    @Published var patches: [PatchProject]
+    @Published var patches: [EnginePatchProject]
     @Published var patchFilter: PatchFilter = .all
     @Published var wallpapers: [WallpaperPackage]
     @Published var cacheGroups: [CacheGroup]
@@ -102,7 +102,7 @@ final class AppState: ObservableObject {
         if !isDemoSession {
             ExploitSupport.prepare()
             Task.detached(priority: .utility) {
-                _ = PatchEngine.shared.recoverIfNeeded()
+                _ = SandboxPatchEngine.shared.recoverIfNeeded()
             }
         }
     }
@@ -221,7 +221,7 @@ final class AppState: ObservableObject {
         return container.folders.first(where: { $0.id == id })
     }
 
-    var filteredPatches: [PatchProject] {
+    var filteredPatches: [EnginePatchProject] {
         switch patchFilter {
         case .all: return patches
         case .saved: return patches.filter { $0.status == .saved }
@@ -403,9 +403,9 @@ final class AppState: ObservableObject {
         let current = remoteSession
         prepareTask?.cancel()
         prepareTask = nil
-        if PatchEngine.shared.hasJournal {
+        if SandboxPatchEngine.shared.hasJournal {
             Task.detached(priority: .userInitiated) {
-                try? PatchEngine.shared.restore()
+                try? SandboxPatchEngine.shared.restore()
             }
         }
         preparedPackages = []
@@ -506,7 +506,7 @@ final class AppState: ObservableObject {
                         )
                     )
                 }
-                try PatchEngine.shared.prepare(packages: prepared)
+                try SandboxPatchEngine.shared.prepare(packages: prepared)
                 return prepared
             }.value
 
@@ -530,7 +530,7 @@ final class AppState: ObservableObject {
             self.aimSync = .failed(message)
             self.holoSync = .failed(message)
             Task.detached(priority: .utility) {
-                PatchEngine.shared.discardPrepared()
+                SandboxPatchEngine.shared.discardPrepared()
             }
         }
     }
@@ -561,7 +561,7 @@ final class AppState: ObservableObject {
             self.activationState = .activating
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try PatchEngine.shared.activatePrepared(packages: packages)
+                    try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
                 self.appendLog("Parches aplicados en el juego", kind: .success)
@@ -583,7 +583,7 @@ final class AppState: ObservableObject {
             // Solo había preparación (sin escribir): se descarta.
             prepareTask?.cancel()
             Task.detached(priority: .utility) {
-                PatchEngine.shared.discardPrepared()
+                SandboxPatchEngine.shared.discardPrepared()
             }
             preparedPackages = []
             preparedConfigKey = nil
@@ -597,7 +597,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try PatchEngine.shared.restore()
+                    try SandboxPatchEngine.shared.restore()
                 }.value
                 self.preparedPackages = []
                 self.preparedConfigKey = nil
@@ -713,7 +713,7 @@ final class AppState: ObservableObject {
 
     // MARK: - Riesgo (aplicar / restaurar / reset)
 
-    func requestApply(_ patch: PatchProject) {
+    func requestApply(_ patch: EnginePatchProject) {
         present(.risk(RiskRequest(
             id: UUID(),
             title: "Antes de aplicar",
@@ -724,7 +724,7 @@ final class AppState: ObservableObject {
         )))
     }
 
-    func requestRestore(_ patch: PatchProject) {
+    func requestRestore(_ patch: EnginePatchProject) {
         present(.risk(RiskRequest(
             id: UUID(),
             title: "Restaurar originales",

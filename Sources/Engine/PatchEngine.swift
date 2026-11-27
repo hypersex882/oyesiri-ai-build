@@ -5,7 +5,7 @@ import Foundation
 /// Paquete preparado en memoria (nunca se guarda en disco).
 struct PreparedPatchPackage {
     let label: String
-    let project: PatchProject
+    let project: EnginePatchProject
     let sha256: String
 }
 
@@ -52,8 +52,8 @@ enum PatchEngineError: LocalizedError {
 ///
 /// GPLv3: el motor de acceso al sandbox deriva de 3106 (GPLv3) y de
 /// worse_query/bad_query (GPLv3). Ver THIRD-PARTY-NOTICES.md.
-final class PatchEngine {
-    static let shared = PatchEngine()
+final class SandboxPatchEngine {
+    static let shared = SandboxPatchEngine()
 
     private struct Record: Codable {
         let ruleID: UUID
@@ -223,7 +223,7 @@ final class PatchEngine {
             throw PatchEngineError.noPreparedSession
         }
 
-        var rules: [UUID: PatchRule] = [:]
+        var rules: [UUID: EnginePatchRule] = [:]
         for package in packages {
             for rule in package.project.rules { rules[rule.id] = rule }
         }

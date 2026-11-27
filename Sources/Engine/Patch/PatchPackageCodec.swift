@@ -25,12 +25,12 @@ enum PatchPackageCodec {
     }
 
     private struct Payload: Codable {
-        let project: PatchProject
+        let project: EnginePatchProject
         let replacementDigests: [String: Data]
     }
 
     static func encodeNew(
-        project: PatchProject,
+        project: EnginePatchProject,
         password: String?,
         kdfIterations: Int = PatchPackageLimits.defaultKDFIterations
     ) throws -> EncodedPatchPackage {
@@ -43,7 +43,7 @@ enum PatchPackageCodec {
     }
 
     static func encodeLegacyV1(
-        project: PatchProject,
+        project: EnginePatchProject,
         password: String?,
         kdfIterations: Int = PatchPackageLimits.defaultKDFIterations
     ) throws -> EncodedPatchPackage {
@@ -56,7 +56,7 @@ enum PatchPackageCodec {
     }
 
     static func encodeLegacyV2(
-        project: PatchProject,
+        project: EnginePatchProject,
         password: String?,
         kdfIterations: Int = PatchPackageLimits.defaultKDFIterations
     ) throws -> EncodedPatchPackage {
@@ -69,7 +69,7 @@ enum PatchPackageCodec {
     }
 
     private static func encode(
-        project: PatchProject,
+        project: EnginePatchProject,
         password: String?,
         schemaVersion: Int,
         kdfIterations: Int
@@ -198,7 +198,7 @@ enum PatchPackageCodec {
 
     static func update(
         _ originalData: Data,
-        project: PatchProject,
+        project: EnginePatchProject,
         contentKey: Data,
         schemaVersion requestedSchemaVersion: Int? = nil
     ) throws -> Data {
@@ -236,7 +236,7 @@ enum PatchPackageCodec {
     }
 
     private static func makeEnvelope(
-        project: PatchProject,
+        project: EnginePatchProject,
         schemaVersion: Int,
         keyAADVersion: Int?,
         contentKey: Data,
@@ -306,7 +306,7 @@ enum PatchPackageCodec {
         return DecodedPatchPackage(project: payload.project, contentKey: contentKey)
     }
 
-    static func validate(_ project: PatchProject) throws {
+    static func validate(_ project: EnginePatchProject) throws {
         let name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let author = project.author.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty,

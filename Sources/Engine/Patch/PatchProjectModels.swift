@@ -1,6 +1,6 @@
 import Foundation
 
-struct PatchRule: Codable, Identifiable, Hashable {
+struct EnginePatchRule: Codable, Identifiable, Hashable {
     var id: UUID
     var bundleID: String
     var relativePath: String
@@ -28,7 +28,7 @@ struct PatchRule: Codable, Identifiable, Hashable {
     }
 }
 
-struct PatchDirectory: Codable, Identifiable, Hashable {
+struct EnginePatchDirectory: Codable, Identifiable, Hashable {
     var id: UUID
     var bundleID: String
     var relativePath: String
@@ -44,7 +44,7 @@ struct PatchDirectory: Codable, Identifiable, Hashable {
     }
 }
 
-struct PatchProject: Codable, Identifiable, Hashable {
+struct EnginePatchProject: Codable, Identifiable, Hashable {
     var id: UUID
     var name: String
     var author: String
@@ -52,8 +52,8 @@ struct PatchProject: Codable, Identifiable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var bundleIdentifiers: [String]
-    var directories: [PatchDirectory]
-    var rules: [PatchRule]
+    var directories: [EnginePatchDirectory]
+    var rules: [EnginePatchRule]
 
     init(
         id: UUID = UUID(),
@@ -63,8 +63,8 @@ struct PatchProject: Codable, Identifiable, Hashable {
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         bundleIdentifiers: [String] = [],
-        directories: [PatchDirectory] = [],
-        rules: [PatchRule]
+        directories: [EnginePatchDirectory] = [],
+        rules: [EnginePatchRule]
     ) {
         self.id = id
         self.name = name
@@ -108,10 +108,10 @@ struct PatchProject: Codable, Identifiable, Hashable {
             forKey: .bundleIdentifiers
         ) ?? []
         directories = try container.decodeIfPresent(
-            [PatchDirectory].self,
+            [EnginePatchDirectory].self,
             forKey: .directories
         ) ?? []
-        rules = try container.decode([PatchRule].self, forKey: .rules)
+        rules = try container.decode([EnginePatchRule].self, forKey: .rules)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -130,14 +130,14 @@ struct PatchProject: Codable, Identifiable, Hashable {
 
 enum PatchProjectAccessPolicy {
     static func canInspectContents(
-        project: PatchProject,
+        project: EnginePatchProject,
         isAuthorCopy: Bool
     ) -> Bool {
         !project.isPrivate || isAuthorCopy
     }
 
     static func shouldMaterializeWorkspace(
-        project: PatchProject,
+        project: EnginePatchProject,
         isAuthorCopy: Bool
     ) -> Bool {
         canInspectContents(project: project, isAuthorCopy: isAuthorCopy)
@@ -164,7 +164,7 @@ struct EncodedPatchPackage {
 }
 
 struct DecodedPatchPackage {
-    let project: PatchProject
+    let project: EnginePatchProject
     let contentKey: Data
 }
 

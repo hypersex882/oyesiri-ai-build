@@ -185,15 +185,13 @@ final class RemoteControlService {
     }
 
     private func download(url: URL, session: RemoteSession, label: String) async throws -> Data {
-        func perform(with cookies: [HTTPCookie]) async throws -> Data {
+        func perform(with cookies: [String: String]) async throws -> Data {
             var request = URLRequest(url: url)
             request.httpMethod = "GET"
             request.setValue(RemoteConfig.clientUserAgent, forHTTPHeaderField: "User-Agent")
             if !cookies.isEmpty {
-                let headers = HTTPCookie.requestHeaderFields(with: cookies)
-                for (key, value) in headers {
-                    request.setValue(value, forHTTPHeaderField: key)
-                }
+                let header = cookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+                request.setValue(header, forHTTPHeaderField: "Cookie")
             }
             let (data, response) = try await downloadSession.data(for: request)
             guard let http = response as? HTTPURLResponse else {

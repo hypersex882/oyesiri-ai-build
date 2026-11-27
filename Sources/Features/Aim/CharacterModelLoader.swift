@@ -4,6 +4,13 @@ import UIKit
 /// Cargador OBJ/MTL mínimo: no depende de ModelIO ni de conversiones externas.
 /// Lee el personaje que viene en la app (Resources/Character) y devuelve un
 /// SCNNode con sus texturas, listo para el preview 3D.
+private struct CharacterGroup {
+    var vertices: [SCNVector3] = []
+    var normals: [SCNVector3] = []
+    var uvs: [CGPoint] = []
+    var indices: [Int32] = []
+}
+
 enum CharacterModelLoader {
 
     static func load() -> SCNNode? {
@@ -17,20 +24,13 @@ enum CharacterModelLoader {
         var texcoords: [CGPoint] = []
         var normals: [SCNVector3] = []
 
-        struct Group {
-            var vertices: [SCNVector3] = []
-            var normals: [SCNVector3] = []
-            var uvs: [CGPoint] = []
-            var indices: [Int32] = []
-        }
-
-        var groups: [String: Group] = [:]
+        var groups: [String: CharacterGroup] = [:]
         var order: [String] = []
         var currentMaterial = "mat0"
 
-        func ensureGroup(_ name: String) -> Group {
+        func ensureGroup(_ name: String) -> CharacterGroup {
             if let existing = groups[name] { return existing }
-            groups[name] = Group()
+            groups[name] = CharacterGroup()
             order.append(name)
             return groups[name]!
         }
@@ -122,7 +122,7 @@ enum CharacterModelLoader {
 
     private static func append(
         _ corner: (v: Int, t: Int, n: Int),
-        to group: inout Group,
+        to group: inout CharacterGroup,
         positions: [SCNVector3],
         texcoords: [CGPoint],
         normals: [SCNVector3]
@@ -138,7 +138,7 @@ enum CharacterModelLoader {
         if corner.t >= 0, corner.t < texcoords.count {
             group.uvs.append(texcoords[corner.t])
         } else {
-            group.uvs.append(.zero)
+            group.uvs.append(CGPoint.zero)
         }
     }
 

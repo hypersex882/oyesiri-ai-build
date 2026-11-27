@@ -462,10 +462,10 @@ final class AppState: ObservableObject {
         licenseMessage = nil
     }
 
-    func refreshUDIDAccess(showToast: Bool = false) {
+    func refreshUDIDAccess(notify: Bool = false) {
         let udid = Self.normalizeUDID(udidInput)
         guard udid.count >= 16 else {
-            if showToast { showToast("Pega primero tu UDID", style: .error) }
+            if notify { self.showToast("Pega primero tu UDID", style: .error) }
             return
         }
         Task { @MainActor [weak self] in
@@ -475,7 +475,7 @@ final class AppState: ObservableObject {
                 self.udidAccessStatus = access.status
                 self.udidAccessRequired = access.required
                 self.udidAccessName = access.name
-                if showToast {
+                if notify {
                     let label: String
                     switch access.status {
                     case "approved": label = "UDID aprobado · pulsa Verificar"
@@ -486,7 +486,7 @@ final class AppState: ObservableObject {
                     self.showToast(label, style: access.status == "approved" ? .success : .info)
                 }
             } catch {
-                if showToast {
+                if notify {
                     let detail = (error as? LocalizedError)?.errorDescription
                         ?? error.localizedDescription
                     self.showToast(detail, style: .error)

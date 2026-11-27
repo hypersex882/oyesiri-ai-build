@@ -271,7 +271,7 @@ struct LoginView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    state.refreshUDIDAccess(showToast: true)
+                    state.refreshUDIDAccess(notify: true)
                 } label: {
                     Text(t("Comprobar aprobación"))
                         .font(.system(size: 11, weight: .bold))

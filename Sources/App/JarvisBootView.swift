@@ -153,20 +153,20 @@ struct JarvisBootView: View {
     private var systemInfo: some View {
         VStack(spacing: 7) {
             HStack(spacing: 7) {
-                infoCell("LICENCIA", "\(state.bootLicensePlan) · \(state.bootLicenseMasked)")
-                infoCell("UDID", state.bootUDIDMasked)
+                infoCell("LICENCIA", value: "\(state.bootLicensePlan) · \(state.bootLicenseMasked)")
+                infoCell("UDID", value: state.bootUDIDMasked)
             }
             HStack(spacing: 7) {
-                infoCell("DISPOSITIVO", state.bootDeviceLine)
-                infoCell("VENCE", state.bootLicenseExpiry)
+                infoCell("DISPOSITIVO", value: state.bootDeviceLine)
+                infoCell("VENCE", value: state.bootLicenseExpiry)
             }
             HStack(spacing: 7) {
-                infoCell("SERVIDOR", state.bootServerLine)
-                infoCell("MOTOR", state.bootEngineLine)
+                infoCell("SERVIDOR", value: state.bootServerLine)
+                infoCell("MOTOR", value: state.bootEngineLine)
             }
             HStack(spacing: 7) {
-                infoCell("SELECCIÓN", state.bootSelectionLine)
-                infoCell("PAQUETES", state.bootPackagesLine)
+                infoCell("SELECCIÓN", value: state.bootSelectionLine)
+                infoCell("PAQUETES", value: state.bootPackagesLine)
             }
         }
         .padding(11)

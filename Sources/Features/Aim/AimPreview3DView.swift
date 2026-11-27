@@ -1,9 +1,10 @@
+import ModelIO
 import SceneKit
 import SwiftUI
 import UIKit
 
-/// Preview 3D del avatar con un maniquí construido por código (sin assets de
-/// terceros) y una mira que apunta a la zona AIM seleccionada.
+/// Preview 3D del menú: carga el personaje real de la app (OBJ+MTL+texturas),
+/// de frente, levitando, con partículas y una mira que apunta a la zona AIM.
 struct AimPreview3DView: UIViewRepresentable {
     var aim: AimType
 
@@ -31,71 +32,204 @@ struct AimPreview3DView: UIViewRepresentable {
 
     final class Coordinator {
         let scene = SCNScene()
+        private let characterPivot = SCNNode()
         private let crosshair = SCNNode()
-        private let dragActionKey = "drag"
+        private let dragKey = "drag"
+        private var loadedRealModel = false
 
         init() {
-            buildScene()
+            build()
         }
 
-        private func buildScene() {
+        private func build() {
             scene.background.contents = UIColor.clear
 
             let camera = SCNCamera()
-            camera.fieldOfView = 34
+            camera.fieldOfView = 32
             camera.zNear = 0.05
-            camera.zFar = 40
+            camera.zFar = 60
             let cameraNode = SCNNode()
             cameraNode.camera = camera
-            cameraNode.position = SCNVector3(0, 1.28, 3.35)
-            cameraNode.look(at: SCNVector3(0, 1.15, 0))
+            cameraNode.position = SCNVector3(0, 1.22, 4.1)
+            cameraNode.look(at: SCNVector3(0, 1.02, 0))
             scene.rootNode.addChildNode(cameraNode)
 
             let ambient = SCNNode()
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
-            ambient.light?.color = UIColor(white: 0.55, alpha: 1)
-            ambient.light?.intensity = 320
+            ambient.light?.color = UIColor(white: 0.62, alpha: 1)
+            ambient.light?.intensity = 420
             scene.rootNode.addChildNode(ambient)
 
             let key = SCNNode()
             key.light = SCNLight()
-            key.light?.type = .omni
-            key.light?.color = UIColor(red: 1.0, green: 0.35, blue: 0.40, alpha: 1)
-            key.light?.intensity = 900
-            key.position = SCNVector3(1.6, 2.6, 2.4)
+            key.light?.type = .directional
+            key.light?.color = UIColor(white: 1.0, alpha: 1)
+            key.light?.intensity = 780
+            key.eulerAngles = SCNVector3(-0.55, 0.5, 0)
             scene.rootNode.addChildNode(key)
 
             let rim = SCNNode()
             rim.light = SCNLight()
             rim.light?.type = .omni
-            rim.light?.color = UIColor(red: 0.9, green: 0.15, blue: 0.25, alpha: 1)
-            rim.light?.intensity = 620
-            rim.position = SCNVector3(-2.0, 1.4, -1.6)
+            rim.light?.color = UIColor(red: 1.0, green: 0.28, blue: 0.34, alpha: 1)
+            rim.light?.intensity = 720
+            rim.position = SCNVector3(-1.8, 1.6, -1.4)
             scene.rootNode.addChildNode(rim)
 
-            let stage = SCNNode()
-            stage.addChildNode(makePlatform())
-            stage.addChildNode(makeMannequin())
-            stage.addChildNode(makeRings())
-            stage.runAction(.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 26)))
-            scene.rootNode.addChildNode(stage)
+            scene.rootNode.addChildNode(makeStage())
 
-            scene.rootNode.addChildNode(makeCrosshair())
+            let character = loadCharacter() ?? makeFallbackCharacter()
+            characterPivot.addChildNode(character)
+            characterPivot.addChildNode(makeCrosshair())
+            characterPivot.runAction(levitateAction())
+            scene.rootNode.addChildNode(characterPivot)
+
+            scene.rootNode.addChildNode(makeParticles())
             setAim(.cabeza)
         }
 
-        // MARK: Piezas
+        // MARK: Personaje real
 
-        private func bodyMaterial() -> SCNMaterial {
-            let material = SCNMaterial()
-            material.lightingModel = .blinn
-            material.diffuse.contents = UIColor(red: 0.24, green: 0.06, blue: 0.09, alpha: 1)
-            material.emission.contents = UIColor(red: 0.70, green: 0.05, blue: 0.10, alpha: 1)
-            material.emission.intensity = 0.28
-            material.specular.contents = UIColor(red: 0.9, green: 0.4, blue: 0.45, alpha: 1)
-            material.shininess = 0.4
-            return material
+        private func loadCharacter() -> SCNNode? {
+            let url = Bundle.main.url(
+                forResource: "character",
+                withExtension: "obj",
+                subdirectory: "Character"
+            ) ?? Bundle.main.url(forResource: "character", withExtension: "obj")
+            guard let url = url else { return nil }
+
+            let asset = MDLAsset(url: url)
+            asset.loadTextures()
+            guard asset.count > 0 else { return nil }
+
+            let modelScene = SCNScene(mdlAsset: asset)
+            let holder = SCNNode()
+            for child in modelScene.rootNode.childNodes {
+                holder.addChildNode(child)
+            }
+
+            holder.enumerateHierarchy { node, _ in
+                guard let geometry = node.geometry else { return }
+                for material in geometry.materials {
+                    material.isDoubleSided = true
+                    material.lightingModel = .blinn
+                    material.specular.contents = UIColor(white: 0.25, alpha: 1)
+                    material.shininess = 0.15
+                }
+            }
+
+            let (minBox, maxBox) = holder.boundingBox
+            let height = CGFloat(maxBox.y - minBox.y)
+            guard height > 0.001 else { return nil }
+            let scale = 2.05 / height
+            holder.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
+            holder.position = SCNVector3(
+                -(minBox.x + maxBox.x) / 2 * Float(scale),
+                -minBox.y * Float(scale),
+                -(minBox.z + maxBox.z) / 2 * Float(scale)
+            )
+            holder.eulerAngles = SCNVector3(0, 0, 0)
+            loadedRealModel = true
+            return holder
+        }
+
+        private func makeFallbackCharacter() -> SCNNode {
+            let node = SCNNode()
+            let body = SCNMaterial()
+            body.diffuse.contents = UIColor(red: 0.65, green: 0.12, blue: 0.16, alpha: 1)
+            body.emission.contents = UIColor(red: 0.45, green: 0.04, blue: 0.07, alpha: 1)
+            body.emission.intensity = 0.4
+
+            let torso = SCNCapsule(capRadius: 0.20, height: 0.72)
+            torso.firstMaterial = body
+            let torsoNode = SCNNode(geometry: torso)
+            torsoNode.position = SCNVector3(0, 1.22, 0)
+            node.addChildNode(torsoNode)
+
+            let head = SCNSphere(radius: 0.16)
+            head.firstMaterial = body
+            let headNode = SCNNode(geometry: head)
+            headNode.position = SCNVector3(0, 1.86, 0)
+            node.addChildNode(headNode)
+            return node
+        }
+
+        // MARK: Escenario y efectos
+
+        private func makeStage() -> SCNNode {
+            let node = SCNNode()
+            let disc = SCNCylinder(radius: 0.85, height: 0.02)
+            disc.firstMaterial = accentMaterial(UIColor(red: 0.26, green: 0.03, blue: 0.06, alpha: 1), intensity: 0.5)
+            let discNode = SCNNode(geometry: disc)
+            node.addChildNode(discNode)
+
+            let ring = SCNTorus(ringRadius: 0.74, pipeRadius: 0.005)
+            ring.firstMaterial = accentMaterial(UIColor(red: 1.0, green: 0.26, blue: 0.33, alpha: 1), intensity: 1.0)
+            let ringNode = SCNNode(geometry: ring)
+            ringNode.position = SCNVector3(0, 0.015, 0)
+            node.addChildNode(ringNode)
+
+            let halo = SCNTorus(ringRadius: 0.38, pipeRadius: 0.003)
+            halo.firstMaterial = accentMaterial(UIColor(red: 1.0, green: 0.35, blue: 0.42, alpha: 0.7), intensity: 0.8)
+            let haloNode = SCNNode(geometry: halo)
+            haloNode.position = SCNVector3(0, 0.02, 0)
+            node.addChildNode(haloNode)
+            return node
+        }
+
+        private func makeParticles() -> SCNNode {
+            let node = SCNNode()
+
+            let sparks = SCNParticleSystem()
+            sparks.birthRate = 45
+            sparks.particleLifeSpan = 1.8
+            sparks.particleLifeSpanVariation = 1.0
+            sparks.particleSize = 0.014
+            sparks.particleSizeVariation = 0.010
+            sparks.particleColor = UIColor(red: 1.0, green: 0.45, blue: 0.50, alpha: 0.85)
+            sparks.particleColorVariation = SCNVector4(0.12, 0.05, 0.08, 0.35)
+            sparks.particleVelocity = 0.28
+            sparks.particleVelocityVariation = 0.18
+            sparks.spreadingAngle = 38
+            sparks.emittingDirection = SCNVector3(0, 1, 0)
+            sparks.emitterShape = SCNBox(width: 1.0, height: 1.7, length: 0.7, chamferRadius: 0)
+            sparks.birthLocation = .volume
+            sparks.blendMode = .additive
+            sparks.isAffectedByGravity = false
+            node.addParticleSystem(sparks)
+
+            let glow = SCNParticleSystem()
+            glow.birthRate = 14
+            glow.particleLifeSpan = 2.8
+            glow.particleLifeSpanVariation = 1.2
+            glow.particleSize = 0.032
+            glow.particleSizeVariation = 0.020
+            glow.particleColor = UIColor(red: 1.0, green: 0.10, blue: 0.18, alpha: 0.30)
+            glow.particleColorVariation = SCNVector4(0.08, 0.03, 0.05, 0.18)
+            glow.particleVelocity = 0.10
+            glow.particleVelocityVariation = 0.06
+            glow.spreadingAngle = 90
+            glow.emittingDirection = SCNVector3(0, 1, 0)
+            glow.emitterShape = SCNCylinder(radius: 0.8, height: 0.1)
+            glow.birthLocation = .surface
+            glow.blendMode = .additive
+            glow.isAffectedByGravity = false
+            let glowNode = SCNNode()
+            glowNode.position = SCNVector3(0, 0.05, 0)
+            glowNode.addParticleSystem(glow)
+            scene.rootNode.addChildNode(glowNode)
+
+            node.position = SCNVector3(0, 1.0, 0)
+            return node
+        }
+
+        private func levitateAction() -> SCNAction {
+            let up = SCNAction.moveBy(x: 0, y: 0.055, z: 0, duration: 1.9)
+            up.timingMode = .easeInEaseOut
+            let down = SCNAction.moveBy(x: 0, y: -0.055, z: 0, duration: 1.9)
+            down.timingMode = .easeInEaseOut
+            return .repeatForever(.sequence([up, down]))
         }
 
         private func accentMaterial(_ color: UIColor, intensity: CGFloat) -> SCNMaterial {
@@ -107,137 +241,30 @@ struct AimPreview3DView: UIViewRepresentable {
             return material
         }
 
-        private func add(
-            _ geometry: SCNGeometry,
-            to parent: SCNNode,
-            position: SCNVector3,
-            euler: SCNVector3 = SCNVector3Zero,
-            material: SCNMaterial? = nil
-        ) {
-            let node = SCNNode(geometry: geometry)
-            node.position = position
-            node.eulerAngles = euler
-            if let material = material {
-                geometry.materials = [material]
-            }
-            parent.addChildNode(node)
-        }
-
-        private func makePlatform() -> SCNNode {
-            let node = SCNNode()
-            let disc = SCNCylinder(radius: 0.72, height: 0.02)
-            disc.firstMaterial = accentMaterial(UIColor(red: 0.28, green: 0.03, blue: 0.06, alpha: 1), intensity: 0.6)
-            add(disc, to: node, position: SCNVector3(0, 0, 0))
-
-            let ring = SCNTorus(ringRadius: 0.62, pipeRadius: 0.006)
-            ring.firstMaterial = accentMaterial(UIColor(red: 1.0, green: 0.25, blue: 0.32, alpha: 1), intensity: 0.9)
-            add(ring, to: node, position: SCNVector3(0, 0.015, 0))
-
-            let inner = SCNTorus(ringRadius: 0.34, pipeRadius: 0.004)
-            inner.firstMaterial = accentMaterial(UIColor(red: 1.0, green: 0.35, blue: 0.42, alpha: 0.7), intensity: 0.6)
-            add(inner, to: node, position: SCNVector3(0, 0.018, 0))
-            return node
-        }
-
-        private func makeMannequin() -> SCNNode {
-            let node = SCNNode()
-            let body = bodyMaterial()
-
-            let head = SCNSphere(radius: 0.135)
-            add(head, to: node, position: SCNVector3(0, 1.72, 0), material: body)
-
-            let neck = SCNCylinder(radius: 0.046, height: 0.15)
-            add(neck, to: node, position: SCNVector3(0, 1.56, 0), material: body)
-
-            let torso = SCNCapsule(capRadius: 0.165, height: 0.60)
-            add(torso, to: node, position: SCNVector3(0, 1.25, 0), material: body)
-
-            let hips = SCNCapsule(capRadius: 0.125, height: 0.26)
-            add(hips, to: node, position: SCNVector3(0, 0.88, 0), material: body)
-
-            let shoulder = SCNCapsule(capRadius: 0.10, height: 0.30)
-            add(
-                shoulder,
-                to: node,
-                position: SCNVector3(0, 1.44, 0),
-                euler: SCNVector3(0, 0, Float.pi / 2),
-                material: body
-            )
-
-            let leftArm = SCNCapsule(capRadius: 0.052, height: 0.54)
-            add(
-                leftArm,
-                to: node,
-                position: SCNVector3(-0.255, 1.22, 0),
-                euler: SCNVector3(0, 0, 0.13),
-                material: body
-            )
-
-            let rightArm = SCNCapsule(capRadius: 0.052, height: 0.54)
-            add(
-                rightArm,
-                to: node,
-                position: SCNVector3(0.255, 1.22, 0),
-                euler: SCNVector3(0, 0, -0.13),
-                material: body
-            )
-
-            let leftLeg = SCNCapsule(capRadius: 0.065, height: 0.62)
-            add(leftLeg, to: node, position: SCNVector3(-0.10, 0.42, 0), material: body)
-
-            let rightLeg = SCNCapsule(capRadius: 0.065, height: 0.62)
-            add(rightLeg, to: node, position: SCNVector3(0.10, 0.42, 0), material: body)
-
-            let leftBoot = SCNBox(width: 0.13, height: 0.09, length: 0.23, chamferRadius: 0.03)
-            add(leftBoot, to: node, position: SCNVector3(-0.10, 0.05, 0.03), material: body)
-
-            let rightBoot = SCNBox(width: 0.13, height: 0.09, length: 0.23, chamferRadius: 0.03)
-            add(rightBoot, to: node, position: SCNVector3(0.10, 0.05, 0.03), material: body)
-
-            return node
-        }
-
-        private func makeRings() -> SCNNode {
-            let node = SCNNode()
-            for (index, y) in [1.02, 1.34].enumerated() {
-                let ring = SCNTorus(ringRadius: index == 0 ? 0.40 : 0.32, pipeRadius: 0.004)
-                ring.firstMaterial = accentMaterial(
-                    UIColor(red: 1.0, green: 0.30, blue: 0.38, alpha: index == 0 ? 0.32 : 0.22),
-                    intensity: 0.6
-                )
-                add(ring, to: node, position: SCNVector3(0, y, 0))
-            }
-            return node
-        }
+        // MARK: Mira
 
         private func makeCrosshair() -> SCNNode {
             let container = crosshair
             let accent = UIColor(red: 1.0, green: 0.28, blue: 0.34, alpha: 1)
 
-            let ring = SCNTorus(ringRadius: 0.10, pipeRadius: 0.007)
-            ring.firstMaterial = accentMaterial(accent, intensity: 1.2)
+            let ring = SCNTorus(ringRadius: 0.085, pipeRadius: 0.0055)
+            ring.firstMaterial = accentMaterial(accent, intensity: 1.4)
             let ringNode = SCNNode(geometry: ring)
             ringNode.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
             container.addChildNode(ringNode)
 
-            let dot = SCNSphere(radius: 0.016)
-            dot.firstMaterial = accentMaterial(UIColor.white, intensity: 1.6)
+            let dot = SCNSphere(radius: 0.013)
+            dot.firstMaterial = accentMaterial(UIColor.white, intensity: 1.8)
             container.addChildNode(SCNNode(geometry: dot))
 
-            let tickSize = CGSize(width: 0.055, height: 0.008)
             for (dx, dy, rotation) in [
-                (0.145, 0.0, 0.0),
-                (-0.145, 0.0, 0.0),
-                (0.0, 0.145, Double.pi / 2),
-                (0.0, -0.145, Double.pi / 2)
+                (0.125, 0.0, 0.0),
+                (-0.125, 0.0, 0.0),
+                (0.0, 0.125, Double.pi / 2),
+                (0.0, -0.125, Double.pi / 2)
             ] {
-                let tick = SCNBox(
-                    width: tickSize.width,
-                    height: tickSize.height,
-                    length: 0.008,
-                    chamferRadius: 0.003
-                )
-                tick.firstMaterial = accentMaterial(accent, intensity: 1.0)
+                let tick = SCNBox(width: 0.05, height: 0.007, length: 0.007, chamferRadius: 0.003)
+                tick.firstMaterial = accentMaterial(accent, intensity: 1.1)
                 let tickNode = SCNNode(geometry: tick)
                 tickNode.position = SCNVector3(Float(dx), Float(dy), 0)
                 tickNode.eulerAngles = SCNVector3(0, 0, Float(rotation))
@@ -249,41 +276,37 @@ struct AimPreview3DView: UIViewRepresentable {
             container.constraints = [billboard]
 
             let pulse = SCNAction.sequence([
-                .scale(to: 1.18, duration: 0.75),
-                .scale(to: 1.0, duration: 0.75)
+                .scale(to: 1.16, duration: 0.8),
+                .scale(to: 1.0, duration: 0.8)
             ])
             container.runAction(.repeatForever(pulse))
-
             return container
         }
 
         // MARK: API
 
         func setAim(_ aim: AimType) {
-            crosshair.removeAction(forKey: dragActionKey)
+            crosshair.removeAction(forKey: dragKey)
             crosshair.position = position(for: aim)
             if aim == .drag {
-                let left = SCNAction.move(to: SCNVector3(-0.30, 1.95, 0.20), duration: 0.95)
-                let right = SCNAction.move(to: SCNVector3(0.30, 1.95, 0.20), duration: 0.95)
-                crosshair.runAction(
-                    .repeatForever(.sequence([left, right])),
-                    forKey: dragActionKey
-                )
+                let left = SCNAction.move(to: SCNVector3(-0.26, 1.86, 0.26), duration: 0.9)
+                let right = SCNAction.move(to: SCNVector3(0.26, 1.86, 0.26), duration: 0.9)
+                crosshair.runAction(.repeatForever(.sequence([left, right])), forKey: dragKey)
             }
         }
 
         private func position(for aim: AimType) -> SCNVector3 {
             switch aim {
             case .cabeza:
-                return SCNVector3(0, 1.95, 0.20)
+                return SCNVector3(0, 1.86, 0.24)
             case .cuello:
-                return SCNVector3(0, 1.55, 0.30)
+                return SCNVector3(0, 1.66, 0.28)
             case .pecho:
-                return SCNVector3(0, 1.36, 0.30)
+                return SCNVector3(0, 1.46, 0.30)
             case .drag:
-                return SCNVector3(0, 1.95, 0.20)
+                return SCNVector3(0, 1.86, 0.26)
             case .balasMagicas:
-                return SCNVector3(0.46, 1.42, 0.62)
+                return SCNVector3(0.48, 1.46, 0.60)
             }
         }
     }

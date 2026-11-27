@@ -13,7 +13,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .aim: return "Aim"
-        case .holoArm: return "Holo ARM"
+        case .holoArm: return "Holo Arma"
         case .holoPj: return "Holo PJ"
         case .skins: return "Skins"
         case .cofing: return "Cofing"
@@ -23,20 +23,20 @@ enum AppTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .aim: return "viewfinder"
-        case .holoArm: return "shield.lefthalf.filled"
+        case .holoArm: return "target"
         case .holoPj: return "figure.stand"
         case .skins: return "tshirt"
-        case .cofing: return "slider.horizontal.3"
+        case .cofing: return "gearshape.fill"
         }
     }
 
     var selectedIcon: String {
         switch self {
         case .aim: return "viewfinder"
-        case .holoArm: return "shield.lefthalf.filled"
+        case .holoArm: return "target"
         case .holoPj: return "figure.stand"
         case .skins: return "tshirt.fill"
-        case .cofing: return "slider.horizontal.3"
+        case .cofing: return "gearshape.fill"
         }
     }
 }

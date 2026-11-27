@@ -36,6 +36,10 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+        excludes:
+          - "Character/**"
+      - path: Resources/Character
+        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.oyesiri.app"

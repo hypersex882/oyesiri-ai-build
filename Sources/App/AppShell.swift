@@ -41,9 +41,9 @@ struct AppShell: View {
         case .holoArm:
             NavigationStack {
                 PlaceholderTabView(
-                    title: "Holo ARM",
-                    subtitle: "Brazos holográficos: pronto podrás previsualizar y aplicar tus holo arms.",
-                    systemImage: "shield.lefthalf.filled"
+                    title: "Holo Arma",
+                    subtitle: "Holograma de arma: aquí irá el catálogo de holo armas.",
+                    systemImage: "target"
                 )
                 .toolbar(.hidden, for: .navigationBar)
             }
@@ -70,7 +70,7 @@ struct AppShell: View {
                 PlaceholderTabView(
                     title: "Cofing",
                     subtitle: "Configuración del producto: aquí irá el relleno de esta pestaña.",
-                    systemImage: "slider.horizontal.3"
+                    systemImage: "gearshape.fill"
                 )
                 .toolbar(.hidden, for: .navigationBar)
             }

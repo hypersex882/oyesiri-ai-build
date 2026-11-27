@@ -24,11 +24,11 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .cabeza: return "Sobre la cabeza"
-        case .cuello: return "Al cuello"
-        case .pecho: return "Al pecho"
-        case .drag: return "Arrastre del punto de mira"
-        case .balasMagicas: return "Fuera del cuerpo"
+        case .cabeza: return "sobre la cabeza"
+        case .cuello: return "al cuello"
+        case .pecho: return "al pecho"
+        case .drag: return "arrastre del punto de mira"
+        case .balasMagicas: return "fuera del cuerpo"
         }
     }
 
@@ -39,16 +39,6 @@ enum AimType: String, CaseIterable, Identifiable {
         case .pecho: return "El punto de mira apunta al pecho, entre la columna y el cuello."
         case .drag: return "El punto de mira se arrastra de lado a lado, como el aim drag del juego."
         case .balasMagicas: return "El hueso falso sale del cuerpo: las balas buscan al objetivo."
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .cabeza: return "target"
-        case .cuello: return "person.crop.circle"
-        case .pecho: return "heart"
-        case .drag: return "arrow.left.and.right"
-        case .balasMagicas: return "sparkles"
         }
     }
 }
@@ -66,19 +56,11 @@ enum RealDevice {
     static var systemLine: String {
         "iOS \(systemVersion)"
     }
-
-    static var machineIdentifier: String {
-        var systemInfo = utsname()
-        uname(&systemInfo)
-        return withUnsafeBytes(of: &systemInfo.machine) { buffer in
-            let bytes = buffer.prefix { $0 != 0 }
-            return String(bytes: bytes, encoding: .utf8) ?? modelLabel
-        }
-    }
 }
 
-/// Pestaña Aim: preview 3D del avatar con la mira en la zona seleccionada.
-/// Arriba: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
+/// Pestaña Aim: personaje 3D real (de frente, levitando, con partículas) y
+/// los checks AIM al lado, como en el ejemplo del dueño.
+/// Esquinas: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var aim: AimType = AimView.launchAim
@@ -96,16 +78,20 @@ struct AimView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            VStack(spacing: 14) {
-                previewCard
-                aimSelector
-                Spacer(minLength: 0)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 10) {
+                        previewCard
+                        zoneColumn
+                    }
+                    caption
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Tokens.screenPadding)
+                .padding(.top, 58)
+                .padding(.bottom, 96)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, Tokens.screenPadding)
-            .padding(.top, 60)
-            .padding(.bottom, 96)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
             corners
         }
     }
@@ -151,123 +137,150 @@ struct AimView: View {
 
     private var previewCard: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Tokens.bgElevated.opacity(0.55))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Tokens.bgElevated.opacity(0.62))
             RadialGradient(
-                colors: [Tokens.accent.opacity(0.18), Color.clear],
+                colors: [Tokens.accent.opacity(0.20), Color.clear],
                 center: .bottom,
-                startRadius: 10,
-                endRadius: 320
+                startRadius: 12,
+                endRadius: 280
             )
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
             AimPreview3DView(aim: aim)
                 .frame(maxWidth: .infinity)
-                .frame(height: 430)
+                .frame(height: 440)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
             HStack {
                 badge("3D LIVE", icon: "cube", tint: Tokens.accentHi)
                 Spacer()
                 badge("CHARACTER", icon: "person.fill", tint: Tokens.textSecondary)
             }
-            .padding(14)
+            .padding(10)
 
             VStack {
                 Spacer(minLength: 0)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(Tokens.accent)
-                        .frame(width: 3, height: 11)
+                        .frame(width: 3, height: 10)
                     Text(aim.title.uppercased())
-                        .font(.system(size: 10, weight: .heavy))
-                        .kerning(1.6)
+                        .font(.system(size: 9, weight: .heavy))
+                        .kerning(1.3)
                         .foregroundStyle(Tokens.textSecondary)
-                    Text("· \(aim.subtitle)")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Tokens.textTertiary)
-                    Spacer()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 14)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
             }
         }
-        .frame(height: 458)
+        .frame(height: 452)
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1.2)
         )
-        .shadow(color: Tokens.accent.opacity(0.22), radius: 26, x: 0, y: 14)
+        .shadow(color: Tokens.accent.opacity(0.22), radius: 24, x: 0, y: 14)
     }
 
     private func badge(_ text: String, icon: String, tint: Color) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 8.5, weight: .bold))
             Text(text)
-                .font(.system(size: 9, weight: .heavy))
-                .kerning(1.2)
+                .font(.system(size: 8.5, weight: .heavy))
+                .kerning(1.0)
         }
         .foregroundStyle(tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4.5)
         .background(tint.opacity(0.10), in: Capsule())
         .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 1))
     }
 
-    // MARK: - Selector
+    // MARK: - Checks al lado
 
-    private var aimSelector: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionLabel(text: "AIM")
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
-                spacing: 8
-            ) {
-                ForEach(AimType.allCases) { option in
-                    chip(option)
-                }
+    private var zoneColumn: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("AIM")
+                .font(.system(size: 9, weight: .heavy))
+                .kerning(1.6)
+                .foregroundStyle(Tokens.textTertiary)
+                .padding(.leading, 2)
+                .padding(.bottom, 1)
+
+            ForEach(AimType.allCases) { option in
+                zoneRow(option)
             }
-            Text(aim.detail)
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 1)
+            Spacer(minLength: 0)
         }
+        .frame(width: 118, alignment: .top)
+        .padding(.top, 6)
     }
 
-    private func chip(_ option: AimType) -> some View {
+    private func zoneRow(_ option: AimType) -> some View {
         let selected = option == aim
         return Button {
             if reduceMotion {
                 aim = option
             } else {
-                withAnimation(.easeOut(duration: 0.18)) { aim = option }
+                withAnimation(.easeOut(duration: 0.16)) { aim = option }
             }
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: option.systemImage)
-                    .font(.system(size: 13, weight: .semibold))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .strokeBorder(selected ? Tokens.accentHi : Tokens.stroke, lineWidth: 1.4)
+                        .frame(width: 17, height: 17)
+                    if selected {
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .fill(Tokens.accentHi)
+                            .frame(width: 9, height: 9)
+                    }
+                }
                 Text(option.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                selected ? AnyShapeStyle(Tokens.accentGradient) : AnyShapeStyle(Tokens.surface),
-                in: RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
+                selected ? Tokens.accentSoft : Tokens.surface,
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
-                    .strokeBorder(selected ? Color.clear : Tokens.stroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Tokens.accent.opacity(0.35) : Tokens.stroke, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(minHeight: Tokens.minTouch)
+        .frame(minHeight: 44)
         .accessibilityLabel("AIM \(option.title)")
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
+    }
+
+    // MARK: - Pie
+
+    private var caption: some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Tokens.textTertiary)
+                .padding(.top, 1)
+            Text(aim.detail)
+                .font(Typography.caption)
+                .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 2)
     }
 }

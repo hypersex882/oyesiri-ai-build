@@ -35,28 +35,38 @@ struct ShortcutsGlyph: View {
     }
 }
 
-/// Guía para crear los 3 accesos de AssistiveTouch. iOS no permite a una app
-/// crear atajos automáticamente, así que el botón abre este asistente con los
-/// pasos exactos y los atajos ya disponibles en la app.
+/// Asistente ordenado para los 3 accesos de AssistiveTouch. iOS no permite
+/// crear los atajos automáticamente desde otra app, así que el asistente deja
+/// cada paso claro, guarda el progreso y abre Atajos/Ajustes con un toque.
 struct AssistiveTouchGuideSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var state: AppState
 
+    @AppStorage("jarvis.setup.freefire") private var didFreeFire = false
+    @AppStorage("jarvis.setup.activate") private var didActivate = false
+    @AppStorage("jarvis.setup.deactivate") private var didDeactivate = false
+    @AppStorage("jarvis.setup.assistive") private var didAssistive = false
+
     private let accent = Color(red: 0.93, green: 0.12, blue: 0.22)
+
+    private var completed: Int {
+        [didFreeFire, didActivate, didDeactivate, didAssistive].filter { $0 }.count
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     header
+                    progress
                     note
-                    stepCards
-                    setupSteps
+                    shortcutSection
+                    assistiveSection
                     voiceNote
                     actionButtons
                 }
                 .padding(20)
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
             }
             .background(AppBackground().ignoresSafeArea())
             .toolbar {
@@ -79,19 +89,18 @@ struct AssistiveTouchGuideSheet: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            ShortcutsGlyph(size: 58)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("CONTROL RÁPIDO")
+            ShortcutsGlyph(size: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("CONFIGURACIÓN")
                     .font(.system(size: 8, weight: .heavy))
                     .kerning(2.0)
                     .foregroundStyle(Tokens.accentHi)
                 Text("AssistiveTouch")
-                    .font(.system(size: 23, weight: .black))
+                    .font(.system(size: 22, weight: .black))
                     .foregroundStyle(Tokens.textPrimary)
-                Text("3 accesos: Abrir Free Fire · Activar · Desactivar")
+                Text("3 accesos rápidos · sin Siri")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Tokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -102,10 +111,44 @@ struct AssistiveTouchGuideSheet: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Tokens.accentHi)
                 .padding(.top, 1)
-            Text("iOS no permite crear atajos automáticamente desde otra app. Crea estos 3 accesos una sola vez; después los tendrás en el menú de AssistiveTouch.")
-                .font(.system(size: 11, weight: .medium))
+            Text("iOS no permite crear atajos automáticamente desde otra app. Marca cada paso al completarlo; el progreso se guarda.")
+                .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .background(Tokens.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var progress: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(completed == 4 ? "LISTO PARA USAR" : "PASO \(min(completed + 1, 4)) DE 4")
+                    .font(.system(size: 8, weight: .heavy))
+                    .kerning(1.6)
+                    .foregroundStyle(completed == 4 ? Tokens.success : Tokens.textTertiary)
+                Spacer()
+                Text("\(completed)/4")
+                    .font(.system(size: 11, weight: .black, design: .monospaced))
+                    .foregroundStyle(Tokens.textPrimary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.07))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: completed == 4
+                                    ? [Tokens.success, Tokens.success.opacity(0.7)]
+                                    : [accent, Color(red: 1.0, green: 0.36, blue: 0.42)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: max(8, geo.size.width * Double(completed) / 4.0))
+                }
+            }
+            .frame(height: 4)
         }
         .padding(12)
         .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -115,90 +158,114 @@ struct AssistiveTouchGuideSheet: View {
         )
     }
 
-    private var stepCards: some View {
-        VStack(spacing: 9) {
-            guideCard(
+    private var shortcutSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            sectionTitle("CREAR LOS 3 ATAJOS")
+            shortcutCard(
                 number: "01",
                 icon: "gamecontroller.fill",
                 title: "Abrir Free Fire",
                 detail: "Atajos → Abrir app → Free Fire.",
-                tint: Color(red: 0.40, green: 0.78, blue: 0.48)
+                tint: Color(red: 0.40, green: 0.78, blue: 0.48),
+                done: $didFreeFire
             )
-            guideCard(
+            shortcutCard(
                 number: "02",
                 icon: "bolt.fill",
                 title: "Activar parches",
                 detail: "Atajos → JARVIS → Activar parches.",
-                tint: Tokens.accentHi
+                tint: Tokens.accentHi,
+                done: $didActivate
             )
-            guideCard(
+            shortcutCard(
                 number: "03",
                 icon: "bolt.slash.fill",
                 title: "Desactivar parches",
                 detail: "Atajos → JARVIS → Desactivar parches.",
-                tint: Tokens.warning
+                tint: Tokens.warning,
+                done: $didDeactivate
             )
         }
     }
 
-    private func guideCard(
+    private func shortcutCard(
         number: String,
         icon: String,
         title: String,
         detail: String,
-        tint: Color
+        tint: Color,
+        done: Binding<Bool>
     ) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 11) {
             Text(number)
-                .font(.system(size: 9, weight: .black, design: .monospaced))
+                .font(.system(size: 8.5, weight: .black, design: .monospaced))
                 .foregroundStyle(tint)
-                .frame(width: 26)
+                .frame(width: 23)
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 32, height: 32)
+                .frame(width: 31, height: 31)
                 .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12.5, weight: .bold))
                     .foregroundStyle(Tokens.textPrimary)
                 Text(detail)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(Tokens.textSecondary)
+                    .lineLimit(2)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Tokens.textTertiary)
+            Button {
+                done.wrappedValue.toggle()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } label: {
+                Image(systemName: done.wrappedValue ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(done.wrappedValue ? Tokens.success : Tokens.textTertiary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(done.wrappedValue ? "Marcar pendiente" : "Marcar hecho")
         }
-        .padding(12)
-        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .padding(11)
+        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(Tokens.stroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(done.wrappedValue ? Tokens.success.opacity(0.35) : Tokens.stroke, lineWidth: 1)
         )
+        .opacity(done.wrappedValue ? 0.86 : 1)
     }
 
-    private var setupSteps: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "AÑADIR A ASSISTIVETOUCH")
-            stepLine("1", "Abre Atajos y crea los 3 atajos de las tarjetas de arriba.")
-            stepLine("2", "Ajustes → Accesibilidad → Toque → AssistiveTouch.")
-            stepLine("3", "Menú personalizado → añade los 3 atajos.")
-        }
-    }
-
-    private func stepLine(_ number: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 9) {
-            Text(number)
-                .font(.system(size: 8, weight: .black, design: .monospaced))
-                .foregroundStyle(Color.white)
-                .frame(width: 17, height: 17)
-                .background(accent, in: Circle())
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Tokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private var assistiveSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            sectionTitle("AÑADIR A ASSISTIVETOUCH")
+            VStack(alignment: .leading, spacing: 9) {
+                stepLine("1", "Ajustes → Accesibilidad → Toque → AssistiveTouch.")
+                stepLine("2", "Menú personalizado → añade los 3 atajos.")
+                stepLine("3", "Comprueba que aparezcan los 3 iconos.")
+                HStack {
+                    Spacer()
+                    Button {
+                        didAssistive.toggle()
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: didAssistive ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 14, weight: .semibold))
+                            Text(didAssistive ? "Configurado" : "Marcar como configurado")
+                                .font(.system(size: 10.5, weight: .bold))
+                        }
+                        .foregroundStyle(didAssistive ? Tokens.success : Tokens.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Tokens.stroke, lineWidth: 1)
+            )
         }
     }
 
@@ -207,9 +274,10 @@ struct AssistiveTouchGuideSheet: View {
             Image(systemName: "waveform")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Tokens.success)
-            Text("JARVIS confirmará por voz cuando active o desactive los parches.")
+            Text("JARVIS confirmará por voz al activar o desactivar, sin depender de Siri.")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .background(Tokens.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -221,7 +289,7 @@ struct AssistiveTouchGuideSheet: View {
                 open("shortcuts://")
             } label: {
                 HStack(spacing: 8) {
-                    ShortcutsGlyph(size: 21)
+                    ShortcutsGlyph(size: 20)
                     Text("Abrir Atajos")
                         .font(.system(size: 13, weight: .bold))
                     Spacer()
@@ -265,22 +333,64 @@ struct AssistiveTouchGuideSheet: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                UIPasteboard.general.string = """
-                JARVIS · AssistiveTouch
-                1) Abrir Free Fire: Atajos → Abrir app → Free Fire.
-                2) Activar: Atajos → JARVIS → Activar parches.
-                3) Desactivar: Atajos → JARVIS → Desactivar parches.
-                4) Ajustes → Accesibilidad → Toque → AssistiveTouch → Menú personalizado → añadir los 3.
-                """
-                state.showToast("Guía copiada", style: .success)
-            } label: {
-                Text("Copiar guía")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Tokens.textSecondary)
+            HStack(spacing: 18) {
+                Button {
+                    UIPasteboard.general.string = guideText
+                    state.showToast("Guía copiada", style: .success)
+                } label: {
+                    Label("Copiar guía", systemImage: "doc.on.doc")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    didFreeFire = false
+                    didActivate = false
+                    didDeactivate = false
+                    didAssistive = false
+                    state.showToast("Checklist reiniciado", style: .info)
+                } label: {
+                    Label("Reiniciar", systemImage: "arrow.counterclockwise")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             .padding(.top, 2)
+        }
+    }
+
+    private var guideText: String {
+        """
+        JARVIS · AssistiveTouch
+        1) Abrir Free Fire: Atajos → Abrir app → Free Fire.
+        2) Activar: Atajos → JARVIS → Activar parches.
+        3) Desactivar: Atajos → JARVIS → Desactivar parches.
+        4) Ajustes → Accesibilidad → Toque → AssistiveTouch → Menú personalizado → añadir los 3.
+        iOS no permite crear los atajos automáticamente desde otra app.
+        """
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 7.5, weight: .heavy))
+            .kerning(1.8)
+            .foregroundStyle(Tokens.textTertiary)
+            .padding(.top, 2)
+    }
+
+    private func stepLine(_ number: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            Text(number)
+                .font(.system(size: 8, weight: .black, design: .monospaced))
+                .foregroundStyle(Color.white)
+                .frame(width: 17, height: 17)
+                .background(accent, in: Circle())
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

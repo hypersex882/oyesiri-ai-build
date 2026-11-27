@@ -265,7 +265,7 @@ struct AimView: View {
 
     private var assistiveShortcutButton: some View {
         Button {
-            UINotificationFeedbackGenerator().notificationOccurred(.light)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             showAssistiveGuide = true
         } label: {
             VStack(spacing: 2) {

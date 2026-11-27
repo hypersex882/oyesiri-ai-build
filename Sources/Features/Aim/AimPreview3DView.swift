@@ -192,7 +192,7 @@ struct AimPreview3DView: UIViewRepresentable {
                 realHead,
                 to: node,
                 position: SCNVector3(0, 1.73, 0),
-                euler: SCNVector3(.pi / 2, 0, 0),
+                euler: SCNVector3(Float.pi / 2, 0, 0),
                 material: nil
             )
 
@@ -219,7 +219,7 @@ struct AimPreview3DView: UIViewRepresentable {
             let ring = SCNTorus(ringRadius: 0.10, pipeRadius: 0.007)
             ring.firstMaterial = accentMaterial(accent, intensity: 1.2)
             let ringNode = SCNNode(geometry: ring)
-            ringNode.eulerAngles = SCNVector3(.pi / 2, 0, 0)
+            ringNode.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
             container.addChildNode(ringNode)
 
             let dot = SCNSphere(radius: 0.016)

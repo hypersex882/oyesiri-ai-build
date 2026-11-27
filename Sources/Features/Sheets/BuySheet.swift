@@ -24,9 +24,7 @@ struct BuySheet: View {
             }
 
             PrimaryButton("Abrir WhatsApp", systemImage: "arrow.up.right") {
-                if let url = ConfigLinks.whatsapp {
-                    UIApplication.shared.open(url)
-                }
+                UIApplication.shared.open(ConfigLinks.whatsapp)
             }
 
             SecondaryButton("Copiar mensaje", systemImage: "doc.on.doc") {

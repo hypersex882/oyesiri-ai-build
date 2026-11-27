@@ -171,9 +171,7 @@ struct LoginView: View {
 
     private var buyButton: some View {
         Button {
-            if let url = ConfigLinks.whatsapp {
-                UIApplication.shared.open(url)
-            }
+            UIApplication.shared.open(ConfigLinks.whatsapp)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "cart.fill")

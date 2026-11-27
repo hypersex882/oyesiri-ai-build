@@ -72,20 +72,14 @@ enum HoloGame: String, CaseIterable, Identifiable {
 struct HoloArmView: View {
     @State private var selectedArt: HoloArt = .verde
     @State private var selectedGame: HoloGame = .normal
-    @State private var didApply = false
-
-    /// Nombres de las tarjetas de acabados del Estudio (solo informativo).
-    private let finishNames = ["AURA RTX", "RGB CHAMS", "AURA RTX + HOLO"]
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 previewCard
-                artSection
                 gameSection
-                finishSection
-                applySection
+                artSection
                 footnote
             }
             .padding(.horizontal, Tokens.screenPadding)
@@ -103,9 +97,6 @@ struct HoloArmView: View {
                 Text("HOLO ARMA")
                     .font(Typography.screenTitle)
                     .foregroundStyle(Tokens.textPrimary)
-                Text("Elige el arte del holograma como en el Estudio.")
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
             }
             Spacer()
             Text("INTERFAZ")
@@ -355,96 +346,12 @@ struct HoloArmView: View {
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 
-    // MARK: - Acabados (solo nombres, sin checkbox)
-
-    private var finishSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "ACABADOS")
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(finishNames.enumerated()), id: \.offset) { index, name in
-                    HStack(spacing: 8) {
-                        Text(name)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .kerning(0.4)
-                            .foregroundStyle(Tokens.textSecondary)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 10)
-                    if index < finishNames.count - 1 {
-                        Rectangle()
-                            .fill(Tokens.separator)
-                            .frame(height: 1)
-                            .padding(.leading, 11)
-                    }
-                }
-            }
-            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Tokens.stroke, lineWidth: 1)
-            )
-            Text("Nombres de las tarjetas de acabados del Estudio.")
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary)
-                .padding(.top, 1)
-        }
-    }
-
-    // MARK: - Aplicar
-
-    private var applySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.easeOut(duration: 0.18)) { didApply = true }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 14, weight: .bold))
-                    Text("APLICAR HOLO ARMA")
-                        .font(.system(size: 13, weight: .heavy))
-                        .kerning(0.6)
-                }
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 50)
-                .background(Tokens.buttonGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                )
-                .shadow(color: Tokens.accent.opacity(0.35), radius: 16, x: 0, y: 8)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Aplicar Holo Arma")
-
-            if didApply {
-                HStack(spacing: 7) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("Arte guardado en la interfaz. La generación real llega en P1.")
-                        .font(Typography.caption)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(Tokens.success)
-                .padding(10)
-                .background(Tokens.success.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11)
-                        .strokeBorder(Tokens.success.opacity(0.35), lineWidth: 1)
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
     private var footnote: some View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: "info.circle")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Tokens.textTertiary)
-            Text("Solo interfaz: las imágenes son las tarjetas del Estudio y esta versión no incluye parches ni archivos del juego dentro de la IPA. La generación real se conecta en P1.")
+            Text("Solo interfaz: esta versión no incluye parches ni archivos del juego dentro de la IPA. La generación real se conecta en P1.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -313,7 +313,7 @@ struct SettingsView: View {
     }
 
     private var footer: some View {
-        Text("OYE SIRI · P0 · datos de ejemplo")
+        Text("JARVIS · P0 · datos de ejemplo")
             .font(Typography.caption)
             .foregroundStyle(Tokens.textTertiary)
             .frame(maxWidth: .infinity)
@@ -351,7 +351,7 @@ struct SettingsView: View {
 
     private func copyReport() {
         let report = """
-        OYE SIRI · informe de diagnóstico (demo)
+        JARVIS · informe de diagnóstico (demo)
         Plataforma: \(state.device.systemName)
         Backend: \(state.device.backendConnected ? "conectado" : "sin conexión")
         App Group: \(state.device.appGroupActive ? "activo" : "inactivo")

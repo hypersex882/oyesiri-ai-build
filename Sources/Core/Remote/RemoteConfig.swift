@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-/// Configuración de red de OYE SIRI. Todo el tráfico va por HTTPS al Estudio.
+/// Configuración de red de JARVIS. Todo el tráfico va por HTTPS al Estudio.
 enum RemoteConfig {
     static let studioBase = URL(string: "https://estudio.hypersexresellers.com")!
     static let panelBase = URL(string: "https://hypersexresellers.com")!

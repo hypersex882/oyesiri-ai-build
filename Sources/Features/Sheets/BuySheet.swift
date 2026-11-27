@@ -28,7 +28,7 @@ struct BuySheet: View {
             }
 
             SecondaryButton("Copiar mensaje", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = "Hola, quiero una clave de OYE SIRI."
+                UIPasteboard.general.string = "Hola, quiero una clave de JARVIS."
                 state.showToast("Mensaje copiado", style: .success)
             }
 

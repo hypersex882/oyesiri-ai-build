@@ -96,7 +96,7 @@ final class RemoteControlService {
                 "game": game,
                 "aim": aim,
                 "antenna": "sin",
-                "name": "OYE SIRI",
+                "name": "JARVIS",
                 "label": ""
             ],
             cookies: AuthService.shared.cookies(for: session),
@@ -148,7 +148,7 @@ final class RemoteControlService {
             "color": "",
             "speed": 1.0,
             "intensity": 1.0,
-            "name": "OYE SIRI"
+            "name": "JARVIS"
         ]
         let response = try await client.post(
             path: RemoteConfig.holoGeneratePath,

@@ -393,7 +393,7 @@ struct ConfigSettingsSheet: View {
         HStack(spacing: 14) {
             BrandMark(size: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text("OYE SIRI")
+                Text("JARVIS")
                     .font(.system(size: 23, weight: .heavy))
                     .foregroundStyle(Color.white)
                 Text("Private Cheats")

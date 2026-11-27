@@ -72,7 +72,7 @@ final class AuthService {
         let name: String
     }
 
-    func requestUDIDAccess(udid: String, name: String = "Cliente OYE SIRI") async throws -> UDIDAccessState {
+    func requestUDIDAccess(udid: String, name: String = "Cliente JARVIS") async throws -> UDIDAccessState {
         let response = try await client.post(
             path: RemoteConfig.udidRequestPath,
             payload: ["udid": udid, "name": name]

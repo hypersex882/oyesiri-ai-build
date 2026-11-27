@@ -78,7 +78,7 @@ struct LoginView: View {
             .frame(height: 150)
 
             Wordmark(size: 34)
-            Text("OYE SIRI")
+            Text("JARVIS")
                 .font(.system(size: 9.5, weight: .heavy))
                 .kerning(3.2)
                 .foregroundStyle(Tokens.textSecondary)
@@ -541,7 +541,7 @@ struct LoginView: View {
                 .font(.system(size: 9, weight: .medium))
                 .kerning(0.8)
                 .foregroundStyle(Tokens.textTertiary.opacity(0.9))
-            Text("OYE SIRI · v\(AppVersion.text)")
+            Text("JARVIS · v\(AppVersion.text)")
                 .font(.system(size: 9.5, weight: .heavy))
                 .kerning(2.6)
                 .foregroundStyle(Tokens.textTertiary.opacity(0.7))

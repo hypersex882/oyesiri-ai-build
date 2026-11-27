@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Tokens de diseño de OYE SIRI. Colores dinámicos (oscuro/claro) sin assets.
+/// Tokens de diseño de JARVIS. Colores dinámicos (oscuro/claro) sin assets.
 enum Tokens {
 
     // MARK: - Colores

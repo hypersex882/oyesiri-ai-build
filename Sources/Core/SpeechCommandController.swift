@@ -3,12 +3,11 @@ import Foundation
 import Speech
 import UIKit
 
-/// Reconocimiento de voz de «activar» y «desactivar».
+/// Reconocimiento de «activar» y «desactivar» para JARVIS.
 ///
-/// Con `UIBackgroundModes: audio` mantiene una sesión de audio activa y un
-/// reproductor silencioso en bucle para no ser suspendida al abrir Free Fire.
-/// Si el reconocimiento se corta (límite de Apple o interrupción), se reinicia
-/// solo mientras el usuario mantenga la voz activada.
+/// Mantiene la sesión de audio y un keep-alive en segundo plano. Un watchdog
+/// revisa que el motor y el reconocimiento sigan vivos (iOS los corta al abrir
+/// juegos o tras un rato) y los reinicia sin intervención del usuario.
 final class SpeechCommandController: ObservableObject {
     @Published private(set) var isListening = false
     @Published private(set) var statusMessage: String?
@@ -20,7 +19,14 @@ final class SpeechCommandController: ObservableObject {
     private var task: SFSpeechRecognitionTask?
     private var keepAlivePlayer: AVAudioPlayer?
     private var restartWorkItem: DispatchWorkItem?
+    private var watchdog: DispatchSourceTimer?
     private var observers: [NSObjectProtocol] = []
+
+    private let bufferLock = NSLock()
+    private var lastBufferAt = Date.distantPast
+    private var lastResultAt = Date()
+    private var lastRecoveryAt = Date.distantPast
+
     private var lastCommandDate = Date.distantPast
     private var handler: ((VoiceCommand) -> Void)?
     private var wantsListening = false
@@ -33,6 +39,7 @@ final class SpeechCommandController: ObservableObject {
     deinit {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         restartWorkItem?.cancel()
+        watchdog?.cancel()
         keepAlivePlayer?.stop()
     }
 
@@ -58,6 +65,7 @@ final class SpeechCommandController: ObservableObject {
     func start(handler: @escaping (VoiceCommand) -> Void) {
         self.handler = handler
         wantsListening = true
+        startWatchdog()
         startRecognition()
     }
 
@@ -65,6 +73,8 @@ final class SpeechCommandController: ObservableObject {
         wantsListening = false
         restartWorkItem?.cancel()
         restartWorkItem = nil
+        watchdog?.cancel()
+        watchdog = nil
         cleanupRecognition()
         keepAlivePlayer?.stop()
         keepAlivePlayer = nil
@@ -87,7 +97,7 @@ final class SpeechCommandController: ObservableObject {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(
                 .playAndRecord,
-                mode: .measurement,
+                mode: .default,
                 options: [.mixWithOthers, .allowBluetooth, .defaultToSpeaker]
             )
             try session.setActive(true, options: .notifyOthersOnDeactivation)
@@ -100,10 +110,13 @@ final class SpeechCommandController: ObservableObject {
                 request.requiresOnDeviceRecognition = true
             }
             self.request = request
+            markBuffer()
+            lastResultAt = Date()
 
             let input = audio.inputNode
             let format = input.outputFormat(forBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+                self?.markBuffer()
                 request.append(buffer)
             }
             audio.prepare()
@@ -114,14 +127,15 @@ final class SpeechCommandController: ObservableObject {
                 guard let self else { return }
                 DispatchQueue.main.async {
                     if let result {
+                        self.lastResultAt = Date()
                         self.inspect(result.bestTranscription.formattedString)
                     }
                     if error != nil {
-                        // El reconocimiento continuo de iOS termina tras un rato o
-                        // se corta al pasar a segundo plano. Se reinicia solo.
+                        // El reconocimiento se corta al pasar a background o
+                        // tras un tiempo; el watchdog lo vuelve a levantar.
                         self.cleanupRecognition()
                         if self.wantsListening {
-                            self.scheduleRestart(after: 1.2)
+                            self.scheduleRestart(after: 1.0)
                         }
                     }
                 }
@@ -161,6 +175,60 @@ final class SpeechCommandController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
+    // MARK: - Watchdog (segundo plano)
+
+    private func startWatchdog() {
+        guard watchdog == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 2.0, repeating: 2.0, leeway: .milliseconds(300))
+        timer.setEventHandler { [weak self] in self?.watchdogTick() }
+        watchdog = timer
+        timer.resume()
+    }
+
+    private func watchdogTick() {
+        guard wantsListening else { return }
+        let now = Date()
+
+        if task == nil || audioEngine?.isRunning != true {
+            if now.timeIntervalSince(lastRecoveryAt) > 2 {
+                lastRecoveryAt = now
+                ensureBackgroundAudio()
+                scheduleRestart(after: 0.2)
+            }
+            return
+        }
+
+        let age = bufferAge()
+        if age > 5 {
+            // El micrófono dejó de entregar buffers (juego en primer plano,
+            // interrupción de audio, etc.).
+            if now.timeIntervalSince(lastRecoveryAt) > 4 {
+                lastRecoveryAt = now
+                cleanupRecognition()
+                ensureBackgroundAudio()
+                scheduleRestart(after: 0.2)
+            }
+        } else if now.timeIntervalSince(lastResultAt) > 45 {
+            // Hay micrófono pero SFSpeech dejó de transcribir: renovar la tarea.
+            lastRecoveryAt = now
+            cleanupRecognition()
+            scheduleRestart(after: 0.2)
+        }
+    }
+
+    private func markBuffer() {
+        bufferLock.lock()
+        lastBufferAt = Date()
+        bufferLock.unlock()
+    }
+
+    private func bufferAge() -> TimeInterval {
+        bufferLock.lock()
+        defer { bufferLock.unlock() }
+        return Date().timeIntervalSince(lastBufferAt)
+    }
+
     // MARK: - Audio en segundo plano
 
     private func startKeepAlive() {
@@ -169,7 +237,7 @@ final class SpeechCommandController: ObservableObject {
             ?? Bundle.main.url(forResource: "keepalive", withExtension: "wav")
         guard let url, let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.numberOfLoops = -1
-        player.volume = 0.015
+        player.volume = 0.02
         player.prepareToPlay()
         player.play()
         keepAlivePlayer = player
@@ -186,6 +254,7 @@ final class SpeechCommandController: ObservableObject {
             guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             if type == .ended {
+                self.ensureBackgroundAudio()
                 self.scheduleRestart(after: 0.8)
             }
         })
@@ -218,6 +287,7 @@ final class SpeechCommandController: ObservableObject {
         ) { [weak self] _ in
             guard let self, self.wantsListening else { return }
             self.keepAlivePlayer = nil
+            self.cleanupRecognition()
             self.scheduleRestart(after: 0.6)
         })
     }
@@ -226,7 +296,7 @@ final class SpeechCommandController: ObservableObject {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(
             .playAndRecord,
-            mode: .measurement,
+            mode: .default,
             options: [.mixWithOthers, .allowBluetooth, .defaultToSpeaker]
         )
         try? session.setActive(true, options: .notifyOthersOnDeactivation)

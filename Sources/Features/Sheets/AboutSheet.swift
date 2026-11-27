@@ -9,7 +9,7 @@ struct AboutSheet: View {
             VStack(spacing: 12) {
                 BrandMark(size: 56)
                 Wordmark(size: 22)
-                Text("OYE SIRI · interfaz de acceso y configuración conectada al servidor del Estudio.")
+                Text("JARVIS · interfaz de acceso y configuración conectada al servidor del Estudio.")
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textTertiary)
                     .multilineTextAlignment(.center)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pestañas principales de OYE SIRI.
+/// Pestañas principales de JARVIS.
 enum AppTab: String, CaseIterable, Identifiable {
     case aim
     case holoArm

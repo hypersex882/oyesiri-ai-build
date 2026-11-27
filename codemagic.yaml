@@ -1,6 +1,6 @@
 workflows:
   ios-unsigned:
-    name: OYE SIRI · IPA sin firmar
+    name: JARVIS · IPA sin firmar
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
@@ -41,7 +41,7 @@ workflows:
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr OyeSiri-0.1.0-1-unsigned.ipa Payload
-          ls -lh OyeSiri-0.1.0-1-unsigned.ipa
+          zip -qr Jarvis-0.1.0-1-unsigned.ipa Payload
+          ls -lh Jarvis-0.1.0-1-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

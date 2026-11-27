@@ -48,7 +48,7 @@ struct DiagnosticsSheet: View {
 
     private func copyReport() {
         let report = """
-        OYE SIRI · informe de diagnóstico
+        JARVIS · informe de diagnóstico
         Plataforma: \(state.device.systemName)
         Backend: \(state.device.backendConnected ? "conectado" : "sin conexión")
         App Group: \(state.device.appGroupActive ? "activo" : "inactivo")

@@ -28,21 +28,21 @@ struct BrandMark: View {
     }
 }
 
-/// Wordmark «OYE SIRI»: OYE en blanco, SIRI en degradado rojo.
+/// Wordmark «JARVIS»: JAR en blanco, VIS en degradado rojo.
 struct Wordmark: View {
     var size: CGFloat = 22
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: size * 0.16) {
-            Text("OYE")
+        HStack(alignment: .firstTextBaseline, spacing: size * 0.05) {
+            Text("JAR")
                 .font(.system(size: size, weight: .heavy))
                 .foregroundStyle(Tokens.textPrimary)
-            Text("SIRI")
+            Text("VIS")
                 .font(.system(size: size, weight: .heavy))
                 .foregroundStyle(Tokens.wordmarkGradient)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("OYE SIRI")
+        .accessibilityLabel("JARVIS")
     }
 }
 

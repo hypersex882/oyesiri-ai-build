@@ -784,6 +784,8 @@ final class AppState: ObservableObject {
 
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let bgTask = self.beginPatchBackgroundTask("JarvisActivar")
+            defer { self.endPatchBackgroundTask(bgTask) }
             if self.preparedPackages.isEmpty || self.preparedConfigKey != self.activationConfigKey {
                 await self.prepareActivation(force: true)
                 guard self.activationState.isReady else { return }
@@ -828,6 +830,8 @@ final class AppState: ObservableObject {
         activationState = .deactivating
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let bgTask = self.beginPatchBackgroundTask("JarvisDesactivar")
+            defer { self.endPatchBackgroundTask(bgTask) }
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try SandboxPatchEngine.shared.restore()
@@ -912,14 +916,36 @@ final class AppState: ObservableObject {
     }
 
     private func handleVoiceCommand(_ command: VoiceCommand) {
+        // Confirmación inmediata aunque el audio de confirmación falle o iOS lo
+        // silencie en segundo plano. La activación NO depende del sonido.
+        UINotificationFeedbackGenerator().notificationOccurred(command == .activate ? .success : .warning)
         switch command {
         case .activate:
+            appendLog("Voz: activar (segundo plano)", kind: .info)
             showToast("Voz: activar", style: .info)
             activatePatches()
         case .deactivate:
+            appendLog("Voz: desactivar (segundo plano)", kind: .info)
             showToast("Voz: desactivar", style: .info)
             deactivatePatches()
         }
+    }
+
+    private func beginPatchBackgroundTask(_ name: String) -> UIBackgroundTaskIdentifier {
+        var id: UIBackgroundTaskIdentifier = .invalid
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            if id != .invalid {
+                UIApplication.shared.endBackgroundTask(id)
+                id = .invalid
+            }
+            self?.appendLog("El sistema interrumpió una tarea en segundo plano.", kind: .warning)
+        }
+        return id
+    }
+
+    private func endPatchBackgroundTask(_ id: UIBackgroundTaskIdentifier) {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
     }
 
     // MARK: - Acceso al sistema

@@ -45,11 +45,14 @@ targets:
           - "Character/**"
           - "Holo/**"
           - "Media/**"
+          - "Sounds/**"
       - path: Resources/Character
         type: folder
       - path: Resources/Holo
         type: folder
       - path: Resources/Media
+        type: folder
+      - path: Resources/Sounds
         type: folder
     settings:
       base:

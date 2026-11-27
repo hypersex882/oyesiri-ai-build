@@ -34,9 +34,15 @@ final class AppState: ObservableObject {
     @Published var udidAccessName: String = ""
     @Published var udidBusy: Bool = false
     @Published var voiceEnabled: Bool = false
-    @Published var selectedAim: AimType = .cabeza
-    @Published var selectedHoloArt: HoloArt = .verde
-    @Published var selectedHoloGame: HoloGame = .normal
+    @Published var selectedAim: AimType = .cabeza {
+        didSet { preferences.selectedAimRaw = selectedAim.rawValue }
+    }
+    @Published var selectedHoloArt: HoloArt = .verde {
+        didSet { preferences.holoArtRaw = selectedHoloArt.rawValue }
+    }
+    @Published var selectedHoloGame: HoloGame = .normal {
+        didSet { preferences.holoGameRaw = selectedHoloGame.rawValue }
+    }
 
     /// Control de comandos de voz («activar» / «desactivar»).
     let speech = SpeechCommandController()
@@ -94,6 +100,9 @@ final class AppState: ObservableObject {
         let stored = Preferences()
         self.themeMode = ThemeMode(rawValue: stored.themeRaw) ?? Preferences.defaultTheme
         self.language = AppLanguage(rawValue: stored.languageRaw) ?? Preferences.defaultLanguage
+        self.selectedAim = AimType(rawValue: stored.selectedAimRaw) ?? .cabeza
+        self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
+        self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
         self.device = MockData.device
         self.containers = (try? environment.containers.loadContainers()) ?? []
         self.logs = MockData.logSeed
@@ -704,6 +713,7 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
+                ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
                 self.showToast("ACTIVO · entra al juego", style: .success)
             } catch {
@@ -728,6 +738,7 @@ final class AppState: ObservableObject {
             preparedPackages = []
             preparedConfigKey = nil
             activationState = .inactive
+            ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled)
             showToast("Preparación descartada", style: .info)
             return
         }
@@ -742,6 +753,7 @@ final class AppState: ObservableObject {
                 self.preparedPackages = []
                 self.preparedConfigKey = nil
                 self.activationState = .inactive
+                ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled)
                 self.appendLog("Original restaurado y verificado", kind: .success)
                 self.showToast("Desactivado · juego original", style: .info)
             } catch {

@@ -6,6 +6,9 @@ struct Preferences {
     @AppStorage("oyesiri.theme") var themeRaw: String = ThemeMode.dark.rawValue
     @AppStorage("oyesiri.language") var languageRaw: String = AppLanguage.spanish.rawValue
     @AppStorage("oyesiri.demoSession") var demoSession: Bool = false
+    @AppStorage("oyesiri.selectedAim") var selectedAimRaw: String = AimType.cabeza.rawValue
+    @AppStorage("oyesiri.holoArt") var holoArtRaw: String = HoloArt.verde.rawValue
+    @AppStorage("oyesiri.holoGame") var holoGameRaw: String = HoloGame.normal.rawValue
 
     static let defaultTheme: ThemeMode = .dark
     static let defaultLanguage: AppLanguage = .spanish

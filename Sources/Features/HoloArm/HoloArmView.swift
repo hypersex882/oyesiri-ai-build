@@ -94,8 +94,8 @@ struct HoloArmView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {
-            state.selectedHoloArt = selectedArt
-            state.selectedHoloGame = selectedGame
+            selectedArt = state.selectedHoloArt
+            selectedGame = state.selectedHoloGame
             state.scheduleActivationPrepare()
         }
         .onChange(of: selectedArt) { _ in scheduleHoloSync() }

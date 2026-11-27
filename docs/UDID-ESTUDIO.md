@@ -1,58 +1,52 @@
-# Acceso por UDID (Estudio)
+# Acceso al Estudio por UDID (modo empresa)
 
-El dueño del Estudio puede exigir que cada cliente tenga su **UDID aprobado**
-antes de abrir sesión. Así no se banea por IP ni se bloquea a clientes válidos.
+Flujo oficial de OYE SIRI:
 
-## 1. El cliente saca su UDID
+1. El cliente introduce su **licencia `Hyp-...`**.
+2. Al validarla, la app muestra el **paso 2: UDID**.
+3. El cliente pulsa el botón pequeño **Obtener UDID**, que abre
+   <https://udid.tech/> en Safari. Instala el perfil, copia su UDID real y
+   vuelve a la app.
+4. Pega el UDID en el campo (tiene botón de pegar, borrar con la X y admite
+   teclado/portapapeles).
+5. Pulsa **Verificar y entrar**. El UDID queda registrado como **pendiente**.
+6. El dueño del Estudio entra como **owner** en
+   <https://estudio.hypersexresellers.com/#estudio>, abre **Administración** en
+   la barra lateral y usa la tarjeta **Acceso por UDID** para aprobar o
+   rechazar. También sigue disponible <https://estudio.hypersexresellers.com/udid>.
+7. Opcional: activa **Exigir UDID aprobado**. Con la exigencia activa, solo
+   licencias con UDID aprobado abren sesión en el Estudio.
+8. El cliente vuelve a pulsar **Verificar y entrar** (o **Comprobar
+   aprobación**) y entra.
 
-En la pantalla de acceso de OYE SIRI aparece la tarjeta **ACCESO AL ESTUDIO POR
-UDID** con el identificador y un botón para copiarlo.
+## Detalles
 
-> iOS **no permite** leer el UDID de hardware a una app de terceros. OYE SIRI
-> muestra el identificador persistente del dispositivo (IDFV guardado en
-> Keychain). Es el mismo tipo de identificador que usaba la app original para
-> licencias; sirve igual para aprobar clientes.
+- El UDID que se pide es el real del iPhone obtenido en **udid.tech**; la app
+  no lo inventa ni lo deriva.
+- El campo permite **pegar**, **borrar** y editar libremente hasta validar.
+- Un UDID pendiente o denegado **no cuenta como fallo ni banea la IP**; la app
+  muestra el estado.
+- La licencia del panel se sigue validando siempre; el UDID es la capa de
+  aprobación del Estudio.
+- Si la exigencia está desactivada (por defecto), la licencia entra aunque el
+  UDID esté pendiente. Actívala cuando quieras control total.
 
-El cliente pulsa **Solicitar aprobación** (o te manda el UDID copiado).
+## Owner
 
-## 2. El dueño lo aprueba
-
-1. Entra en el Estudio como **owner**: <https://estudio.hypersexresellers.com>
-2. Abre <https://estudio.hypersexresellers.com/udid>
-3. Verás las solicitudes. Pulsa **Aprobar** en el UDID del cliente.
-   - También puedes pegar un UDID a mano y pulsar **Añadir y aprobar**.
-4. Si quieres exigir UDID para todos, pulsa **Activar exigencia**.
-   - **Desactivado** (por defecto): las licencias entran sin exigir UDID.
-   - **Activo**: solo entran licencias con UDID aprobado.
-
-Un UDID pendiente o denegado devuelve un aviso claro, **no cuenta como fallo**
-y **no banea la IP**.
-
-## 3. El cliente entra
-
-Con el UDID aprobado, el cliente introduce su licencia `Hyp-...` y entra normal.
-Si la exigencia está activa y el UDID no está aprobado, verá:
-
-- *“Tu UDID está pendiente de aprobación…”*
-- *“Este UDID no está registrado…”*
-- *“El dueño del Estudio denegó este UDID…”*
-
-## Límites y buenas prácticas
-
-- El UDID mostrado es estable por instalación (Keychain). Si el cliente borra
-  todos los datos/Keychain o cambia de dispositivo, tendrá que pedir aprobación
-  otra vez.
-- La aprobación manual es la forma más segura para pocos clientes. Para cientos
-  de clientes conviene automatizar la aprobación desde el panel o usar claves
-  de licencia como hasta ahora.
-- La app sigue pidiendo la licencia del panel. El UDID es una capa adicional
-  para el Estudio, no sustituye la licencia.
-
-## Servidor
-
-- `POST /api/udid/request` — el cliente registra su UDID (queda pendiente).
-- `GET /api/udid/status?udid=...` — estado (pending/approved/denied/unknown).
-- `GET /udid` — página del owner para aprobar/denegar/exigir.
-- `GET/POST /api/admin/udids` — API owner (requiere sesión owner + CSRF).
+- Integrado en el Estudio: **Administración → Dispositivos por UDID**
+  (requiere sesión owner). Incluye métricas, filtros, búsqueda, copiar,
+  aprobar/rechazar/borrar con confirmación, añadir manual y badge de
+  pendientes en la barra lateral. También existe la página directa `/udid`.
+- Puede aprobar, denegar, borrar o añadir un UDID a mano.
+- Botón **Activar exigencia** / **Desactivar exigencia**.
 - Persistencia: `ipa-studio-server/state/udids.json`.
-- Backup del cambio: `server.py.pre-udid-access-bak`.
+- API: `POST /api/udid/request`, `GET /api/udid/status`,
+  `GET/POST /api/admin/udids`.
+- Backup del cambio de servidor: `server.py.pre-udid-access-bak`.
+
+## Recomendaciones
+
+- Con muchos clientes, deja la exigencia activada y aprueba desde `/udid`.
+- Los clientes deben usar el UDID del iPhone en el que entrarán al Estudio;
+  si cambian de dispositivo, deben pedir aprobación del nuevo UDID.
+- No compartas la página `/udid`: solo funciona con tu sesión de owner.

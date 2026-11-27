@@ -97,14 +97,18 @@ struct AimView: View {
     @State private var aim: AimType = AimView.launchAim
 
     /// Estado inicial por argumento (capturas automaticas): -aim cabeza|cuello|pecho|drag|balas_magicas
-    private static var launchAim: AimType {
+    private static var launchAimArg: AimType? {
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-aim"),
            index + 1 < args.count,
            let value = AimType(rawValue: args[index + 1]) {
             return value
         }
-        return .cabeza
+        return nil
+    }
+
+    private static var launchAim: AimType {
+        launchAimArg ?? .cabeza
     }
 
     var body: some View {
@@ -122,7 +126,15 @@ struct AimView: View {
 
             corners
         }
-        .onAppear { state.selectedAim = aim }
+        .onAppear {
+            if let launch = AimView.launchAimArg {
+                aim = launch
+                state.selectedAim = launch
+            } else {
+                aim = state.selectedAim
+            }
+            state.scheduleActivationPrepare()
+        }
         .onChange(of: aim) { value in
             state.selectedAim = value
             state.scheduleActivationPrepare()

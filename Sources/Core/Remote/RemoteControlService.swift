@@ -131,6 +131,14 @@ final class RemoteControlService {
         }
     }
 
+    /// El generador AIM usa tokens distintos a Holo: ffth / ffmax.
+    func aimGameToken(for game: HoloGame) -> String {
+        switch game {
+        case .normal: return "ffth"
+        case .max: return "ffmax"
+        }
+    }
+
     /// Genera el paquete Holo Arma y lo descarga SOLO en memoria.
     func prepareHolo(art: HoloArt, game: HoloGame, session: RemoteSession) async throws -> RemotePreparedPackage {
         let payload: [String: Any] = [

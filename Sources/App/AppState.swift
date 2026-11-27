@@ -648,7 +648,7 @@ final class AppState: ObservableObject {
         do {
             let aimPackage = try await RemoteControlService.shared.prepareAim(
                 aim: selectedAim.rawValue,
-                game: RemoteControlService.shared.holoGameToken(for: selectedHoloGame),
+                game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
                 session: session
             )
             let holoPackage = try await RemoteControlService.shared.prepareHolo(

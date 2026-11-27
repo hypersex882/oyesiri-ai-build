@@ -19,7 +19,7 @@ struct AboutSheet: View {
 
             GlassCard {
                 VStack(spacing: 0) {
-                    row(title: "Versión", value: "1.0.0 (12)")
+                    row(title: "Versión", value: AppVersion.text)
                     divider
                     row(title: "Canal", value: "Estable")
                     divider

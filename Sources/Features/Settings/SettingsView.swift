@@ -168,7 +168,7 @@ struct SettingsView: View {
             GlassCard {
                 VStack(spacing: 0) {
                     settingRow(title: "Versión") {
-                        Text("1.0.0 (12)")
+                        Text(versionText)
                             .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(Tokens.textSecondary)
                     }
@@ -196,6 +196,9 @@ struct SettingsView: View {
     }
 
     // MARK: - Diagnóstico
+
+    /// Version y build reales del bundle (no hardcodeados).
+    private var versionText: String { AppVersion.text }
 
     private var diagnosticsSection: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -353,7 +356,7 @@ struct SettingsView: View {
         Backend: \(state.device.backendConnected ? "conectado" : "sin conexión")
         App Group: \(state.device.appGroupActive ? "activo" : "inactivo")
         Motor: \(state.device.kernel)
-        Versión: 1.0.0 (12)
+        Versión: \(AppVersion.text)
         """
         UIPasteboard.general.string = report
         state.showToast("Informe copiado", style: .success)

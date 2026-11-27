@@ -13,7 +13,7 @@ struct DiagnosticsSheet: View {
                     row(title: "App Group", value: state.device.appGroupActive ? "Activo" : "Inactivo", isOn: state.device.appGroupActive)
                     row(title: "iOS", value: state.device.systemName, isOn: true)
                     row(title: "Motor", value: state.device.kernel, isOn: true)
-                    row(title: "Versión", value: "1.0.0 (12)", isOn: true)
+                    row(title: "Versión", value: AppVersion.text, isOn: true)
                 }
             }
 
@@ -53,7 +53,7 @@ struct DiagnosticsSheet: View {
         Backend: \(state.device.backendConnected ? "conectado" : "sin conexión")
         App Group: \(state.device.appGroupActive ? "activo" : "inactivo")
         Motor: \(state.device.kernel)
-        Versión: 1.0.0 (12)
+        Versión: \(AppVersion.text)
         """
         UIPasteboard.general.string = report
         state.showToast("Informe copiado", style: .success)

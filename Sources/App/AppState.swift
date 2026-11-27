@@ -110,13 +110,14 @@ final class AppState: ObservableObject {
         self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
         self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
         self.holoEnabled = stored.holoEnabled
-        if stored.selectionDefaultsVersion < 2 {
-            self.selectedAim = .none
-            self.holoEnabled = false
-            self.preferences.selectedAimRaw = AimType.none.rawValue
-            self.preferences.holoEnabled = false
-            self.preferences.selectionDefaultsVersion = 2
-        }
+        // Cada arranque real de la app empieza SIN selección: Aim=None y
+        // Holo=SIN HOLO. Así no se pide ninguna generación al servidor hasta
+        // que el usuario pulse una tarjeta de Aim o de Holo.
+        self.selectedAim = .none
+        self.holoEnabled = false
+        self.preferences.selectedAimRaw = AimType.none.rawValue
+        self.preferences.holoEnabled = false
+        self.preferences.selectionDefaultsVersion = 2
         self.device = MockData.device
         self.containers = (try? environment.containers.loadContainers()) ?? []
         self.logs = MockData.logSeed

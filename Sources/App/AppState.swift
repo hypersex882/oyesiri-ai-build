@@ -125,7 +125,6 @@ final class AppState: ObservableObject {
         self.device = MockData.device
         self.containers = (try? environment.containers.loadContainers()) ?? []
         self.logs = MockData.logSeed
-        JarvisCommandCenter.shared.attach(self)
         self.patches = (try? environment.patches.loadPatches()) ?? []
         self.wallpapers = (try? environment.wallpapers.loadWallpapers()) ?? []
         let scannedGroups = (try? environment.cleaner.scan()) ?? []
@@ -143,6 +142,9 @@ final class AppState: ObservableObject {
                 _ = SandboxPatchEngine.shared.recoverIfNeeded()
             }
         }
+        // Se adjunta al final: todos los campos ya están inicializados y un
+        // comando externo de Siri/Atajos puede ejecutarse con seguridad.
+        JarvisCommandCenter.shared.attach(self)
     }
 
     /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.

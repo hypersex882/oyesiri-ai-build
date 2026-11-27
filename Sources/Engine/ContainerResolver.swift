@@ -146,12 +146,12 @@ enum ContainerResolver {
                 guard UUID(uuidString: name) != nil else { continue }
                 let container = root + "/" + name
                 guard let metadata = readContainerMetadata(containerPath: container) else { continue }
-                if metadata.bundleIDCaseInsensitive == bundleID.lowercased() {
+                if metadata.bundleIDCaseInsensitiveCaseInsensitive == bundleID.lowercased() {
                     return container
                 }
-                if metadata.bundleIDCaseInsensitive.contains("freefire") ||
-                    metadata.bundleIDCaseInsensitive.contains("garena") {
-                    freeFireHits.append(metadata.bundleID)
+                if metadata.bundleIDCaseInsensitiveCaseInsensitive.contains("freefire") ||
+                    metadata.bundleIDCaseInsensitiveCaseInsensitive.contains("garena") {
+                    freeFireHits.append(metadata.bundleIDCaseInsensitive)
                 }
             }
             if !freeFireHits.isEmpty {
@@ -204,7 +204,7 @@ enum ContainerResolver {
 
     private static func badQueryDirectoryList(_ path: String) -> [String] {
         var pathC = path.utf8CString
-        let pointer = pathC.withUnsafeMutableBufferPointer { buffer in
+        let pointer: UnsafeMutablePointer<CChar>? = pathC.withUnsafeMutableBufferPointer { buffer -> UnsafeMutablePointer<CChar>? in
             guard let base = buffer.baseAddress else { return nil }
             return bad_query_list(base, 2_000_000)
         }

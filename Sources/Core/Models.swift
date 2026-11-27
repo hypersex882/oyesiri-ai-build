@@ -263,6 +263,9 @@ enum ThemeMode: String, CaseIterable, Identifiable {
 enum AppLanguage: String, CaseIterable, Identifiable {
     case spanish = "es"
     case english = "en"
+    case vietnamese = "vi"
+    case chinese = "zh-Hans"
+    case portuguese = "pt"
 
     var id: String { rawValue }
 
@@ -270,6 +273,9 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .spanish: return "Español"
         case .english: return "English"
+        case .vietnamese: return "Tiếng Việt"
+        case .chinese: return "简体中文"
+        case .portuguese: return "Português"
         }
     }
 
@@ -277,6 +283,9 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .spanish: return "ES"
         case .english: return "EN"
+        case .vietnamese: return "VI"
+        case .chinese: return "中文"
+        case .portuguese: return "PT"
         }
     }
 }

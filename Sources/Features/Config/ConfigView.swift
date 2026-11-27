@@ -62,6 +62,11 @@ struct ConfigView: View {
             ConfigSettingsSheet()
                 .environmentObject(state)
         }
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-openSettings") {
+                showSettings = true
+            }
+        }
     }
 
     // MARK: - Encabezado
@@ -275,203 +280,204 @@ struct ConfigView: View {
     }
 }
 
-// MARK: - Hoja de ajustes (engranaje)
+// MARK: - Hoja de ajustes (engranaje) · réplica del Settings real
 
 struct ConfigSettingsSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
+    private let languages: [AppLanguage] = [.english, .vietnamese, .chinese, .portuguese]
+
+    private var selectedLanguage: AppLanguage {
+        languages.contains(state.language) ? state.language : .english
+    }
+
+    private var osVersionText: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
+    private var hardwareModel: String {
+        var systemInfo = utsname()
+        uname(&systemInfo)
+        let machine = withUnsafeBytes(of: &systemInfo.machine) { buffer -> String in
+            let bytes = buffer.prefix { $0 != 0 }
+            return String(bytes: bytes, encoding: .utf8) ?? ""
+        }
+        if machine.hasPrefix("iPhone") || machine.hasPrefix("iPad") {
+            return machine
+        }
+        return UIDevice.current.model
+    }
+
     var body: some View {
-        NavigationStack {
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    SectionLabel(text: "APARIENCIA")
-                    HStack(spacing: 8) {
-                        ForEach(ThemeMode.allCases) { mode in
-                            pill(title: mode.title, selected: state.themeMode == mode) {
-                                state.setTheme(mode)
-                            }
-                        }
+        ZStack {
+            Tokens.bg.ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 24) {
+                        banner
+                        languageSection
+                        deviceSection
+                        verifiedSection
+                        updatesSection
+                        Spacer(minLength: 12)
                     }
-                    HStack(spacing: 8) {
-                        ForEach(AppLanguage.allCases) { language in
-                            pill(title: language.shortTitle, selected: state.language == language) {
-                                state.setLanguage(language)
-                            }
-                        }
-                    }
-
-                    SectionLabel(text: "APLICACIÓN")
-                    VStack(spacing: 0) {
-                        settingsRow(
-                            icon: "arrow.down.circle.fill",
-                            title: "Buscar actualizaciones",
-                            detail: AppVersion.marketing,
-                            tint: Tokens.success,
-                            action: {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                    state.present(.update)
-                                }
-                            }
-                        )
-                        separator
-                        settingsRow(
-                            icon: "info.circle.fill",
-                            title: "Versión instalada",
-                            detail: AppVersion.text,
-                            tint: Tokens.textSecondary,
-                            action: nil
-                        )
-                        separator
-                        settingsRow(
-                            icon: "doc.text.magnifyingglass",
-                            title: "Registros",
-                            detail: nil,
-                            tint: Tokens.textSecondary,
-                            action: {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                    state.present(.logs)
-                                }
-                            }
-                        )
-                    }
-                    .padding(.horizontal, 14)
-                    .glassCardBackground(cornerRadius: 14)
-
-                    SectionLabel(text: "SOPORTE")
-                    VStack(spacing: 0) {
-                        Link(destination: ConfigLinks.discord) {
-                            supportRow(icon: "envelope.fill", title: "Discord • Contact Dev", tint: Tokens.accentHi)
-                        }
-                        .buttonStyle(.plain)
-                        separator
-                        Link(destination: ConfigLinks.whatsapp) {
-                            supportRow(icon: "bubble.left.fill", title: "WhatsApp", tint: Tokens.success)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 14)
-                    .glassCardBackground(cornerRadius: 14)
-
-                    Text("OYE SIRI · v\(AppVersion.text) · interfaz P0")
-                        .font(.system(size: 9, weight: .medium))
-                        .kerning(1.0)
-                        .foregroundStyle(Tokens.textTertiary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 4)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 32)
                 }
-                .padding(.horizontal, Tokens.screenPadding)
-                .padding(.vertical, 16)
             }
-            .background(SheetBackground())
-            .navigationTitle("Ajustes")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Cerrar") { dismiss() }
-                        .foregroundStyle(Tokens.accentHi)
-                }
+        }
+        .onAppear {
+            if !languages.contains(state.language) {
+                state.setLanguage(.english)
             }
         }
     }
 
-    private func pill(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(
-                    selected ? AnyShapeStyle(Tokens.accentGradient) : AnyShapeStyle(Tokens.surface),
-                    in: RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
+    private var header: some View {
+        ZStack {
+            Text("Settings")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Tokens.textPrimary)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.blue)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+    }
+
+    private var banner: some View {
+        HStack(spacing: 14) {
+            BrandMark(size: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("OYE SIRI")
+                    .font(.system(size: 23, weight: .heavy))
+                    .foregroundStyle(Color.white)
+                Text("Private Cheats")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.62))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 18)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.09, green: 0.15, blue: 0.40),
+                    Color(red: 0.20, green: 0.36, blue: 0.80)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color(red: 0.38, green: 0.58, blue: 1.0).opacity(0.55), lineWidth: 1)
+        )
+    }
+
+    private var languageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Language")
+            Picker(
+                "Language",
+                selection: Binding(
+                    get: { selectedLanguage },
+                    set: { state.setLanguage($0) }
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
-                        .strokeBorder(selected ? Color.clear : Tokens.stroke, lineWidth: 1)
-                )
+            ) {
+                ForEach(languages) { language in
+                    Text(language.title).tag(language)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var deviceSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionTitle("Device")
+            settingsRow("Hardware model", value: hardwareModel)
+            settingsRow("iOS Version", value: osVersionText)
+        }
+    }
+
+    private var verifiedSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionTitle("Verified versions")
+            HStack {
+                Text("Current version")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(Tokens.textPrimary)
+                Spacer()
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Tokens.success)
+                    Text("Supported")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Tokens.success)
+                }
+            }
+            .padding(.vertical, 7)
+        }
+    }
+
+    private var updatesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionTitle("Updates")
+            settingsRow("Installed version", value: AppVersion.marketing)
+            Button {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    state.present(.update)
+                }
+            } label: {
+                HStack {
+                    Text("Check for updates")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer()
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+                .padding(.vertical, 7)
                 .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: Tokens.minTouch)
-    }
-
-    private func settingsRow(
-        icon: String,
-        title: String,
-        detail: String?,
-        tint: Color,
-        action: (() -> Void)?
-    ) -> some View {
-        Group {
-            if let action = action {
-                Button(action: action) {
-                    settingsRowContent(icon: icon, title: title, detail: detail, tint: tint, showsChevron: true)
-                }
-                .buttonStyle(.plain)
-            } else {
-                settingsRowContent(icon: icon, title: title, detail: detail, tint: tint, showsChevron: false)
             }
+            .buttonStyle(.plain)
         }
     }
 
-    private func settingsRowContent(
-        icon: String,
-        title: String,
-        detail: String?,
-        tint: Color,
-        showsChevron: Bool
-    ) -> some View {
-        HStack(spacing: 11) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 26)
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundStyle(Tokens.textSecondary)
+            .padding(.bottom, 2)
+    }
+
+    private func settingsRow(_ title: String, value: String) -> some View {
+        HStack {
             Text(title)
-                .font(Typography.rowTitle)
+                .font(.system(size: 16, weight: .regular))
                 .foregroundStyle(Tokens.textPrimary)
-            Spacer(minLength: 6)
-            if let detail = detail {
-                Text(detail)
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
-                    .lineLimit(1)
-            }
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Tokens.textTertiary)
-            }
+            Spacer()
+            Text(value)
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(Tokens.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 50)
-        .contentShape(Rectangle())
-    }
-
-    private func supportRow(icon: String, title: String, tint: Color) -> some View {
-        HStack(spacing: 11) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 26)
-            Text(title)
-                .font(Typography.rowTitle)
-                .foregroundStyle(Tokens.textPrimary)
-            Spacer(minLength: 6)
-            Image(systemName: "arrow.up.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Tokens.textTertiary)
-        }
-        .padding(.vertical, 10)
-        .frame(minHeight: 50)
-        .contentShape(Rectangle())
-    }
-
-    private var separator: some View {
-        Rectangle()
-            .fill(Tokens.separator)
-            .frame(height: 1)
+        .padding(.vertical, 7)
     }
 }

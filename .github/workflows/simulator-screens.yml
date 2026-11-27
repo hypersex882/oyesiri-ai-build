@@ -61,6 +61,12 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "$tab.png"
           done
 
+      - name: Screenshot settings sheet
+        run: |
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab cofing -openSettings
+          sleep 3
+          xcrun simctl io "$DEVICE" screenshot "cofing-settings.png"
+
       - name: Screenshots aim states
         run: |
           for a in cabeza cuello pecho drag balas_magicas; do

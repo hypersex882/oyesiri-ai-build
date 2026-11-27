@@ -67,7 +67,7 @@ struct JarvisAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Activar parches",
             systemImageName: "bolt.fill"
-        ),
+        )
         AppShortcut(
             intent: DeactivateJarvisIntent(),
             phrases: [

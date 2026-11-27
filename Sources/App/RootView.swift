@@ -6,17 +6,26 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if state.isLoggedIn {
-                AppShell()
+        ZStack {
+            Group {
+                if state.isLoggedIn {
+                    AppShell()
+                        .transition(.opacity)
+                } else {
+                    LoginView()
+                        .transition(.opacity)
+                }
+            }
+
+            if state.showBootSequence {
+                JarvisBootView()
                     .transition(.opacity)
-            } else {
-                LoginView()
-                    .transition(.opacity)
+                    .zIndex(50)
             }
         }
         .preferredColorScheme(state.themeMode.colorScheme)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: state.isLoggedIn)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state.showBootSequence)
         .tint(Tokens.accent)
     }
 }

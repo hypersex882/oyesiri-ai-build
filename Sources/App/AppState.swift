@@ -14,6 +14,9 @@ final class AppState: ObservableObject {
 
     @Published var isLoggedIn: Bool = false
     @Published var isDemoSession: Bool = false
+    @Published var showBootSequence: Bool = false
+    @Published var bootProgress: Double = 0
+    @Published var bootStatus: String = "Inicializando JARVIS"
     @Published var licenseStep: LicenseStep = .idle
     @Published var licenseKey: String = ""
     @Published var licenseMessage: String?
@@ -53,6 +56,7 @@ final class AppState: ObservableObject {
     /// Paquetes .3106 SOLO en memoria, ya preparados (backup de originales).
     private var preparedPackages: [PreparedPatchPackage] = []
     private var preparedConfigKey: String?
+    private var bootTask: Task<Void, Never>?
     private var prepareTask: Task<Void, Never>?
     private var preparing = false
     private var prepareQueued = false
@@ -160,6 +164,7 @@ final class AppState: ObservableObject {
         isLoggedIn = true
         isDemoSession = false
         licenseStep = .success
+        startBootSequence()
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -544,11 +549,49 @@ final class AppState: ObservableObject {
         preferences.demoSession = false
         appendLog("Acceso concedido · servidor verificado", kind: .success)
         showToast("Acceso concedido", style: .success)
+        startBootSequence()
         scheduleActivationPrepare()
+    }
+
+    /// Pantalla de inicialización posterior al login. Da tiempo a que el
+    /// tablero y la vista 3D de AIM se construyan antes de mostrar la interfaz.
+    func startBootSequence() {
+        guard !isDemoSession else { return }
+        bootTask?.cancel()
+        showBootSequence = true
+        bootProgress = 0
+        bootStatus = "Verificando acceso"
+        bootTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let steps: [(String, Double, UInt64)] = [
+                ("Verificando licencia", 0.12, 420_000_000),
+                ("Sincronizando dispositivo", 0.28, 620_000_000),
+                ("Inicializando motor JARVIS", 0.46, 780_000_000),
+                ("Renderizando vista previa AIM", 0.68, 1_150_000_000),
+                ("Preparando interfaz", 0.88, 620_000_000),
+                ("Todo listo", 1.0, 520_000_000)
+            ]
+            for step in steps {
+                guard !Task.isCancelled else { return }
+                self.bootStatus = step.0
+                withAnimation(.easeInOut(duration: 0.42)) {
+                    self.bootProgress = step.1
+                }
+                try? await Task.sleep(nanoseconds: step.2)
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.42)) {
+                self.showBootSequence = false
+            }
+            self.bootTask = nil
+        }
     }
 
     func signOut() {
         let current = remoteSession
+        bootTask?.cancel()
+        bootTask = nil
+        showBootSequence = false
         prepareTask?.cancel()
         prepareTask = nil
         preparing = false

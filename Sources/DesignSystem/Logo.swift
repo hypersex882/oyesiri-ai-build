@@ -1,30 +1,49 @@
 import SwiftUI
 
-/// Marca dibujada por completo en SwiftUI: baldosa roja + tres barras.
+/// Marca de JARVIS: las tres capas de cristal sobre una baldosa grafito.
 struct BrandMark: View {
     var size: CGFloat = 40
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .fill(Tokens.logoGradient)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.16, green: 0.16, blue: 0.19),
+                            Color(red: 0.025, green: 0.025, blue: 0.035)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Image("JarvisLogo")
+                .resizable()
+                .scaledToFill()
+                .frame(width: size * 0.96, height: size * 0.96)
+                .blendMode(.screen)
+                .padding(size * 0.02)
+
             RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8)
-            HStack(alignment: .center, spacing: size * 0.085) {
-                bar(height: size * 0.28)
-                bar(height: size * 0.46)
-                bar(height: size * 0.34)
-            }
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Tokens.accent.opacity(0.85),
+                            Color.white.opacity(0.16),
+                            Tokens.accent.opacity(0.30)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: max(0.8, size * 0.018)
+                )
         }
         .frame(width: size, height: size)
-        .shadow(color: Tokens.accent.opacity(0.45), radius: size * 0.32, x: 0, y: size * 0.16)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.30, style: .continuous))
+        .compositingGroup()
+        .shadow(color: Tokens.accent.opacity(0.48), radius: size * 0.30, x: 0, y: size * 0.14)
         .accessibilityHidden(true)
-    }
-
-    private func bar(height: CGFloat) -> some View {
-        Capsule()
-            .fill(Color.white)
-            .frame(width: max(2, size * 0.075), height: height)
     }
 }
 

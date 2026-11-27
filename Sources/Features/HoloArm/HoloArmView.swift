@@ -692,13 +692,16 @@ struct HoloWeaponStage: View {
             ))
         }
 
-        context.opacity = weaponOpacity
+        let fillGradient = Gradient(colors: [
+            color.opacity(0.95 * weaponOpacity),
+            Color.white.opacity(0.92 * weaponOpacity),
+            color.opacity(0.78 * weaponOpacity)
+        ])
         context.fill(weapon, with: .linearGradient(
-            gradient,
+            fillGradient,
             startPoint: CGPoint(x: ox, y: oy),
             endPoint: CGPoint(x: ox + 340 * scale, y: oy + 170 * scale)
         ))
-        context.opacity = 1
 
         context.stroke(weapon, with: .color(Color.white.opacity(0.55)), lineWidth: 1)
         context.stroke(weapon, with: .color(color.opacity(0.85)), lineWidth: 0.5)

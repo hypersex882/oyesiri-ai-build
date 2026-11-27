@@ -14,8 +14,8 @@ enum MockData {
 
     static var update: UpdateInfo {
         UpdateInfo(
-            installedVersion: "1.0.0 (12)",
-            latestVersion: "1.1.0 (18)",
+            installedVersion: "0.1.0 (1)",
+            latestVersion: "0.2.0 (2)",
             notes: [
                 "Mejoras en la navegación por pestañas.",
                 "Nuevos ajustes de apariencia.",

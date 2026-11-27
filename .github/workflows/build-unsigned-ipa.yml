@@ -81,8 +81,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "OyeSiri-*-unsigned.ipa" \
-            IPA-SHA256.txt \
-            --title "OYE SIRI $GITHUB_REF_NAME" \
-            --notes "IPA SIN FIRMAR. Fírmala en el iPhone con ESign o GBox. Bundle: com.oyesiri.app. Ver docs/FIRMA-ESIGN-GBOX.md."
+          IPA_FILE=$(ls OyeSiri-*-unsigned.ipa | head -1)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "El release ya existe: actualizando assets"
+            gh release upload "$GITHUB_REF_NAME" "$IPA_FILE" IPA-SHA256.txt --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$IPA_FILE" IPA-SHA256.txt \
+              --title "OYE SIRI $GITHUB_REF_NAME" \
+              --notes "IPA SIN FIRMAR. Fírmala en el iPhone con ESign o GBox. Bundle: com.oyesiri.app. Ver docs/FIRMA-ESIGN-GBOX.md."
+          fi

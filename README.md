@@ -29,6 +29,8 @@ app-ios/
 ## Cómo construir la IPA
 
 > El workflow compila, verifica que la IPA va **sin firmar**, calcula su SHA-256 y la sube como artefacto. Con un tag `v*` además publica un **Release** con la `.ipa` como descarga directa (ideal para ESign/GBox). Detalle: [`docs/COMPILAR-IPA.md`](docs/COMPILAR-IPA.md) y [`docs/FIRMA-ESIGN-GBOX.md`](docs/FIRMA-ESIGN-GBOX.md).
+>
+> **Capturas automáticas de la app** (simulador iOS en GitHub Actions): [`docs/CAPTURAS-SIMULADOR.md`](docs/CAPTURAS-SIMULADOR.md).
 
 ### A) GitHub Actions (recomendado; no necesitas Mac)
 

@@ -794,7 +794,7 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
-                ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled)
+                if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
                 self.appendLog("Parches aplicados en el juego", kind: .success)
                 self.showToast("ACTIVO · entra al juego", style: .success)
             } catch {
@@ -819,7 +819,7 @@ final class AppState: ObservableObject {
             preparedPackages = []
             preparedConfigKey = nil
             activationState = .inactive
-            ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled)
+            if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { self.appendLog("Audio desactivar: \(audioError)", kind: .warning) }
             showToast("Preparación descartada", style: .info)
             return
         }
@@ -834,7 +834,7 @@ final class AppState: ObservableObject {
                 self.preparedPackages = []
                 self.preparedConfigKey = nil
                 self.activationState = .inactive
-                ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled)
+                if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { self.appendLog("Audio desactivar: \(audioError)", kind: .warning) }
                 self.appendLog("Original restaurado y verificado", kind: .success)
                 self.showToast("Desactivado · juego original", style: .info)
             } catch {

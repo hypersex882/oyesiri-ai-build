@@ -185,6 +185,17 @@ struct AssistiveTouchGuideSheet: View {
                 tint: Tokens.warning,
                 done: $didDeactivate
             )
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "wrench.and.screwdriver.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .padding(.top, 1)
+                Text("Si no aparece “Activar”, crea el atajo con **JARVIS → Controlar parches JARVIS** y elige la acción **Activar**.")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 3)
         }
     }
 
@@ -365,6 +376,7 @@ struct AssistiveTouchGuideSheet: View {
         """
         JARVIS · AssistiveTouch
         1) Abrir Free Fire: Atajos → JARVIS → Abrir Free Fire. (Si falla, usa Abrir app → Free Fire).
+Si no aparece Activar: JARVIS → Controlar parches JARVIS → Accion: Activar.
         2) Activar: Atajos → JARVIS → Activar parches.
         3) Desactivar: Atajos → JARVIS → Desactivar parches.
         4) Ajustes → Accesibilidad → Toque → AssistiveTouch → Menú personalizado → añadir los 3.

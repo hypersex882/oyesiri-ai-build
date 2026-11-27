@@ -101,6 +101,40 @@ struct OpenFreeFireIntent: AppIntent {
     }
 }
 
+
+@available(iOS 17.0, *)
+enum JarvisActionOption: String, AppEnum, CaseIterable {
+    case activate
+    case deactivate
+
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Acción")
+    static var caseDisplayRepresentations: [JarvisActionOption: DisplayRepresentation] = [
+        .activate: DisplayRepresentation(title: "Activar"),
+        .deactivate: DisplayRepresentation(title: "Desactivar")
+    ]
+}
+
+/// Acción combinada para cuando iOS no indexa una de las acciones individuales.
+@available(iOS 17.0, *)
+struct ControlJarvisIntent: AppIntent {
+    static var title: LocalizedStringResource = "Controlar parches JARVIS"
+    static var description = IntentDescription("Activa o desactiva los parches preparados de JARVIS.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Acción", default: .activate)
+    var action: JarvisActionOption
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Controlar parches JARVIS: \(\.$action)")
+    }
+
+    func perform() async throws -> some IntentResult {
+        let command: VoiceCommand = action == .activate ? .activate : .deactivate
+        JarvisCommandCenter.shared.enqueue(command)
+        return .result(dialog: action == .activate ? "Activando parches" : "Desactivando parches")
+    }
+}
+
 @available(iOS 17.0, *)
 struct JarvisAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -129,6 +163,14 @@ struct JarvisAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Abrir Free Fire",
             systemImageName: "gamecontroller.fill"
+        )
+        AppShortcut(
+            intent: ControlJarvisIntent(),
+            phrases: [
+                "Controlar parches en \(.applicationName)"
+            ],
+            shortTitle: "Controlar JARVIS",
+            systemImageName: "bolt.circle.fill"
         )
     }
 }

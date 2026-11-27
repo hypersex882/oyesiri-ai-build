@@ -413,7 +413,7 @@ final class SandboxPatchEngine {
         try fileManager.createDirectory(at: backupsRoot, withIntermediateDirectories: true)
         let tmp = journalURL.appendingPathExtension("tmp")
         try data.write(to: tmp, options: .atomic)
-        try fileManager.removeItem(at: journalURL)
+        try? fileManager.removeItem(at: journalURL)
         try fileManager.moveItem(at: tmp, to: journalURL)
     }
 

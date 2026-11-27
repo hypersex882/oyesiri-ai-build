@@ -1,0 +1,88 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project OyeSiri.xcodeproj \
+            -scheme OyeSiri \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/OyeSiri.app"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry "OyeSiri-${VERSION}-${BUILD}-unsigned.ipa" Payload
+          shasum -a 256 "OyeSiri-${VERSION}-${BUILD}-unsigned.ipa" | tee IPA-SHA256.txt
+          echo "IPA=OyeSiri-${VERSION}-${BUILD}-unsigned.ipa" >> "$GITHUB_ENV"
+
+      - name: Verify IPA (unsigned, signable)
+        run: |
+          IPA="${{ env.IPA }}"
+          test -f "$IPA" || { echo "No se generó la IPA"; exit 1; }
+          rm -rf /tmp/verify && mkdir -p /tmp/verify
+          unzip -q "$IPA" -d /tmp/verify
+          APP="/tmp/verify/Payload/OyeSiri.app"
+          test -x "$APP/OyeSiri" || { echo "Falta el ejecutable"; exit 1; }
+          echo "Bundle ID: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          echo "Display:   $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist")"
+          echo "Versión:   $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") (build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
+          if [ -e "$APP/embedded.mobileprovision" ] || [ -e "$APP/_CodeSignature/CodeResources" ]; then
+            echo "AVISO: la IPA lleva firma; se esperaba SIN firmar"
+          else
+            echo "OK: IPA sin firmar (lista para ESign/GBox)"
+          fi
+          ls -la "$IPA"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oyesiri-unsigned-ipa
+          path: |
+            OyeSiri-*-unsigned.ipa
+            IPA-SHA256.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "OyeSiri-*-unsigned.ipa" \
+            IPA-SHA256.txt \
+            --title "OYE SIRI $GITHUB_REF_NAME" \
+            --notes "IPA SIN FIRMAR. Fírmala en el iPhone con ESign o GBox. Bundle: com.oyesiri.app. Ver docs/FIRMA-ESIGN-GBOX.md."

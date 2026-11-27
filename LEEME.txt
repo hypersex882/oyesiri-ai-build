@@ -1,0 +1,47 @@
+OYE SIRI · APP iOS (P0) — QUÉ ES ESTO
+=====================================
+
+Código fuente de la app nativa nueva (SwiftUI) con la interfaz «OYE SIRI».
+Esta fase P0 es el ESQUELETO: design system + login + 5 pestañas y flujos
+simulados con datos de ejemplo. Todavía NO se conecta a la lógica real de
+3106; eso es la fase P1.
+
+IMPORTANTE
+----------
+· Esto NO es una app instalable todavía: es el proyecto fuente.
+· En Windows no se puede compilar (hace falta macOS).
+· La IPA se genera sola con GitHub Actions: subes esta carpeta a un repo y el
+  workflow compila una IPA SIN FIRMAR.
+· Luego la firmas en el iPhone con ESign o GBox (con tu certificado y perfil;
+  para iOS 26.7+/27 el perfil debe incluir App Groups).
+· El resultado del workflow es OyeSiri-0.1.0-1-unsigned.ipa (SIN FIRMAR), que
+  es exactamente lo que ESign/GBox necesitan. Guías detalladas:
+  docs/COMPILAR-IPA.md y docs/FIRMA-ESIGN-GBOX.md.
+
+CÓMO CONSEGUIR LA IPA
+---------------------
+1. Crea un repositorio en GitHub.
+2. Sube el contenido de esta carpeta (que project.yml quede en la raíz del repo).
+3. GitHub → Actions → «Build unsigned IPA» → Run workflow.
+4. Descarga el artefacto oyesiri-unsigned-ipa y fírmalo en el iPhone.
+
+QUÉ PUEDES PROBAR CUANDO LA INSTALES
+------------------------------------
+· Login de licencia (modo demo) y estados simulados.
+· 5 pestañas: Funciones, Archivos, Parches, Fondos, Ajustes.
+· Aplicar/restaurar un parche simulado con progreso y registro.
+· Escanear y limpiar caché simulado.
+· Importar una foto real como fondo y verla.
+· Hojas de búsqueda, backup, gestalt, registros, actualización, diagnóstico.
+· Tema oscuro / claro / sistema.
+
+ARCHIVOS
+--------
+· project.yml      · definición del proyecto para XcodeGen
+· Sources/         · todo el código SwiftUI
+· Resources/       · icono y color de acento
+· .github/         · workflow de compilación
+· README.md        · documentación técnica
+· VALIDACION.md    · autochequeo de esta entrega
+
+Estado: P0 · 27/11/2026 · Proyecto «interfaz nueva desde 0».

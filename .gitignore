@@ -1,0 +1,15 @@
+# Xcode
+.xcodeproj/
+DerivedData/
+build/
+*.ipa
+*.dSYM
+*.xcarchive
+
+# macOS
+.DS_Store
+
+# Entorno
+*.p12
+*.mobileprovision
+.env

@@ -125,6 +125,7 @@ final class AppState: ObservableObject {
         self.device = MockData.device
         self.containers = (try? environment.containers.loadContainers()) ?? []
         self.logs = MockData.logSeed
+        JarvisCommandCenter.shared.attach(self)
         self.patches = (try? environment.patches.loadPatches()) ?? []
         self.wallpapers = (try? environment.wallpapers.loadWallpapers()) ?? []
         let scannedGroups = (try? environment.cleaner.scan()) ?? []
@@ -564,12 +565,14 @@ final class AppState: ObservableObject {
         bootTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let steps: [(String, Double, UInt64)] = [
-                ("Verificando licencia", 0.12, 420_000_000),
-                ("Sincronizando dispositivo", 0.28, 620_000_000),
-                ("Inicializando motor JARVIS", 0.46, 780_000_000),
-                ("Renderizando vista previa AIM", 0.68, 1_150_000_000),
-                ("Preparando interfaz", 0.88, 620_000_000),
-                ("Todo listo", 1.0, 520_000_000)
+                ("Verificando licencia", 0.08, 700_000_000),
+                ("Consultando plan del cliente", 0.18, 850_000_000),
+                ("Autorizando UDID", 0.30, 950_000_000),
+                ("Abriendo sesión segura", 0.42, 950_000_000),
+                ("Inicializando motor JARVIS", 0.56, 1_150_000_000),
+                ("Montando preview AIM 3D", 0.70, 1_500_000_000),
+                ("Sincronizando voz y paquetes", 0.84, 1_050_000_000),
+                ("Interfaz lista", 1.0, 850_000_000)
             ]
             for step in steps {
                 guard !Task.isCancelled else { return }
@@ -631,6 +634,57 @@ final class AppState: ObservableObject {
 
     var hasActivationSelection: Bool {
         selectedAim != .none || holoEnabled
+    }
+
+    // MARK: - Información real de la pantalla de inicialización
+
+    var bootLicensePlan: String {
+        remoteSession?.license?.plan ?? "Sin plan"
+    }
+
+    var bootLicenseMasked: String {
+        remoteSession?.license?.keyMasked ?? "—"
+    }
+
+    var bootUDIDMasked: String {
+        let clean = Self.normalizeUDID(verifiedUDID)
+        guard clean.count > 6 else { return clean.isEmpty ? "—" : clean }
+        return "••••••" + clean.suffix(6)
+    }
+
+    var bootDeviceLine: String {
+        "\(RealDevice.modelLabel) · iOS \(RealDevice.systemVersion)"
+    }
+
+    var bootServerLine: String {
+        (studioSessionAvailable ? "CONECTADO" : "SIN SESIÓN") + " · " + (RemoteConfig.studioBase.host ?? "estudio")
+    }
+
+    var bootEngineLine: String {
+        switch ExploitSupport.backend {
+        case .badQuery: return "BAD_QUERY · MHA"
+        case .worseQuery: return "WORSE_QUERY · APP GROUP"
+        case .unsupported: return "NO DISPONIBLE"
+        }
+    }
+
+    var bootSelectionLine: String {
+        let aim = selectedAim == .none ? "None" : selectedAim.title
+        let holo = holoEnabled ? selectedHoloArt.title : "Sin holo"
+        return "AIM: \(aim) · HOLO: \(holo)"
+    }
+
+    var bootVoiceLine: String {
+        voiceEnabled ? "ACTIVA" : "STANDBY"
+    }
+
+    var bootVersionLine: String {
+        "v\(AppVersion.text)"
+    }
+
+    var bootPackagesLine: String {
+        if preparedPackages.isEmpty { return "Sin paquetes preparados" }
+        return "\(preparedPackages.count) paquete(s) preparado(s)"
     }
 
     private var activationConfigKey: String {
@@ -956,6 +1010,10 @@ final class AppState: ObservableObject {
             self.appendLog("Comandos de voz activados (siguen en segundo plano)", kind: .info)
             self.showToast("Voz activa · sigue escuchando en Free Fire", style: .success)
         }
+    }
+
+    func performExternalCommand(_ command: VoiceCommand) {
+        handleVoiceCommand(command)
     }
 
     private func handleVoiceCommand(_ command: VoiceCommand) {

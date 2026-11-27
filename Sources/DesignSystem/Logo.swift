@@ -20,10 +20,9 @@ struct BrandMark: View {
 
             Image("JarvisLogo")
                 .resizable()
-                .scaledToFill()
-                .frame(width: size * 0.96, height: size * 0.96)
-                .blendMode(.screen)
-                .padding(size * 0.02)
+                .scaledToFit()
+                .frame(width: size * 0.94, height: size * 0.94)
+                .padding(size * 0.03)
 
             RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
                 .strokeBorder(

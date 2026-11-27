@@ -313,10 +313,16 @@ struct SettingsView: View {
     }
 
     private var footer: some View {
-        Text("JARVIS · P0 · datos de ejemplo")
-            .font(Typography.caption)
-            .foregroundStyle(Tokens.textTertiary)
-            .frame(maxWidth: .infinity)
+        VStack(spacing: 5) {
+            Text("JARVIS · P0 · datos de ejemplo")
+                .font(Typography.caption)
+                .foregroundStyle(Tokens.textTertiary)
+            Text("Siri fuera de la app: «Oye Siri, activar parches en JARVIS»")
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(Tokens.textTertiary.opacity(0.8))
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Utilidades

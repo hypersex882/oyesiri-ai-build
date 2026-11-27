@@ -63,7 +63,7 @@ enum LoginStage {
     case udid
 }
 
-enum VoiceCommand {
+enum VoiceCommand: String {
     case activate
     case deactivate
 }

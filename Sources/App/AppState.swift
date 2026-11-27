@@ -78,6 +78,24 @@ final class AppState: ObservableObject {
         self.gestaltSettings = (try? environment.gestalt.loadSettings()) ?? []
         self.updateInfo = MockData.update
         self.cacheTotalBytes = scannedGroups.reduce(Int64(0)) { $0 + $1.bytes }
+        applyLaunchArgumentsForPreviews()
+    }
+
+    /// Argumentos de lanzamiento para capturas automaticas en simulador/CI.
+    /// -demoSession: entra sin pasar por el login.
+    /// -startTab <home|files|patches|wallpapers|settings>: pestana inicial.
+    private func applyLaunchArgumentsForPreviews() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-demoSession") {
+            isLoggedIn = true
+            isDemoSession = true
+            licenseStep = .success
+        }
+        if let index = args.firstIndex(of: "-startTab"),
+           index + 1 < args.count,
+           let tab = AppTab(rawValue: args[index + 1]) {
+            selectedTab = tab
+        }
     }
 
     // MARK: - Derivados

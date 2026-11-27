@@ -6,9 +6,10 @@ import UIKit
 /// de frente, levitando, con partículas y una mira que apunta a la zona AIM.
 struct AimPreview3DView: UIViewRepresentable {
     var aim: AimType
+    var tracker: AimZoneTracker?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(tracker: tracker)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -20,6 +21,9 @@ struct AimPreview3DView: UIViewRepresentable {
         view.preferredFramesPerSecond = 30
         view.autoenablesDefaultLighting = false
         view.allowsCameraControl = false
+        view.rendersContinuously = true
+        view.delegate = context.coordinator
+        context.coordinator.view = view
         return view
     }
 
@@ -29,7 +33,7 @@ struct AimPreview3DView: UIViewRepresentable {
 
     // MARK: - Escena
 
-    final class Coordinator {
+    final class Coordinator: NSObject {
         let scene = SCNScene()
         private let characterPivot = SCNNode()
         private let crosshair = SCNNode()
@@ -40,8 +44,15 @@ struct AimPreview3DView: UIViewRepresentable {
         private let dragKey = "drag"
         private var loadedRealModel = false
         private var hasFired = false
+        private var currentAim: AimType?
+        private var zoneAnchors: [AimType: SCNNode] = [:]
+        private var lastProjection: TimeInterval = 0
+        weak var view: SCNView?
+        private let tracker: AimZoneTracker?
 
-        init() {
+        init(tracker: AimZoneTracker?) {
+            self.tracker = tracker
+            super.init()
             build()
         }
 
@@ -88,6 +99,15 @@ struct AimPreview3DView: UIViewRepresentable {
             characterPivot.addChildNode(makeCrosshair())
             characterPivot.runAction(levitateAction())
             scene.rootNode.addChildNode(characterPivot)
+
+            // Anclas invisibles de cada zona: se proyectan a la pantalla para que
+            // las lineas de los checks sigan al personaje mientras levita.
+            for zone in AimType.allCases {
+                let anchor = SCNNode()
+                anchor.position = position(for: zone)
+                characterPivot.addChildNode(anchor)
+                zoneAnchors[zone] = anchor
+            }
 
             scene.rootNode.addChildNode(makeParticles())
             setAim(.cabeza)
@@ -310,6 +330,11 @@ struct AimPreview3DView: UIViewRepresentable {
         // MARK: API
 
         func setAim(_ aim: AimType) {
+            // Solo reaccionar cuando cambia la zona: el tracker actualiza la vista
+            // muchas veces por segundo y no debe reiniciar la animacion de disparo.
+            guard currentAim != aim else { return }
+            currentAim = aim
+
             crosshair.removeAction(forKey: dragKey)
             SCNTransaction.begin()
             SCNTransaction.animationDuration = 0.16
@@ -384,6 +409,32 @@ struct AimPreview3DView: UIViewRepresentable {
             case .balasMagicas:
                 return SCNVector3(0.48, 1.46, 0.60)
             }
+        }
+    }
+}
+
+extension AimPreview3DView.Coordinator: SCNSceneRendererDelegate {
+    func renderer(_ renderer: any SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        guard let tracker = tracker, let view = view else { return }
+        guard time - lastProjection > 0.05 else { return }
+        lastProjection = time
+
+        var points: [AimType: CGPoint] = [:]
+        for (zone, anchor) in zoneAnchors {
+            let world: SCNVector3
+            if zone == .drag {
+                world = crosshair.presentation.worldPosition
+            } else {
+                world = anchor.presentation.worldPosition
+            }
+            let projected = view.projectPoint(world)
+            guard projected.z >= 0, projected.z <= 1 else { continue }
+            points[zone] = CGPoint(x: CGFloat(projected.x), y: CGFloat(projected.y))
+        }
+
+        let snapshot = points
+        DispatchQueue.main.async {
+            tracker.positions = snapshot
         }
     }
 }

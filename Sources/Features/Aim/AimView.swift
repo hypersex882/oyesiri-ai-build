@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -65,6 +66,12 @@ enum AimType: String, CaseIterable, Identifiable {
     }
 }
 
+/// Publica la posicion proyectada (puntos dentro de la tarjeta) de cada zona
+/// para que las lineas de los checks sigan al personaje mientras se mueve.
+final class AimZoneTracker: ObservableObject {
+    @Published var positions: [AimType: CGPoint] = [:]
+}
+
 /// Versión real del dispositivo (no mock).
 enum RealDevice {
     static var modelLabel: String {
@@ -85,6 +92,7 @@ enum RealDevice {
 /// Esquinas: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var tracker = AimZoneTracker()
     @State private var aim: AimType = AimView.launchAim
 
     /// Estado inicial por argumento (capturas automaticas): -aim cabeza|cuello|pecho|drag|balas_magicas
@@ -167,7 +175,7 @@ struct AimView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                AimPreview3DView(aim: aim)
+                AimPreview3DView(aim: aim, tracker: tracker)
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
@@ -229,10 +237,14 @@ struct AimView: View {
             x: size.width * option.checkAnchor.x,
             y: size.height * option.checkAnchor.y
         )
-        let end = CGPoint(
+        let fallbackTarget = CGPoint(
             x: size.width * option.targetAnchor.x,
             y: size.height * option.targetAnchor.y
         )
+        // La punta de la linea sigue la posicion real proyectada de la zona
+        // (el preview levita y la mira se mueve con el drag).
+        let projected = tracker.positions[option]
+        let end = projected.map { CGPoint(x: $0.x, y: $0.y) } ?? fallbackTarget
         let selected = option == aim
         return Path { path in
             path.move(to: start)

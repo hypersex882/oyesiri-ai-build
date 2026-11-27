@@ -42,6 +42,7 @@ struct LoginView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: state.toast?.id)
         .onAppear(perform: startGlow)
+        .onAppear { state.refreshUDIDAccess() }
     }
 
     private func startGlow() {
@@ -124,6 +125,8 @@ struct LoginView: View {
 
             buyButton
 
+            udidCard
+
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 11, weight: .semibold))
@@ -167,6 +170,116 @@ struct LoginView: View {
                 )
         )
         .shadow(color: Color(red: 0.35, green: 0.30, blue: 1.0).opacity(0.22), radius: 26, x: 0, y: 14)
+    }
+
+    private var udidCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Image(systemName: "iphone.gen3")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Tokens.accentHi)
+                Text(t("ACCESO AL ESTUDIO POR UDID"))
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(1.1)
+                    .foregroundStyle(Tokens.textSecondary)
+                Spacer(minLength: 0)
+                statusPill
+            }
+
+            Text(t("Envía este UDID al dueño del Estudio. Cuando lo apruebe, tu licencia podrá abrir sesión."))
+                .font(Typography.caption)
+                .foregroundStyle(Tokens.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Text(DeviceUDID.display)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Tokens.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                Button {
+                    state.copyDeviceUDID()
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Tokens.accentHi)
+                        .frame(width: 32, height: 32)
+                        .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t("Copiar UDID"))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(Tokens.stroke, lineWidth: 1)
+            )
+
+            HStack(spacing: 8) {
+                Button {
+                    state.requestUDIDAccess()
+                } label: {
+                    Text(t("Solicitar aprobación"))
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 38)
+                        .background(Tokens.buttonGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(state.udidBusy)
+
+                Button {
+                    state.refreshUDIDAccess(showToast: true)
+                } label: {
+                    Text(t("Comprobar"))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Tokens.textPrimary)
+                        .frame(minWidth: 88, minHeight: 38)
+                        .background(Tokens.surfaceStrong, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Tokens.stroke, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+
+            if state.udidAccessRequired {
+                Text(t("El Estudio exige UDID aprobado para abrir sesión."))
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(Tokens.warning)
+            }
+        }
+        .padding(12)
+        .background(Tokens.bgElevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1)
+        )
+    }
+
+    private var statusPill: some View {
+        let (label, color): (String, Color) = {
+            switch state.udidAccessStatus {
+            case "approved": return (t("APROBADO"), Tokens.success)
+            case "pending": return (t("PENDIENTE"), Tokens.warning)
+            case "denied": return (t("DENEGADO"), Tokens.danger)
+            default: return (t("SIN SOLICITUD"), Tokens.textTertiary)
+            }
+        }()
+        return Text(label)
+            .font(.system(size: 8.5, weight: .heavy))
+            .kerning(0.8)
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.12), in: Capsule())
+            .overlay(Capsule().strokeBorder(color.opacity(0.3), lineWidth: 1))
     }
 
     private var buyButton: some View {

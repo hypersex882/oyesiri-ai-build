@@ -58,6 +58,52 @@ final class AuthService {
         return session
     }
 
+    // MARK: - Acceso por UDID
+
+    struct UDIDAccessState {
+        let status: String
+        let required: Bool
+        let name: String
+    }
+
+    func requestUDIDAccess(name: String = "Cliente OYE SIRI") async throws -> UDIDAccessState {
+        let response = try await client.post(
+            path: RemoteConfig.udidRequestPath,
+            payload: ["udid": DeviceUDID.value, "name": name]
+        )
+        let json = response.jsonDictionary() ?? [:]
+        guard json["ok"] as? Bool == true else {
+            throw RemoteError(
+                code: .server,
+                message: (json["message"] as? String) ?? "No se pudo registrar el UDID."
+            )
+        }
+        return UDIDAccessState(
+            status: (json["status"] as? String) ?? "pending",
+            required: (json["require_udid_access"] as? Bool) ?? false,
+            name: name
+        )
+    }
+
+    func fetchUDIDAccessStatus() async throws -> UDIDAccessState {
+        let response = try await client.get(
+            path: RemoteConfig.udidStatusPath,
+            query: ["udid": DeviceUDID.value]
+        )
+        let json = response.jsonDictionary() ?? [:]
+        guard json["ok"] as? Bool == true else {
+            throw RemoteError(
+                code: .server,
+                message: (json["message"] as? String) ?? "No se pudo consultar el UDID."
+            )
+        }
+        return UDIDAccessState(
+            status: (json["status"] as? String) ?? "unknown",
+            required: (json["require_udid_access"] as? Bool) ?? false,
+            name: (json["name"] as? String) ?? ""
+        )
+    }
+
     // MARK: - Sesión
 
     func restore() -> RemoteSession? {

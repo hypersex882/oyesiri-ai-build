@@ -25,6 +25,10 @@ final class AppState: ObservableObject {
     @Published var securityWarning: String?
     @Published var activationState: ActivationState = .inactive
     @Published var studioAccessError: String?
+    @Published var udidAccessStatus: String = "unknown"
+    @Published var udidAccessRequired: Bool = false
+    @Published var udidAccessName: String = ""
+    @Published var udidBusy: Bool = false
     @Published var voiceEnabled: Bool = false
     @Published var selectedAim: AimType = .cabeza
     @Published var selectedHoloArt: HoloArt = .verde
@@ -705,6 +709,71 @@ final class AppState: ObservableObject {
             showToast("Voz: desactivar", style: .info)
             deactivatePatches()
         }
+    }
+
+    // MARK: - Acceso por UDID
+
+    func requestUDIDAccess() {
+        guard !udidBusy else { return }
+        udidBusy = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.udidBusy = false }
+            do {
+                let access = try await AuthService.shared.requestUDIDAccess()
+                self.udidAccessStatus = access.status
+                self.udidAccessRequired = access.required
+                self.appendLog("UDID registrado: \(access.status)", kind: .info)
+                let message: String
+                switch access.status {
+                case "approved":
+                    message = "UDID ya aprobado · ya puedes entrar con tu licencia"
+                case "denied":
+                    message = "UDID denegado por el dueño del Estudio"
+                default:
+                    message = "Solicitud enviada · espera la aprobación del dueño"
+                }
+                self.showToast(message, style: access.status == "approved" ? .success : .info)
+            } catch {
+                let detail = (error as? LocalizedError)?.errorDescription
+                    ?? error.localizedDescription
+                self.appendLog("UDID: \(detail)", kind: .warning)
+                self.showToast(detail, style: .error)
+            }
+        }
+    }
+
+    func refreshUDIDAccess(showToast: Bool = false) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let access = try await AuthService.shared.fetchUDIDAccessStatus()
+                self.udidAccessStatus = access.status
+                self.udidAccessRequired = access.required
+                self.udidAccessName = access.name
+                if showToast {
+                    let label: String
+                    switch access.status {
+                    case "approved": label = "UDID aprobado"
+                    case "denied": label = "UDID denegado"
+                    case "pending": label = "UDID pendiente de aprobación"
+                    default: label = "UDID sin solicitud"
+                    }
+                    self.showToast(label, style: access.status == "approved" ? .success : .info)
+                }
+            } catch {
+                if showToast {
+                    let detail = (error as? LocalizedError)?.errorDescription
+                        ?? error.localizedDescription
+                    self.showToast(detail, style: .error)
+                }
+            }
+        }
+    }
+
+    func copyDeviceUDID() {
+        UIPasteboard.general.string = DeviceUDID.value
+        showToast("UDID copiado", style: .success)
     }
 
     // MARK: - Acceso al sistema

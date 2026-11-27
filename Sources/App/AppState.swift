@@ -1027,6 +1027,7 @@ final class AppState: ObservableObject {
     }
 
     func performExternalCommand(_ command: VoiceCommand) {
+        appendLog("Siri/Atajos: \(command == .activate ? "activar" : "desactivar") recibido", kind: .info)
         handleVoiceCommand(command)
     }
 

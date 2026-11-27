@@ -11,9 +11,43 @@ viaja dentro de la app).
 
 ---
 
-## 1. Login (challenge + prueba de trabajo + licencia)
+## 0. Licencia (sistema del panel)
 
-### 1.1 Obtener desafío
+Las claves `Hyp-...` (16 caracteres hexadecimales) se validan **directamente**
+contra el worker de licencias del panel:
+
+```
+POST https://rx7licen.hypersexapp.workers.dev/validate
+Content-Type: application/json
+
+{ "key": "Hyp-B8BAE4E8184C0978", "udid": "<uuid/hex del dispositivo>" }
+```
+Respuesta válida (200):
+```json
+{
+  "success": true,
+  "key": "B8BAE4E8184C0978",
+  "remaining": 2591999,
+  "expires_at": 1790000000,
+  "activated_at": 1780000000,
+  "plan": "30 días",
+  "days": 30,
+  "duration_days": 30
+}
+```
+Errores: 403 `revoked/expired/other_device/paused/share_detected/banned/maintenance/udid_required/udid_invalid/ipa_mismatch`,
+404 `not_found`, 429 `rate_limited`.
+
+La app muestra el mensaje correspondiente y **no guarda la clave**: guarda en
+Keychain el plan, la caducidad y una máscara (`Hyp-••••••••C0978`).
+
+> **Importante:** el worker liga cada clave al primer dispositivo que la valida.
+> Si la clave ya se usó en otro equipo, aparece `other_device`; hay que
+> desvincularla desde el panel o generar una clave nueva.
+
+## 1. Sesión del Estudio (AIM / Holo)
+
+#### 1.1 Obtener desafío
 ```
 GET /api/challenge
 ```
@@ -27,7 +61,7 @@ La app calcula un `nonce` tal que:
 sha256(challenge + ":" + nonce)  →  hex empieza por "000" (difficulty ceros)
 ```
 
-### 1.3 Autenticar con la licencia
+### 1.3 Autenticar con la licencia (sesión del Estudio)
 ```
 POST /api/auth
 Content-Type: application/json
@@ -48,7 +82,10 @@ Respuesta correcta (HTTP 200) + cookies `__Host-ipa_session` y `__Host-ipa_devic
 }
 ```
 La app guarda **solo** en Keychain: token de sesión, token de dispositivo, CSRF,
-plan/máscara de licencia. **La clave nunca se guarda.**
+plan/máscara de licencia. **La clave nunca se guarda.** Esta sesión es necesaria
+para las rutas `/api/aim/*` y `/api/holo/*`; si el servidor del Estudio no la
+concede, la app entra igualmente con la licencia validada por el panel pero no
+puede sincronizar AIM/Holo.
 
 Errores manejados: `unauthorized`, `license_unavailable`, `banned`/`rate_limited`,
 `device_locked`, `totp_required`, `studio_disabled`, `owner_maintenance`.

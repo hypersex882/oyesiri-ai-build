@@ -93,11 +93,17 @@ struct HoloArmView: View {
             .padding(.bottom, 104)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onAppear {
+            state.selectedHoloArt = selectedArt
+            state.selectedHoloGame = selectedGame
+        }
         .onChange(of: selectedArt) { _ in scheduleHoloSync() }
         .onChange(of: selectedGame) { _ in scheduleHoloSync() }
     }
 
     private func scheduleHoloSync() {
+        state.selectedHoloArt = selectedArt
+        state.selectedHoloGame = selectedGame
         guard !state.isDemoSession, state.remoteSession != nil else { return }
         state.applyHoloRemote(art: selectedArt, game: selectedGame)
     }

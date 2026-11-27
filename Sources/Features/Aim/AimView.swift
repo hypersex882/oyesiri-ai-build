@@ -112,6 +112,7 @@ struct AimView: View {
             VStack(spacing: 10) {
                 previewCard
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ActivationBar()
                 caption
             }
             .padding(.horizontal, 14)
@@ -121,6 +122,8 @@ struct AimView: View {
 
             corners
         }
+        .onAppear { state.selectedAim = aim }
+        .onChange(of: aim) { value in state.selectedAim = value }
     }
 
     // MARK: - Esquinas

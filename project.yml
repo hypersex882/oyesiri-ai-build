@@ -23,6 +23,8 @@ settings:
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "OYE SIRI necesita acceso a tus fotos para previsualizar fondos."
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: "OYE SIRI usa el micrófono para reconocer los comandos de voz activar y desactivar."
+    INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "OYE SIRI reconoce en el dispositivo los comandos activar y desactivar."
     INFOPLIST_KEY_UIFileSharingEnabled: "YES"
     INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
     INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.utilities"

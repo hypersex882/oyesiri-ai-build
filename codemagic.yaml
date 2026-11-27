@@ -1,0 +1,44 @@
+workflows:
+  ios-unsigned:
+    name: OYE SIRI · IPA sin firmar
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        SCHEME: OyeSiri
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Instalar XcodeGen
+        script: |
+          brew install xcodegen || brew upgrade xcodegen
+      - name: Generar proyecto
+        script: |
+          xcodegen generate
+      - name: Compilar IPA sin firmar
+        script: |
+          set -e
+          xcodebuild \
+            -project OyeSiri.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+          APP_PATH="build/Build/Products/Release-iphoneos/OyeSiri.app"
+          test -d "$APP_PATH"
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -qr OyeSiri-0.1.0-1-unsigned.ipa Payload
+          ls -lh OyeSiri-0.1.0-1-unsigned.ipa
+    artifacts:
+      - build/ipa/*.ipa

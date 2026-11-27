@@ -23,6 +23,14 @@ final class AppState: ObservableObject {
     @Published var aimSync: RemoteSyncState = .idle
     @Published var holoSync: RemoteSyncState = .idle
     @Published var securityWarning: String?
+    @Published var activationState: ActivationState = .inactive
+    @Published var voiceEnabled: Bool = false
+    @Published var selectedAim: AimType = .cabeza
+    @Published var selectedHoloArt: HoloArt = .verde
+    @Published var selectedHoloGame: HoloGame = .normal
+
+    /// Control de comandos de voz («activar» / «desactivar»).
+    let speech = SpeechCommandController()
 
     // MARK: - Navegación y avisos
 
@@ -444,6 +452,95 @@ final class AppState: ObservableObject {
             } catch {
                 self.holoSync = .failed("No se pudo sincronizar con el servidor.")
             }
+        }
+    }
+
+    // MARK: - Activación (Fase 1: preparación en servidor)
+
+    func activatePatches() {
+        guard !activationState.isBusy else { return }
+        guard !isDemoSession, studioSessionAvailable, let session = remoteSession else {
+            activationState = .failed(
+                "No hay sesión del Estudio. Vuelve a validar tu licencia para activar."
+            )
+            return
+        }
+        guard remoteSession?.license?.isActive != false else {
+            activationState = .failed("La licencia ha caducado. Renueva tu clave.")
+            return
+        }
+        activationState = .preparing
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await RemoteControlService.shared.applyAim(
+                    aim: self.selectedAim.rawValue,
+                    session: session
+                )
+                _ = try await RemoteControlService.shared.applyHolo(
+                    art: self.selectedHoloArt,
+                    game: self.selectedHoloGame,
+                    session: session
+                )
+                self.activationState = .ready
+                self.appendLog("Parches preparados en el servidor", kind: .success)
+                self.showToast("Preparado en el servidor", style: .success)
+            } catch let error as RemoteError {
+                self.activationState = .failed(error.message)
+                if error.code == .unauthorized {
+                    self.studioSessionAvailable = false
+                }
+            } catch {
+                self.activationState = .failed("No se pudo preparar la configuración en el servidor.")
+            }
+        }
+    }
+
+    func deactivatePatches() {
+        guard !activationState.isBusy else { return }
+        activationState = .deactivating
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            self.activationState = .inactive
+            self.appendLog("Modo original restaurado", kind: .info)
+            self.showToast("Desactivado · juego original", style: .info)
+        }
+    }
+
+    // MARK: - Comandos de voz
+
+    func toggleVoiceCommands() {
+        if voiceEnabled {
+            speech.stop()
+            voiceEnabled = false
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let granted = await self.speech.requestPermissions()
+            guard granted else {
+                self.showToast("Permiso de micrófono o voz denegado", style: .error)
+                return
+            }
+            self.voiceEnabled = true
+            self.speech.start { [weak self] command in
+                Task { @MainActor in
+                    self?.handleVoiceCommand(command)
+                }
+            }
+            self.appendLog("Comandos de voz activados", kind: .info)
+        }
+    }
+
+    private func handleVoiceCommand(_ command: VoiceCommand) {
+        switch command {
+        case .activate:
+            showToast("Voz: activar", style: .info)
+            activatePatches()
+        case .deactivate:
+            showToast("Voz: desactivar", style: .info)
+            deactivatePatches()
         }
     }
 

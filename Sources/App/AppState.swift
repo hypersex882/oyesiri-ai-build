@@ -32,6 +32,11 @@ final class AppState: ObservableObject {
     /// Control de comandos de voz («activar» / «desactivar»).
     let speech = SpeechCommandController()
 
+    /// Paquetes .3106 SOLO en memoria, ya preparados (backup de originales).
+    private var preparedPackages: [PreparedPatchPackage] = []
+    private var preparedConfigKey: String?
+    private var prepareTask: Task<Void, Never>?
+
     // MARK: - Navegación y avisos
 
     @Published var selectedTab: AppTab = .aim
@@ -94,6 +99,12 @@ final class AppState: ObservableObject {
         self.cacheTotalBytes = scannedGroups.reduce(Int64(0)) { $0 + $1.bytes }
         applyLaunchArgumentsForPreviews()
         restoreRemoteSession()
+        if !isDemoSession {
+            ExploitSupport.prepare()
+            Task.detached(priority: .utility) {
+                _ = PatchEngine.shared.recoverIfNeeded()
+            }
+        }
     }
 
     /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
@@ -385,10 +396,21 @@ final class AppState: ObservableObject {
         preferences.demoSession = false
         appendLog("Acceso concedido · servidor verificado", kind: .success)
         showToast("Acceso concedido", style: .success)
+        scheduleActivationPrepare()
     }
 
     func signOut() {
         let current = remoteSession
+        prepareTask?.cancel()
+        prepareTask = nil
+        if PatchEngine.shared.hasJournal {
+            Task.detached(priority: .userInitiated) {
+                try? PatchEngine.shared.restore()
+            }
+        }
+        preparedPackages = []
+        preparedConfigKey = nil
+        activationState = .inactive
         remoteSession = nil
         studioSessionAvailable = false
         isLoggedIn = false
@@ -406,106 +428,196 @@ final class AppState: ObservableObject {
         Task { await AuthService.shared.logout(session: current) }
     }
 
-    // MARK: - Acciones remotas (AIM / HOLO)
+    // MARK: - Activación real (paquetes .3106 + motor)
 
-    func applyAimRemote(_ aim: AimType) {
-        guard !isDemoSession, studioSessionAvailable, let session = remoteSession else { return }
-        aimSync = .syncing
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let outcome = try await RemoteControlService.shared.applyAim(
-                    aim: aim.rawValue,
-                    session: session
-                )
-                self.aimSync = .applied
-                self.appendLog("AIM \(outcome.title) sincronizado en el servidor", kind: .success)
-            } catch let error as RemoteError {
-                self.aimSync = .failed(error.message)
-                if error.code == .unauthorized {
-                    self.signOut()
-                }
-            } catch {
-                self.aimSync = .failed("No se pudo sincronizar con el servidor.")
-            }
+    private var activationConfigKey: String {
+        "\(selectedAim.rawValue)|\(selectedHoloArt.remoteToken)|\(selectedHoloGame.title)"
+    }
+
+    private var engineIsSupported: Bool {
+        ExploitSupport.backend != .unsupported
+    }
+
+    /// Lanza la preparación en segundo plano cuando cambia la selección.
+    /// Así al pulsar ACTIVAR en el 40% solo queda escribir (rápido).
+    func scheduleActivationPrepare() {
+        guard !isDemoSession, studioSessionAvailable, remoteSession != nil else { return }
+        guard activationState != .active, !activationState.isBusy else { return }
+        guard engineIsSupported else {
+            activationState = .unsupported(engineUnavailableMessage)
+            return
+        }
+        let key = activationConfigKey
+        if preparedConfigKey == key, !preparedPackages.isEmpty, activationState.isReady {
+            return
+        }
+        prepareTask?.cancel()
+        prepareTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled, let self else { return }
+            await self.prepareActivation(force: false)
         }
     }
 
-    func applyHoloRemote(art: HoloArt, game: HoloGame) {
-        guard !isDemoSession, studioSessionAvailable, let session = remoteSession else { return }
-        holoSync = .syncing
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let outcome = try await RemoteControlService.shared.applyHolo(
-                    art: art,
-                    game: game,
-                    session: session
-                )
-                self.holoSync = .applied
-                self.appendLog("HOLO \(outcome.title) sincronizado en el servidor", kind: .success)
-            } catch let error as RemoteError {
-                self.holoSync = .failed(error.message)
-                if error.code == .unauthorized {
-                    self.signOut()
-                }
-            } catch {
-                self.holoSync = .failed("No se pudo sincronizar con el servidor.")
-            }
-        }
-    }
-
-    // MARK: - Activación (Fase 1: preparación en servidor)
-
-    func activatePatches() {
-        guard !activationState.isBusy else { return }
+    /// Genera los paquetes en el servidor, los decodifica y hace el backup de
+    /// los originales. No escribe nada en el juego todavía.
+    private func prepareActivation(force: Bool) async {
         guard !isDemoSession, studioSessionAvailable, let session = remoteSession else {
-            activationState = .failed(
-                "No hay sesión del Estudio. Vuelve a validar tu licencia para activar."
+            activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
+            return
+        }
+        guard engineIsSupported else {
+            activationState = .unsupported(engineUnavailableMessage)
+            return
+        }
+        let key = activationConfigKey
+        if !force, preparedConfigKey == key, !preparedPackages.isEmpty {
+            activationState = .ready
+            return
+        }
+        guard activationState != .preparing else { return }
+
+        prepareTask?.cancel()
+        activationState = .preparing
+        aimSync = .syncing
+        holoSync = .syncing
+        do {
+            let aimPackage = try await RemoteControlService.shared.prepareAim(
+                aim: selectedAim.rawValue,
+                session: session
             )
+            let holoPackage = try await RemoteControlService.shared.prepareHolo(
+                art: selectedHoloArt,
+                game: selectedHoloGame,
+                session: session
+            )
+            let packages = try await Task.detached(priority: .userInitiated) { () throws -> [PreparedPatchPackage] in
+                var prepared: [PreparedPatchPackage] = []
+                for remote in [aimPackage, holoPackage] {
+                    let decoded = try PatchPackageCodec.decode(remote.data, password: nil)
+                    guard !decoded.project.rules.isEmpty else {
+                        throw PatchEngineError.invalidPackage
+                    }
+                    prepared.append(
+                        PreparedPatchPackage(
+                            label: remote.label,
+                            project: decoded.project,
+                            sha256: remote.sha256
+                        )
+                    )
+                }
+                try PatchEngine.shared.prepare(packages: prepared)
+                return prepared
+            }.value
+
+            self.preparedPackages = packages
+            self.preparedConfigKey = key
+            self.activationState = .ready
+            self.aimSync = .applied
+            self.holoSync = .applied
+            self.appendLog("Paquete preparado y originales respaldados", kind: .success)
+            self.showToast("Listo · pulsa ACTIVAR en el 40%", style: .success)
+        } catch let error as RemoteError {
+            self.activationState = .failed(error.message)
+            self.aimSync = .failed(error.message)
+            self.holoSync = .failed(error.message)
+            if error.code == .unauthorized {
+                self.studioSessionAvailable = false
+            }
+        } catch {
+            let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo preparar el paquete."
+            self.activationState = .failed(message)
+            self.aimSync = .failed(message)
+            self.holoSync = .failed(message)
+            Task.detached(priority: .utility) {
+                PatchEngine.shared.discardPrepared()
+            }
+        }
+    }
+
+    /// ACTIVAR: aplica los parches ya preparados. Rápido (solo escrituras).
+    func activatePatches() {
+        guard !activationState.isBusy, activationState != .active else { return }
+        guard !isDemoSession, studioSessionAvailable, remoteSession != nil else {
+            activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
+            return
+        }
+        guard engineIsSupported else {
+            activationState = .unsupported(engineUnavailableMessage)
             return
         }
         guard remoteSession?.license?.isActive != false else {
             activationState = .failed("La licencia ha caducado. Renueva tu clave.")
             return
         }
-        activationState = .preparing
+
         Task { @MainActor [weak self] in
             guard let self else { return }
+            if self.preparedPackages.isEmpty || self.preparedConfigKey != self.activationConfigKey {
+                await self.prepareActivation(force: true)
+                guard self.activationState.isReady else { return }
+            }
+            let packages = self.preparedPackages
+            self.activationState = .activating
             do {
-                _ = try await RemoteControlService.shared.applyAim(
-                    aim: self.selectedAim.rawValue,
-                    session: session
-                )
-                _ = try await RemoteControlService.shared.applyHolo(
-                    art: self.selectedHoloArt,
-                    game: self.selectedHoloGame,
-                    session: session
-                )
-                self.activationState = .ready
-                self.appendLog("Parches preparados en el servidor", kind: .success)
-                self.showToast("Preparado en el servidor", style: .success)
-            } catch let error as RemoteError {
-                self.activationState = .failed(error.message)
-                if error.code == .unauthorized {
-                    self.studioSessionAvailable = false
-                }
+                try await Task.detached(priority: .userInitiated) {
+                    try PatchEngine.shared.activatePrepared(packages: packages)
+                }.value
+                self.activationState = .active
+                self.appendLog("Parches aplicados en el juego", kind: .success)
+                self.showToast("ACTIVO · entra al juego", style: .success)
             } catch {
-                self.activationState = .failed("No se pudo preparar la configuración en el servidor.")
+                let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo aplicar el parche."
+                self.activationState = .failed(message)
+                self.appendLog("Falló la activación: \(message)", kind: .warning)
             }
         }
     }
 
+    /// DESACTIVAR: restaura los originales y borra backups/journal.
     func deactivatePatches() {
         guard !activationState.isBusy else { return }
+        if activationState == .inactive { return }
+
+        if activationState.isReady {
+            // Solo había preparación (sin escribir): se descarta.
+            prepareTask?.cancel()
+            Task.detached(priority: .utility) {
+                PatchEngine.shared.discardPrepared()
+            }
+            preparedPackages = []
+            preparedConfigKey = nil
+            activationState = .inactive
+            showToast("Preparación descartada", style: .info)
+            return
+        }
+
         activationState = .deactivating
         Task { @MainActor [weak self] in
             guard let self else { return }
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            self.activationState = .inactive
-            self.appendLog("Modo original restaurado", kind: .info)
-            self.showToast("Desactivado · juego original", style: .info)
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try PatchEngine.shared.restore()
+                }.value
+                self.preparedPackages = []
+                self.preparedConfigKey = nil
+                self.activationState = .inactive
+                self.appendLog("Original restaurado y verificado", kind: .success)
+                self.showToast("Desactivado · juego original", style: .info)
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo restaurar."
+                self.activationState = .failed(message)
+                self.appendLog("Falló la restauración: \(message)", kind: .warning)
+            }
         }
+    }
+
+    private var engineUnavailableMessage: String {
+        if ExploitSupport.backend == .unsupported,
+           ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
+            return "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion): firma la app con un perfil que incluya App Group (iOS 26.7+ y 27.x). En 26.0–26.6.1 funciona sin App Group."
+        }
+        return "Este iOS no es compatible con la inyección: \(ExploitSupport.backendDescription)."
     }
 
     // MARK: - Comandos de voz

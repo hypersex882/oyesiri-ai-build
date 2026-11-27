@@ -96,6 +96,7 @@ struct HoloArmView: View {
         .onAppear {
             state.selectedHoloArt = selectedArt
             state.selectedHoloGame = selectedGame
+            state.scheduleActivationPrepare()
         }
         .onChange(of: selectedArt) { _ in scheduleHoloSync() }
         .onChange(of: selectedGame) { _ in scheduleHoloSync() }
@@ -105,7 +106,7 @@ struct HoloArmView: View {
         state.selectedHoloArt = selectedArt
         state.selectedHoloGame = selectedGame
         guard !state.isDemoSession, state.remoteSession != nil else { return }
-        state.applyHoloRemote(art: selectedArt, game: selectedGame)
+        state.scheduleActivationPrepare()
     }
 
     private var holoStatusText: String? {

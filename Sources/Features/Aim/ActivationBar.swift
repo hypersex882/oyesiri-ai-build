@@ -10,18 +10,19 @@ struct ActivationBar: View {
 
     private var stateColor: Color {
         switch state.activationState {
-        case .ready: return Tokens.success
-        case .failed: return Tokens.danger
-        case .preparing, .deactivating: return Tokens.warning
+        case .active, .ready: return Tokens.success
+        case .failed, .unsupported: return Tokens.danger
+        case .preparing, .activating, .deactivating: return Tokens.warning
         case .inactive: return Tokens.textTertiary
         }
     }
 
     private var stateIcon: String {
         switch state.activationState {
-        case .ready: return "bolt.fill"
-        case .failed: return "exclamationmark.triangle.fill"
-        case .preparing, .deactivating: return "arrow.triangle.2.circlepath"
+        case .active: return "bolt.fill"
+        case .ready: return "checkmark.seal.fill"
+        case .failed, .unsupported: return "exclamationmark.triangle.fill"
+        case .preparing, .activating, .deactivating: return "arrow.triangle.2.circlepath"
         case .inactive: return "circle"
         }
     }
@@ -83,8 +84,8 @@ struct ActivationBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(state.activationState.isBusy)
-        .opacity(state.activationState.isBusy ? 0.55 : 1)
+        .disabled(state.activationState.isBusy || state.activationState.isActive)
+        .opacity(state.activationState.isBusy || state.activationState.isActive ? 0.55 : 1)
     }
 
     private var deactivateButton: some View {

@@ -1,18 +1,25 @@
 import Foundation
 
-/// Estado del sistema de activación de parches (Fase 1: preparación en servidor).
+/// Estado del sistema de activación de parches.
 enum ActivationState: Equatable {
     case inactive
     case preparing
     case ready
+    case activating
+    case active
     case deactivating
+    case unsupported(String)
     case failed(String)
 
     var isBusy: Bool {
-        self == .preparing || self == .deactivating
+        self == .preparing || self == .activating || self == .deactivating
     }
 
     var isActive: Bool {
+        self == .active
+    }
+
+    var isReady: Bool {
         self == .ready
     }
 
@@ -20,8 +27,11 @@ enum ActivationState: Equatable {
         switch self {
         case .inactive: return "DESACTIVADO"
         case .preparing: return "PREPARANDO…"
-        case .ready: return "PREPARADO"
+        case .ready: return "LISTO"
+        case .activating: return "ACTIVANDO…"
+        case .active: return "ACTIVO"
         case .deactivating: return "DESACTIVANDO…"
+        case .unsupported: return "NO COMPATIBLE"
         case .failed: return "ERROR"
         }
     }
@@ -29,13 +39,19 @@ enum ActivationState: Equatable {
     var detailKey: String {
         switch self {
         case .inactive:
-            return "Sin parches aplicados. El juego está en su estado original."
+            return "Juego original. Elige Aim y Holo, espera LISTO y pulsa ACTIVAR en el 40%."
         case .preparing:
-            return "Generando la configuración en el servidor del Estudio…"
+            return "Generando el paquete y respaldando los originales…"
         case .ready:
-            return "Configuración generada en el servidor. La inyección en el juego se activará al conectar el túnel (fase 2)."
+            return "Paquete generado y originales respaldados. Pulsa ACTIVAR en el 40% de carga."
+        case .activating:
+            return "Escribiendo los parches en el juego…"
+        case .active:
+            return "Parches aplicados. Entra a la partida; desactiva en el lobby para restaurar."
         case .deactivating:
-            return "Restaurando el estado original…"
+            return "Restaurando los archivos originales…"
+        case .unsupported(let message):
+            return message
         case .failed(let message):
             return message
         }

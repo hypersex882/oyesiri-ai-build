@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Resultado de una acción ejecutada en el servidor (no se guarda ningún parche).
@@ -5,6 +6,13 @@ struct RemoteApplyOutcome: Equatable {
     let title: String
     let detail: String
     let sha256: String?
+}
+
+/// Paquete .3106 generado por el servidor, SOLO en memoria.
+struct RemotePreparedPackage {
+    let label: String
+    let data: Data
+    let sha256: String
 }
 
 /// Catálogo AIM remoto (mínimo necesario para el cliente).
@@ -25,14 +33,22 @@ private struct AimOptionsResponse: Decodable {
     let message: String?
 }
 
-/// Genera AIM/Holo en el servidor del Estudio. La app NUNCA guarda el paquete:
-/// se solicita al servidor para cada acción y solo se conserva el resultado
-/// (estado, hash y etiquetas) en memoria.
+/// Genera AIM/Holo en el servidor del Estudio. La app NUNCA guarda el paquete
+/// en disco: se solicita al servidor, se mantiene en memoria y se aplica con
+/// el motor local; al desactivar se restaura el original.
 final class RemoteControlService {
     static let shared = RemoteControlService()
 
     private let client = APIClient.shared
     private var cachedAimOptions: AimOptionsResponse?
+    private let downloadSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 60
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }()
 
     // MARK: - AIM
 
@@ -66,7 +82,8 @@ final class RemoteControlService {
         return "ffth2026"
     }
 
-    func applyAim(aim: String, session: RemoteSession) async throws -> RemoteApplyOutcome {
+    /// Genera el paquete AIM y lo devuelve en memoria (sin escribir en disco).
+    func prepareAim(aim: String, session: RemoteSession) async throws -> RemotePreparedPackage {
         let game = await aimGameToken(session: session)
         let response = try await client.post(
             path: RemoteConfig.aimGeneratePath,
@@ -88,12 +105,15 @@ final class RemoteControlService {
             )
         }
         let label = (json["aim_label"] as? String) ?? aim.uppercased()
-        let gameLabel = (json["game_label"] as? String) ?? game.uppercased()
-        let sha = json["sha256"] as? String
-        return RemoteApplyOutcome(
-            title: label,
-            detail: "Procesado para \(gameLabel) · sin guardar archivos en el dispositivo",
-            sha256: sha
+        let data = try await packageData(
+            from: json,
+            session: session,
+            label: "AIM"
+        )
+        return RemotePreparedPackage(
+            label: label,
+            data: data,
+            sha256: (json["sha256"] as? String) ?? Self.sha256(data)
         )
     }
 
@@ -106,7 +126,8 @@ final class RemoteControlService {
         }
     }
 
-    func applyHolo(art: HoloArt, game: HoloGame, session: RemoteSession) async throws -> RemoteApplyOutcome {
+    /// Genera el paquete Holo Arma y lo descarga SOLO en memoria.
+    func prepareHolo(art: HoloArt, game: HoloGame, session: RemoteSession) async throws -> RemotePreparedPackage {
         let payload: [String: Any] = [
             "game": holoGameToken(for: game),
             "art": art.remoteToken,
@@ -129,14 +150,77 @@ final class RemoteControlService {
                 message: (json["message"] as? String) ?? "El servidor no pudo preparar el holograma."
             )
         }
-        let artLabel = (json["art_label"] as? String) ?? art.title
-        let gameLabel = (json["game_label"] as? String) ?? game.title
-        let sha = json["sha256"] as? String
-        return RemoteApplyOutcome(
-            title: artLabel,
-            detail: "Holo procesado para \(gameLabel) · sin guardar archivos en el dispositivo",
-            sha256: sha
+        let label = (json["art_label"] as? String) ?? art.title
+        let data = try await packageData(
+            from: json,
+            session: session,
+            label: "HOLO"
         )
+        return RemotePreparedPackage(
+            label: label,
+            data: data,
+            sha256: (json["sha256"] as? String) ?? Self.sha256(data)
+        )
+    }
+
+    // MARK: - Paquete
+
+    private func packageData(
+        from json: [String: Any],
+        session: RemoteSession,
+        label: String
+    ) async throws -> Data {
+        if let base64 = json["data_b64"] as? String,
+           let data = Data(base64Encoded: base64), !data.isEmpty {
+            return data
+        }
+        if let urlString = json["download_url"] as? String,
+           let url = URL(string: urlString), url.scheme?.lowercased() == "https" {
+            return try await download(url: url, session: session, label: label)
+        }
+        throw RemoteError(
+            code: .server,
+            message: "El servidor no devolvió el paquete de \(label)."
+        )
+    }
+
+    private func download(url: URL, session: RemoteSession, label: String) async throws -> Data {
+        func perform(with cookies: [HTTPCookie]) async throws -> Data {
+            var request = URLRequest(url: url)
+            request.httpMethod = "GET"
+            request.setValue(RemoteConfig.clientUserAgent, forHTTPHeaderField: "User-Agent")
+            if !cookies.isEmpty {
+                let headers = HTTPCookie.requestHeaderFields(with: cookies)
+                for (key, value) in headers {
+                    request.setValue(value, forHTTPHeaderField: key)
+                }
+            }
+            let (data, response) = try await downloadSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw RemoteError(code: .network, message: "No se pudo descargar el paquete \(label).")
+            }
+            guard (200...299).contains(http.statusCode) else {
+                throw RemoteError(
+                    code: .server,
+                    message: "El servidor rechazó la descarga del paquete \(label) (\(http.statusCode))."
+                )
+            }
+            guard data.count > 32, data.count < 80 * 1024 * 1024 else {
+                throw RemoteError(code: .server, message: "Paquete \(label) inválido o demasiado grande.")
+            }
+            return data
+        }
+
+        do {
+            return try await perform(with: AuthService.shared.cookies(for: session))
+        } catch {
+            // El enlace firmado puede no necesitar cookies; reintento limpio.
+            return try await perform(with: [])
+        }
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
 

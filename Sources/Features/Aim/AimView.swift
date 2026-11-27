@@ -123,7 +123,10 @@ struct AimView: View {
             corners
         }
         .onAppear { state.selectedAim = aim }
-        .onChange(of: aim) { value in state.selectedAim = value }
+        .onChange(of: aim) { value in
+            state.selectedAim = value
+            state.scheduleActivationPrepare()
+        }
     }
 
     // MARK: - Esquinas
@@ -270,7 +273,8 @@ struct AimView: View {
             } else {
                 withAnimation(.easeOut(duration: 0.16)) { aim = option }
             }
-            state.applyAimRemote(option)
+            state.selectedAim = option
+            state.scheduleActivationPrepare()
         } label: {
             HStack(spacing: 6) {
                 ZStack {

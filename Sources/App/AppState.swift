@@ -18,6 +18,7 @@ final class AppState: ObservableObject {
     @Published var licenseKey: String = ""
     @Published var licenseMessage: String?
     @Published var remoteSession: RemoteSession?
+    @Published var studioSessionAvailable: Bool = false
     @Published var loginError: String?
     @Published var aimSync: RemoteSyncState = .idle
     @Published var holoSync: RemoteSyncState = .idle
@@ -97,17 +98,20 @@ final class AppState: ObservableObject {
             return
         }
         remoteSession = stored
+        studioSessionAvailable = stored.studioAvailable
         isLoggedIn = true
         isDemoSession = false
         licenseStep = .success
+        guard stored.studioAvailable else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 let refreshed = try await AuthService.shared.refresh(session: stored)
                 self.remoteSession = refreshed
+                self.studioSessionAvailable = refreshed.studioAvailable
             } catch let error as RemoteError {
                 if error.code == .unauthorized {
-                    self.signOut()
+                    self.studioSessionAvailable = false
                 }
             } catch {
                 // Sin conexión: se mantiene la sesión hasta que caduque.
@@ -138,7 +142,7 @@ final class AppState: ObservableObject {
                     expiresAt: now + 30 * 86400, keyMasked: "Hyp-••••••••C63A"
                 ),
                 expiresAt: now + 7 * 86400, sessionId: "qa",
-                savedAt: now
+                savedAt: now, studioAvailable: false
             )
         }
 
@@ -292,22 +296,57 @@ final class AppState: ObservableObject {
         }
         guard RemoteConfig.isValidLicenseFormat(key) else {
             licenseStep = .invalid
-            loginError = "Formato de clave no válido. Ejemplo: Hyp-B8BAE4E8184C0978."
+            loginError = "Formato de clave no válido. Debe ser Hyp- seguido de 16 caracteres."
             return
         }
         licenseStep = .verifying
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let session = try await AuthService.shared.login(key: key)
+                let verified = try await LicenseValidator.shared.validate(key: key)
+                let license = RemoteLicense(
+                    plan: verified.plan,
+                    note: "Cliente Estudio IPA",
+                    expiresAt: verified.expiresAt,
+                    keyMasked: RemoteConfig.maskLicenseKey(key),
+                    activatedAt: verified.activatedAt,
+                    durationDays: verified.durationDays
+                )
+                var session = RemoteSession(
+                    sessionToken: "license",
+                    deviceToken: "",
+                    csrf: "",
+                    role: "user",
+                    owner: false,
+                    name: "Cliente Estudio IPA",
+                    license: license,
+                    expiresAt: verified.expiresAt,
+                    sessionId: "",
+                    savedAt: Date().timeIntervalSince1970,
+                    studioAvailable: false
+                )
+                // Sesión del Estudio para AIM/Holo (si el servidor la concede).
+                if let studio = try? await AuthService.shared.login(key: key) {
+                    session.sessionToken = studio.sessionToken
+                    session.deviceToken = studio.deviceToken
+                    session.csrf = studio.csrf
+                    session.role = studio.role
+                    session.owner = studio.owner
+                    session.name = studio.name
+                    session.sessionId = studio.sessionId
+                    session.expiresAt = studio.expiresAt
+                    session.studioAvailable = true
+                }
+                SessionStore.shared.save(session)
                 self.remoteSession = session
+                self.studioSessionAvailable = session.studioAvailable
                 self.licenseStep = .success
                 self.licenseMessage = "Licencia verificada. Entrando…"
-                self.appendLog("Licencia verificada en el servidor", kind: .success)
+                self.appendLog("Licencia validada en el servidor", kind: .success)
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 self.finishLogin()
-            } catch let error as RemoteError {
-                self.applyLoginError(error)
+            } catch let failure as LicenseValidator.Failure {
+                self.applyLicenseFailure(failure)
             } catch {
                 self.licenseStep = .offline
                 self.loginError = "No se pudo validar la licencia. Revisa tu conexión."
@@ -315,14 +354,14 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func applyLoginError(_ error: RemoteError) {
-        loginError = error.message
-        switch error.code {
-        case .invalidKey, .deviceLocked:
+    private func applyLicenseFailure(_ failure: LicenseValidator.Failure) {
+        loginError = failure.errorDescription
+        switch failure {
+        case .invalidKey, .notFound, .otherDevice, .udidInvalid, .ipaMismatch:
             licenseStep = .invalid
-        case .expiredKey:
+        case .expired, .revoked, .paused, .banned:
             licenseStep = .expired
-        default:
+        case .network, .rateLimited, .maintenance, .udidRequired, .server:
             licenseStep = .offline
         }
         appendLog("Validación rechazada", kind: .warning)
@@ -343,6 +382,7 @@ final class AppState: ObservableObject {
     func signOut() {
         let current = remoteSession
         remoteSession = nil
+        studioSessionAvailable = false
         isLoggedIn = false
         isDemoSession = false
         licenseStep = .idle
@@ -361,7 +401,7 @@ final class AppState: ObservableObject {
     // MARK: - Acciones remotas (AIM / HOLO)
 
     func applyAimRemote(_ aim: AimType) {
-        guard !isDemoSession, let session = remoteSession else { return }
+        guard !isDemoSession, studioSessionAvailable, let session = remoteSession else { return }
         aimSync = .syncing
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -384,7 +424,7 @@ final class AppState: ObservableObject {
     }
 
     func applyHoloRemote(art: HoloArt, game: HoloGame) {
-        guard !isDemoSession, let session = remoteSession else { return }
+        guard !isDemoSession, studioSessionAvailable, let session = remoteSession else { return }
         holoSync = .syncing
         Task { @MainActor [weak self] in
             guard let self else { return }

@@ -6,6 +6,8 @@ struct RemoteLicense: Codable, Equatable {
     var note: String
     var expiresAt: TimeInterval
     var keyMasked: String
+    var activatedAt: TimeInterval?
+    var durationDays: Int?
 
     var expiresDate: Date? {
         expiresAt > 0 ? Date(timeIntervalSince1970: expiresAt) : nil
@@ -44,6 +46,7 @@ struct RemoteSession: Codable, Equatable {
     var expiresAt: TimeInterval
     var sessionId: String
     var savedAt: TimeInterval
+    var studioAvailable: Bool = false
 
     var isExpired: Bool {
         expiresAt > 0 && Date(timeIntervalSince1970: expiresAt) < Date()

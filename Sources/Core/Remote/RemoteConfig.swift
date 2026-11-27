@@ -5,11 +5,18 @@ import UIKit
 enum RemoteConfig {
     static let studioBase = URL(string: "https://estudio.hypersexresellers.com")!
     static let panelBase = URL(string: "https://hypersexresellers.com")!
+    /// Worker de licencias del panel (contrato /validate).
+    static let licenseBase = URL(string: "https://rx7licen.hypersexapp.workers.dev")!
+    static let licenseValidatePath = "/validate"
 
     static let clientVersion = AppVersion.text
     static let clientUserAgent: String = {
         let version = UIDevice.current.systemVersion
         return "OyeSiri/\(AppVersion.short) (iOS \(version); \(UIDevice.current.model))"
+    }()
+
+    static let licenseUserAgent: String = {
+        "OyeSiri/\(AppVersion.short) (iOS; \(UIDevice.current.model))"
     }()
 
     static let requestTimeout: TimeInterval = 20
@@ -34,7 +41,7 @@ enum RemoteConfig {
     static let pinnedSPKI: Set<String> = []
 
     static func isValidLicenseFormat(_ key: String) -> Bool {
-        key.range(of: licenseKeyRegex, options: .regularExpression) != nil
+        key.range(of: licenseKeyRegex, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Enmascara la clave para poder mostrarla en la interfaz sin guardarla.

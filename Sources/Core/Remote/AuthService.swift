@@ -12,13 +12,14 @@ final class AuthService {
     // MARK: - Login
 
     func login(key rawKey: String) async throws -> RemoteSession {
-        let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard RemoteConfig.isValidLicenseFormat(key) else {
+        let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard RemoteConfig.isValidLicenseFormat(trimmed) else {
             throw RemoteError(
                 code: .invalidKey,
                 message: "La clave no tiene el formato correcto. Debe ser Hyp- seguido de 16 caracteres."
             )
         }
+        let key = trimmed.uppercased()
 
         let challengeResponse = try await client.get(path: RemoteConfig.challengePath)
         let challengeJSON = challengeResponse.jsonDictionary() ?? [:]
@@ -142,7 +143,8 @@ final class AuthService {
             license: license,
             expiresAt: expiresIn > 0 ? Date().addingTimeInterval(expiresIn).timeIntervalSince1970 : (previous?.expiresAt ?? 0),
             sessionId: sessionId,
-            savedAt: Date().timeIntervalSince1970
+            savedAt: Date().timeIntervalSince1970,
+            studioAvailable: true
         )
     }
 

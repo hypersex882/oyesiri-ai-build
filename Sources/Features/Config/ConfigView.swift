@@ -47,6 +47,9 @@ struct ConfigView: View {
     }
 
     private var activatedText: String {
+        if let activated = license?.activatedAt, activated > 0 {
+            return Self.dateFormatter.string(from: Date(timeIntervalSince1970: activated))
+        }
         guard let saved = state.remoteSession?.savedAt, saved > 0 else { return "—" }
         return Self.dateFormatter.string(from: Date(timeIntervalSince1970: saved))
     }
@@ -57,6 +60,9 @@ struct ConfigView: View {
     }
 
     private var durationText: String {
+        if let days = license?.durationDays, days > 0 {
+            return "\(days) " + t("días")
+        }
         guard let date = license?.expiresDate,
               let saved = state.remoteSession?.savedAt, saved > 0 else { return "—" }
         let days = max(1, Int(((date.timeIntervalSince1970 - saved) / 86400).rounded()))

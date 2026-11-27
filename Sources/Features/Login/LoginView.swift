@@ -1,25 +1,31 @@
 import SwiftUI
 import UIKit
 
-/// Login de licencia (pantalla completa). Todos los estados son simulados.
+/// Login de licencia (pantalla completa). Diseño profesional: fondo con el
+/// vídeo real de rayos, glow de marca animado y tarjeta con borde luminoso.
 struct LoginView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var keyFocused: Bool
     @State private var showDevStates = false
+    @State private var glowPulse = false
+
+    private func t(_ key: String) -> String {
+        L10n.t(key, state.language)
+    }
 
     var body: some View {
         ZStack {
             AppBackground()
             ScrollView {
-                VStack(spacing: 15) {
+                VStack(spacing: 18) {
                     brand
                     loginCard
                     foot
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 18)
-                .padding(.bottom, 18)
+                .padding(.top, 26)
+                .padding(.bottom, 20)
                 .frame(maxWidth: 460)
                 .frame(maxWidth: .infinity)
             }
@@ -36,111 +42,175 @@ struct LoginView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: state.toast?.id)
+        .onAppear(perform: startGlow)
+    }
+
+    private func startGlow() {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
+            glowPulse = true
+        }
     }
 
     // MARK: - Marca
 
     private var brand: some View {
         VStack(spacing: 9) {
-            BrandMark(size: 64)
-            Wordmark(size: 27)
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Tokens.accent.opacity(0.55), Tokens.accentDeep.opacity(0.18), Color.clear],
+                            center: .center,
+                            startRadius: 6,
+                            endRadius: 105
+                        )
+                    )
+                    .frame(width: 210, height: 210)
+                    .scaleEffect(glowPulse ? 1.08 : 0.90)
+                    .opacity(glowPulse ? 0.95 : 0.55)
+                BrandMark(size: 82)
+                    .scaleEffect(glowPulse ? 1.03 : 1.0)
+            }
+            .frame(height: 150)
+
+            Wordmark(size: 34)
             Text("OYE SIRI")
-                .font(.system(size: 10, weight: .bold))
-                .kerning(2.4)
+                .font(.system(size: 9.5, weight: .heavy))
+                .kerning(3.2)
                 .foregroundStyle(Tokens.textSecondary)
             Text("ACCESS CONTROL")
-                .font(.system(size: 9.5, weight: .heavy))
-                .kerning(2.8)
-                .foregroundStyle(Tokens.textTertiary)
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(3.2)
+                .foregroundStyle(Tokens.accentHi)
         }
     }
 
     // MARK: - Tarjeta
 
     private var loginCard: some View {
-        HeroCard {
-            VStack(alignment: .leading, spacing: 11) {
-                Text("Acceso privado")
-                    .font(Typography.cardTitle)
-                    .foregroundStyle(Tokens.textPrimary)
-                Text("Introduce tu clave para activar la sesión.")
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
+        VStack(alignment: .leading, spacing: 13) {
+            statusBanner
 
-                statusBanner
+            Text(t("Acceso privado"))
+                .font(.system(size: 24, weight: .heavy))
+                .foregroundStyle(Tokens.textPrimary)
 
-                Text("CLAVE DE LICENCIA")
-                    .font(Typography.micro)
-                    .kerning(1.2)
-                    .foregroundStyle(Tokens.textTertiary)
+            Text(t("Introduce tu clave para activar la sesión."))
+                .font(Typography.body)
+                .foregroundStyle(Tokens.textSecondary)
 
-                keyField
+            Text(t("CLAVE DE LICENCIA"))
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(1.5)
+                .foregroundStyle(Tokens.textTertiary)
+                .padding(.top, 2)
 
-                if state.licenseStep == .verifying {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .tint(Tokens.accentHi)
-                        Text("Verificando…")
-                            .font(Typography.caption)
-                            .foregroundStyle(Tokens.textSecondary)
-                    }
-                }
+            keyField
 
-                PrimaryButton("Continuar", systemImage: "arrow.right") {
-                    state.submitLicense()
-                }
-                .disabled(state.licenseStep == .verifying)
-
-                Button {
-                    state.present(.buy)
-                } label: {
-                    VStack(spacing: 3) {
-                        Text("COMPRAR KEY")
-                            .font(.system(size: 11, weight: .heavy))
-                            .kerning(1.4)
-                            .foregroundStyle(Tokens.accentHi)
-                        Text("Por WhatsApp")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Tokens.textTertiary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .background(
-                        Tokens.accentSoft,
-                        in: RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
-                            .strokeBorder(Tokens.accent.opacity(0.30), lineWidth: 1)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .frame(minHeight: Tokens.minTouch)
-
-                Button {
-                    state.enterDemo()
-                } label: {
-                    Text("Entrar en modo demo →")
-                        .font(Typography.captionStrong)
-                        .foregroundStyle(Tokens.accentHi)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: Tokens.minTouch)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                HStack(alignment: .top, spacing: 7) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Tokens.textTertiary)
-                    Text("La validación es una simulación local. Esta demo no envía tu clave a ningún servidor.")
+            if state.licenseStep == .verifying {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(Tokens.accentHi)
+                    Text(t("Verificando…"))
                         .font(Typography.caption)
-                        .foregroundStyle(Tokens.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Tokens.textSecondary)
                 }
             }
+
+            PrimaryButton(t("Continuar"), systemImage: "arrow.right") {
+                state.submitLicense()
+            }
+            .disabled(state.licenseStep == .verifying)
+
+            buyButton
+
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Tokens.textTertiary)
+                Text(t("Tu key se valida de forma segura."))
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                state.enterDemo()
+            } label: {
+                Text(t("Entrar en modo demo →"))
+                    .font(Typography.captionStrong)
+                    .foregroundStyle(Tokens.accentHi)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
+        .padding(18)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.075, green: 0.035, blue: 0.05),
+                    Color(red: 0.045, green: 0.025, blue: 0.035)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.36, green: 0.38, blue: 1.0).opacity(0.75),
+                            Color(red: 0.62, green: 0.30, blue: 1.0).opacity(0.55),
+                            Tokens.accent.opacity(0.45)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.4
+                )
+        )
+        .shadow(color: Color(red: 0.35, green: 0.30, blue: 1.0).opacity(0.22), radius: 26, x: 0, y: 14)
+    }
+
+    private var buyButton: some View {
+        Button {
+            state.present(.buy)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "cart.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Tokens.accentHi)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("COMPRAR KEY"))
+                        .font(.system(size: 11.5, weight: .heavy))
+                        .kerning(1.0)
+                        .foregroundStyle(Tokens.accentHi)
+                    Text(t("Por WhatsApp"))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity)
+            .background(
+                Tokens.accentSoft,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Tokens.accent.opacity(0.28), lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: Tokens.minTouch)
     }
 
     @ViewBuilder
@@ -149,26 +219,26 @@ struct LoginView: View {
         case .offline:
             InlineBanner(
                 kind: .warn,
-                title: "SIN CONEXIÓN",
-                message: state.licenseMessage ?? "No se pudo validar la licencia. Revisa tu conexión."
+                title: t("SIN CONEXIÓN"),
+                message: state.licenseMessage ?? t("No se pudo validar la licencia. Revisa tu conexión.")
             )
         case .invalid:
             InlineBanner(
                 kind: .error,
-                title: "CLAVE NO VÁLIDA",
-                message: state.licenseMessage ?? "Revisa la clave e inténtalo otra vez."
+                title: t("CLAVE NO VÁLIDA"),
+                message: state.licenseMessage ?? t("Revisa la clave e inténtalo otra vez.")
             )
         case .expired:
             InlineBanner(
                 kind: .error,
-                title: "CLAVE CADUCADA",
-                message: state.licenseMessage ?? "Consigue una clave nueva para seguir."
+                title: t("CLAVE CADUCADA"),
+                message: state.licenseMessage ?? t("Consigue una clave nueva para seguir.")
             )
         case .success:
             InlineBanner(
                 kind: .ok,
-                title: "ACCESO CONCEDIDO",
-                message: state.licenseMessage ?? "Entrando en la app…"
+                title: t("ACCESO CONCEDIDO"),
+                message: state.licenseMessage ?? t("Entrando en la app…")
             )
         default:
             EmptyView()
@@ -198,24 +268,24 @@ struct LoginView: View {
             Button {
                 pasteKey()
             } label: {
-                Text("PEGAR")
+                Text(t("PEGAR"))
                     .font(.system(size: 10, weight: .heavy))
                     .kerning(0.5)
                     .foregroundStyle(Color.white)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 11)
                     .padding(.vertical, 8)
-                    .background(Tokens.accent.opacity(0.9), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(Tokens.accent.opacity(0.92), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Pegar clave")
+            .accessibilityLabel(t("Pegar clave"))
         }
-        .padding(.horizontal, 13)
-        .frame(minHeight: 48)
-        .background(Tokens.input, in: RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous))
+        .padding(.horizontal, 14)
+        .frame(minHeight: 50)
+        .background(Color.black.opacity(0.32), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
-                .strokeBorder(Tokens.stroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
         )
     }
 
@@ -224,7 +294,7 @@ struct LoginView: View {
             state.updateLicenseKey(value.trimmingCharacters(in: .whitespacesAndNewlines))
         } else {
             state.updateLicenseKey("OYE-DEMO-0000-0001")
-            state.showToast("Portapapeles no disponible: clave de ejemplo", style: .info)
+            state.showToast(t("Portapapeles no disponible: clave de ejemplo"), style: .info)
         }
     }
 
@@ -239,9 +309,9 @@ struct LoginView: View {
                     withAnimation(.easeInOut(duration: 0.18)) { showDevStates.toggle() }
                 }
             } label: {
-                Text(showDevStates ? "OCULTAR ESTADOS" : "PROBAR ESTADOS")
-                    .font(Typography.micro)
-                    .kerning(1.2)
+                Text(t(showDevStates ? "OCULTAR ESTADOS" : "PROBAR ESTADOS"))
+                    .font(.system(size: 9.5, weight: .heavy))
+                    .kerning(1.3)
                     .foregroundStyle(Tokens.textTertiary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -250,27 +320,27 @@ struct LoginView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(minHeight: 40)
+            .frame(minHeight: 38)
 
             if showDevStates {
                 HStack(spacing: 6) {
-                    devChip("Verificando", .verifying)
-                    devChip("Sin conexión", .offline)
-                    devChip("Inválida", .invalid)
-                    devChip("Éxito", .success)
+                    devChip(t("Verificando"), .verifying)
+                    devChip(t("Sin conexión"), .offline)
+                    devChip(t("Inválida"), .invalid)
+                    devChip(t("Éxito"), .success)
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            Text("Prototipo de interfaz · OYE SIRI v1. Datos de ejemplo. No modifica el sistema.")
+            Text(t("Prototipo de interfaz · OYE SIRI v1. Datos de ejemplo. No modifica el sistema."))
                 .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary)
+                .foregroundStyle(Tokens.textTertiary.opacity(0.85))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Text("OYE SIRI")
-                .font(.system(size: 10, weight: .heavy))
+                .font(.system(size: 9.5, weight: .heavy))
                 .kerning(3.0)
-                .foregroundStyle(Tokens.textTertiary)
+                .foregroundStyle(Tokens.textTertiary.opacity(0.7))
         }
     }
 
@@ -329,7 +399,7 @@ private struct InlineBanner: View {
                 .foregroundStyle(kind.tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(Typography.micro)
+                    .font(.system(size: 10, weight: .heavy))
                     .kerning(0.8)
                     .foregroundStyle(kind.tint)
                 Text(message)

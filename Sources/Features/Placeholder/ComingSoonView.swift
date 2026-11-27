@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Pestaña en preparación: solo icono, título y «PRÓXIMAMENTE».
 struct ComingSoonView: View {
+    @EnvironmentObject private var state: AppState
     let title: String
     let systemImage: String
 
@@ -21,7 +22,7 @@ struct ComingSoonView: View {
             Text(title)
                 .font(Typography.screenTitle)
                 .foregroundStyle(Tokens.textPrimary)
-            Text("PRÓXIMAMENTE")
+            Text(L10n.t("PRÓXIMAMENTE", state.language))
                 .font(.system(size: 11, weight: .heavy))
                 .kerning(2.4)
                 .foregroundStyle(Tokens.textTertiary)

@@ -70,6 +70,12 @@ enum HoloGame: String, CaseIterable, Identifiable {
 /// Las imágenes y nombres salen de las tarjetas de la web.
 /// No incluye parches ni archivos del juego dentro de la IPA.
 struct HoloArmView: View {
+    @EnvironmentObject private var state: AppState
+
+    private func t(_ key: String) -> String {
+        L10n.t(key, state.language)
+    }
+
     @State private var selectedArt: HoloArt = .verde
     @State private var selectedGame: HoloGame = .normal
 
@@ -99,7 +105,7 @@ struct HoloArmView: View {
                     .foregroundStyle(Tokens.textPrimary)
             }
             Spacer()
-            Text("INTERFAZ")
+            Text(t("INTERFAZ"))
                 .font(.system(size: 9, weight: .heavy))
                 .kerning(1.2)
                 .foregroundStyle(Tokens.accentHi)
@@ -115,7 +121,7 @@ struct HoloArmView: View {
     private var previewCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                SectionLabel(text: "VISTA PREVIA")
+                SectionLabel(text: t("VISTA PREVIA"))
                 Spacer()
                 Text(selectedArt.title)
                     .font(.system(size: 9, weight: .heavy))
@@ -177,9 +183,9 @@ struct HoloArmView: View {
             }
             Spacer()
             HStack {
-                hudChip("PREVIEW")
+                hudChip(t("PREVIEW"))
                 Spacer()
-                hudChip("SOLO INTERFAZ")
+                hudChip(t("SOLO INTERFAZ"))
             }
         }
         .padding(10)
@@ -225,7 +231,7 @@ struct HoloArmView: View {
 
     private var artSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "ARTE HOLO")
+            SectionLabel(text: t("ARTE HOLO"))
             LazyVGrid(
                 columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
                 spacing: 8
@@ -292,7 +298,7 @@ struct HoloArmView: View {
 
     private var gameSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "JUEGO")
+            SectionLabel(text: t("JUEGO"))
             HStack(spacing: 8) {
                 ForEach(HoloGame.allCases) { game in
                     gameTile(game)
@@ -318,11 +324,11 @@ struct HoloArmView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(game.title)
+                    Text(t(game.title))
                         .font(.system(size: 11, weight: .heavy))
                         .kerning(0.8)
                         .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
-                    Text(game.subtitle)
+                    Text(t(game.subtitle))
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(Tokens.textTertiary)
                 }
@@ -351,7 +357,7 @@ struct HoloArmView: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Tokens.textTertiary)
-            Text("Solo interfaz: esta versión no incluye parches ni archivos del juego dentro de la IPA. La generación real se conecta en P1.")
+            Text(t("Solo interfaz: esta versión no incluye parches ni archivos del juego dentro de la IPA. La generación real se conecta en P1."))
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

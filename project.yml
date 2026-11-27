@@ -39,9 +39,12 @@ targets:
         excludes:
           - "Character/**"
           - "Holo/**"
+          - "Media/**"
       - path: Resources/Character
         type: folder
       - path: Resources/Holo
+        type: folder
+      - path: Resources/Media
         type: folder
     settings:
       base:

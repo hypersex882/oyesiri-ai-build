@@ -92,6 +92,7 @@ enum RealDevice {
 /// Esquinas: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var state: AppState
     @StateObject private var tracker = AimZoneTracker()
     @State private var aim: AimType = AimView.launchAim
 
@@ -280,7 +281,7 @@ struct AimView: View {
                     }
                 }
                 .frame(width: 14, height: 14)
-                Text(option.title)
+                Text(L10n.t(option.title, state.language))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
                     .lineLimit(1)
@@ -314,7 +315,7 @@ struct AimView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Tokens.textTertiary)
                 .padding(.top, 1)
-            Text(aim.detail)
+            Text(L10n.t(aim.detail, state.language))
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

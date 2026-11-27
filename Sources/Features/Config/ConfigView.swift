@@ -15,6 +15,10 @@ struct ConfigView: View {
     @EnvironmentObject private var state: AppState
     @State private var showSettings = false
 
+    private func t(_ key: String) -> String {
+        L10n.t(key, state.language)
+    }
+
     private static let activated: Date = Date().addingTimeInterval(-3 * 3600)
     private static let expiry = Calendar.current.date(byAdding: .day, value: 30, to: activated) ?? activated
 
@@ -108,7 +112,7 @@ struct ConfigView: View {
                 .foregroundStyle(Tokens.accent)
 
             HStack(alignment: .center) {
-                Text("ACTIVA")
+                Text(t("ACTIVA"))
                     .font(.system(size: 34, weight: .heavy))
                     .foregroundStyle(Tokens.textPrimary)
                 Spacer()
@@ -121,10 +125,10 @@ struct ConfigView: View {
 
             licenseRow("KEY", "DEMO-5142-77A9-5F87-C63A", monospaced: true)
             licenseRow("PLAN", "Private External")
-            licenseRow("DURACIÓN", "30 días")
-            licenseRow("ACTIVADA", Self.dateFormatter.string(from: Self.activated))
-            licenseRow("EXPIRA", Self.dateFormatter.string(from: Self.expiry))
-            licenseRow("RESTANTE", remainingText)
+            licenseRow(t("DURACIÓN"), t("30 días"))
+            licenseRow(t("ACTIVADA"), Self.dateFormatter.string(from: Self.activated))
+            licenseRow(t("EXPIRA"), Self.dateFormatter.string(from: Self.expiry))
+            licenseRow(t("RESTANTE"), remainingText)
 
             HStack(spacing: 10) {
                 lightStat("BUILD", AppVersion.build)
@@ -286,10 +290,10 @@ struct ConfigSettingsSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
-    private let languages: [AppLanguage] = [.english, .vietnamese, .chinese, .portuguese]
+    private let languages: [AppLanguage] = [.spanish, .english, .vietnamese, .chinese, .portuguese]
 
-    private var selectedLanguage: AppLanguage {
-        languages.contains(state.language) ? state.language : .english
+    private func t(_ key: String) -> String {
+        L10n.t(key, state.language)
     }
 
     private var osVersionText: String {
@@ -330,21 +334,16 @@ struct ConfigSettingsSheet: View {
                 }
             }
         }
-        .onAppear {
-            if !languages.contains(state.language) {
-                state.setLanguage(.english)
-            }
-        }
     }
 
     private var header: some View {
         ZStack {
-            Text("Settings")
+            Text(t("Settings"))
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Tokens.textPrimary)
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }
+                Button(t("Done")) { dismiss() }
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.blue)
             }
@@ -388,35 +387,56 @@ struct ConfigSettingsSheet: View {
 
     private var languageSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Language")
-            Picker(
-                "Language",
-                selection: Binding(
-                    get: { selectedLanguage },
-                    set: { state.setLanguage($0) }
-                )
-            ) {
-                ForEach(languages) { language in
-                    Text(language.title).tag(language)
+            sectionTitle(t("Language"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(languages) { language in
+                        languageChip(language)
+                        if language != languages.last {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.16))
+                                .frame(width: 1, height: 16)
+                        }
+                    }
                 }
+                .background(Color(white: 0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
-            .pickerStyle(.segmented)
         }
+    }
+
+    private func languageChip(_ language: AppLanguage) -> some View {
+        let selected = state.language == language
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                state.setLanguage(language)
+            }
+        } label: {
+            Text(language.title)
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
+                .padding(.horizontal, 13)
+                .frame(height: 34)
+                .background(selected ? Color(white: 0.34) : Color.clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 
     private var deviceSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            sectionTitle("Device")
-            settingsRow("Hardware model", value: hardwareModel)
-            settingsRow("iOS Version", value: osVersionText)
+            sectionTitle(t("Device"))
+            settingsRow(t("Hardware model"), value: hardwareModel)
+            settingsRow(t("iOS Version"), value: osVersionText)
         }
     }
 
     private var verifiedSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            sectionTitle("Verified versions")
+            sectionTitle(t("Verified versions"))
             HStack {
-                Text("Current version")
+                Text(t("Current version"))
                     .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(Tokens.textPrimary)
                 Spacer()
@@ -424,7 +444,7 @@ struct ConfigSettingsSheet: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Tokens.success)
-                    Text("Supported")
+                    Text(t("Supported"))
                         .font(.system(size: 16, weight: .regular))
                         .foregroundStyle(Tokens.success)
                 }
@@ -435,8 +455,8 @@ struct ConfigSettingsSheet: View {
 
     private var updatesSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            sectionTitle("Updates")
-            settingsRow("Installed version", value: AppVersion.marketing)
+            sectionTitle(t("Updates"))
+            settingsRow(t("Installed version"), value: AppVersion.marketing)
             Button {
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -444,7 +464,7 @@ struct ConfigSettingsSheet: View {
                 }
             } label: {
                 HStack {
-                    Text("Check for updates")
+                    Text(t("Check for updates"))
                         .font(.system(size: 16, weight: .regular))
                         .foregroundStyle(Tokens.textPrimary)
                     Spacer()

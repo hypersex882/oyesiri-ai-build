@@ -20,7 +20,7 @@ final class AppState: ObservableObject {
 
     // MARK: - Navegación y avisos
 
-    @Published var selectedTab: AppTab = .home
+    @Published var selectedTab: AppTab = .aim
     @Published var themeMode: ThemeMode
     @Published var language: AppLanguage
     @Published var activeSheet: AppSheet?
@@ -300,7 +300,7 @@ final class AppState: ObservableObject {
         isLoggedIn = true
         licenseStep = .idle
         licenseMessage = nil
-        selectedTab = .home
+        selectedTab = .aim
         preferences.demoSession = demo
         appendLog(demo ? "Sesión de demostración iniciada" : "Acceso concedido con clave", kind: .success)
         showToast(demo ? "Sesión de demostración iniciada" : "Acceso concedido", style: .success)

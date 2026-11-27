@@ -33,30 +33,46 @@ struct AppShell: View {
     @ViewBuilder
     private var tabContent: some View {
         switch state.selectedTab {
-        case .home:
+        case .aim:
             NavigationStack {
-                HomeView()
+                AimView()
                     .toolbar(.hidden, for: .navigationBar)
             }
-        case .files:
+        case .holoArm:
             NavigationStack {
-                FilesView()
-                    .toolbar(.hidden, for: .navigationBar)
+                PlaceholderTabView(
+                    title: "Holo ARM",
+                    subtitle: "Brazos holográficos: pronto podrás previsualizar y aplicar tus holo arms.",
+                    systemImage: "shield.lefthalf.filled"
+                )
+                .toolbar(.hidden, for: .navigationBar)
             }
-        case .patches:
+        case .holoPj:
             NavigationStack {
-                PatchesView()
-                    .toolbar(.hidden, for: .navigationBar)
+                PlaceholderTabView(
+                    title: "Holo PJ",
+                    subtitle: "Personaje completo: aquí irá el catálogo HOLO PJ.",
+                    systemImage: "figure.stand"
+                )
+                .toolbar(.hidden, for: .navigationBar)
             }
-        case .wallpapers:
+        case .skins:
             NavigationStack {
-                WallpapersView()
-                    .toolbar(.hidden, for: .navigationBar)
+                PlaceholderTabView(
+                    title: "Skins",
+                    subtitle: "Catálogo de skins y paquetes: aquí irá el contenido.",
+                    systemImage: "tshirt.fill"
+                )
+                .toolbar(.hidden, for: .navigationBar)
             }
-        case .settings:
+        case .cofing:
             NavigationStack {
-                SettingsView()
-                    .toolbar(.hidden, for: .navigationBar)
+                PlaceholderTabView(
+                    title: "Cofing",
+                    subtitle: "Configuración del producto: aquí irá el relleno de esta pestaña.",
+                    systemImage: "slider.horizontal.3"
+                )
+                .toolbar(.hidden, for: .navigationBar)
             }
         }
     }

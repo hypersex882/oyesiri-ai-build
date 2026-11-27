@@ -54,7 +54,7 @@ jobs:
 
       - name: Screenshots tabs
         run: |
-          for tab in home files patches wallpapers settings; do
+          for tab in aim holoArm holoPj skins cofing; do
             echo "Capturando $tab"
             xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab "$tab"
             sleep 3
@@ -73,19 +73,19 @@ jobs:
         run: |
           for sheet in search backup gestalt logs update diagnostics about license buy; do
             echo "Capturando hoja $sheet"
-            xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab home -startSheet "$sheet"
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab aim -startSheet "$sheet"
             sleep 3
             xcrun simctl io "$DEVICE" screenshot "sheet-$sheet.png"
           done
 
       - name: Screenshots light theme
         run: |
-          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab home -appearance light
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab aim -appearance light
           sleep 3
-          xcrun simctl io "$DEVICE" screenshot "home-light.png"
-          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab settings -appearance light
+          xcrun simctl io "$DEVICE" screenshot "aim-light.png"
+          xcrun simctl launch --terminate-running-process "$DEVICE" com.oyesiri.app -demoSession -startTab cofing -appearance light
           sleep 3
-          xcrun simctl io "$DEVICE" screenshot "settings-light.png"
+          xcrun simctl io "$DEVICE" screenshot "cofing-light.png"
 
       - name: Collect app logs (diagnostico)
         if: always()

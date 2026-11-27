@@ -2,41 +2,41 @@ import Foundation
 
 /// Pestañas principales de OYE SIRI.
 enum AppTab: String, CaseIterable, Identifiable {
-    case home
-    case files
-    case patches
-    case wallpapers
-    case settings
+    case aim
+    case holoArm
+    case holoPj
+    case skins
+    case cofing
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .home: return "Funciones"
-        case .files: return "Archivos"
-        case .patches: return "Parches"
-        case .wallpapers: return "Fondos"
-        case .settings: return "Ajustes"
+        case .aim: return "Aim"
+        case .holoArm: return "Holo ARM"
+        case .holoPj: return "Holo PJ"
+        case .skins: return "Skins"
+        case .cofing: return "Cofing"
         }
     }
 
     var icon: String {
         switch self {
-        case .home: return "house"
-        case .files: return "folder"
-        case .patches: return "rectangle.stack"
-        case .wallpapers: return "photo"
-        case .settings: return "gearshape"
+        case .aim: return "viewfinder"
+        case .holoArm: return "shield.lefthalf.filled"
+        case .holoPj: return "figure.stand"
+        case .skins: return "tshirt"
+        case .cofing: return "slider.horizontal.3"
         }
     }
 
     var selectedIcon: String {
         switch self {
-        case .home: return "house.fill"
-        case .files: return "folder.fill"
-        case .patches: return "rectangle.stack.fill"
-        case .wallpapers: return "photo.fill"
-        case .settings: return "gearshape.fill"
+        case .aim: return "viewfinder"
+        case .holoArm: return "shield.lefthalf.filled"
+        case .holoPj: return "figure.stand"
+        case .skins: return "tshirt.fill"
+        case .cofing: return "slider.horizontal.3"
         }
     }
 }

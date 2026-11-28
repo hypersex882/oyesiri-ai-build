@@ -1344,9 +1344,14 @@ final class AppState: ObservableObject {
                 self.manifestChecked = true
                 // Solo se retira el bloqueo si venía del manifest y el entorno
                 // local vuelve a estar limpio (nunca se pisa un tamper real).
-                if self.manifestSecurityBlock, assessment.isClean {
-                    self.manifestSecurityBlock = false
-                    self.securityWarning = nil
+                if assessment.isClean {
+                    if self.manifestSecurityBlock {
+                        self.manifestSecurityBlock = false
+                        self.securityWarning = nil
+                    }
+                } else {
+                    // El manifest firmado cargó y aun así hay señales: tamper real.
+                    _ = self.enforceSecurityGate(action: "manifest", countsAttempt: true)
                 }
             }
         } catch let error as SecurityManifestError {

@@ -2,7 +2,6 @@
 import Darwin
 import Foundation
 import MachO
-import ObjectiveC
 import UIKit
 
 /// Comprobaciones de integridad del entorno. La app no ejecuta lÃ³gica sensible
@@ -120,19 +119,13 @@ enum SecurityGuard {
             let name = String(cString: raw).lowercased()
             for needle in suspected where name.contains(needle) { return true }
         }
-        if let classNames = objc_getClassListProbe() {
-            for name in classNames {
-                let lowered = name.lowercased()
-                if lowered.contains("frida") || lowered.contains("cycript") { return true }
-            }
-        }
         return false
     }
 
     /// Escucha local tÃ­pica de frida-server (27042/27043).
     static var isFridaListening: Bool {
         guard !isSimulator else { return false }
-        for port in [27042, 27043] {
+        for port: UInt16 in [27042, 27043] {
             if canConnectToLocalPort(port) { return true }
         }
         return false
@@ -153,20 +146,6 @@ enum SecurityGuard {
             }
         }
         return result == 0
-    }
-
-    private static func objc_getClassListProbe() -> [String]? {
-        let expected = Int(objc_getClassList(nil, 0))
-        guard expected > 0 else { return nil }
-        let classes = UnsafeMutablePointer<AnyClass?>.allocate(capacity: expected)
-        defer { classes.deallocate() }
-        let real = Int(objc_getClassList(classes, Int32(expected)))
-        guard real > 0 else { return nil }
-        var names: [String] = []
-        for index in 0..<real {
-            if let type = classes[index] { names.append(NSStringFromClass(type)) }
-        }
-        return names
     }
 
     /// DetecciÃ³n de manipulaciÃ³n del reloj (para no extender una licencia

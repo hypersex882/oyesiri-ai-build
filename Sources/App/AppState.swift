@@ -27,6 +27,10 @@ final class AppState: ObservableObject {
     @Published var holoSync: RemoteSyncState = .idle
     @Published var securityWarning: String?
     @Published var activationState: ActivationState = .inactive
+    @Published var kernelUnlocked: Bool = false
+    @Published var kernelUnlockRunning: Bool = false
+    @Published var kernelUnlockError: String?
+    @Published var kernelUnlockMessage: String = ""
     @Published var studioAccessError: String?
     @Published var loginStage: LoginStage = .license
     @Published var udidInput: String = ""
@@ -143,6 +147,7 @@ final class AppState: ObservableObject {
         applyLaunchArgumentsForPreviews()
         #endif
         restoreRemoteSession()
+        refreshKernelState()
         if !isDemoSession {
             ExploitSupport.prepare()
             Task.detached(priority: .utility) {
@@ -684,6 +689,7 @@ final class AppState: ObservableObject {
 
     var bootEngineLine: String {
         switch ExploitSupport.backend {
+        case .kernel: return kernelUnlocked ? "KERNEL · ACTIVO" : "KERNEL · BLOQUEADO"
         case .badQuery: return "BAD_QUERY · MHA"
         case .worseQuery: return "WORSE_QUERY · APP GROUP"
         case .unsupported: return "NO DISPONIBLE"
@@ -790,6 +796,10 @@ final class AppState: ObservableObject {
         }
         guard engineIsSupported else {
             activationState = .unsupported(engineUnavailableMessage)
+            return
+        }
+        guard !requiresKernelUnlock else {
+            activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. La cadena kernel tarda 10–30 s y hay que hacerlo una vez por lanzamiento.")
             return
         }
         guard hasActivationSelection else {
@@ -924,6 +934,10 @@ final class AppState: ObservableObject {
             activationState = .unsupported(engineUnavailableMessage)
             return
         }
+        guard !requiresKernelUnlock else {
+            activationState = .failed("Desbloquea el motor kernel antes de activar (botón DESBLOQUEAR en Aim).")
+            return
+        }
         guard remoteSession?.license?.isActive != false else {
             activationState = .failed("La licencia ha caducado. Renueva tu clave.")
             return
@@ -984,6 +998,80 @@ final class AppState: ObservableObject {
         activationState = .inactive
         appendLog("Preparación descartada · nada escrito en el juego", kind: .info)
         showToast("Preparación descartada · nada escrito en el juego", style: .info)
+    }
+
+    // MARK: - Kernel (iOS 17 / 18.0–18.7.1)
+
+    /// True cuando el backend es la cadena kernel y esta sesión aún no se ha
+    /// desbloqueado (el acceso dura lo que dura el proceso).
+    var requiresKernelUnlock: Bool {
+        ExploitSupport.backend == .kernel && !kernelUnlocked
+    }
+
+    /// Refresca el estado real del acceso kernel. En otros backends no toca la
+    /// sonda del kernel (esa sonda escribe archivos fuera del sandbox).
+    func refreshKernelState() {
+        guard ExploitSupport.backend == .kernel else {
+            kernelUnlocked = false
+            kernelUnlockRunning = false
+            kernelUnlockError = nil
+            kernelUnlockMessage = ""
+            return
+        }
+        kernelUnlocked = KernelSupport.hasAccess
+        if kernelUnlocked {
+            kernelUnlockMessage = "Acceso kernel activo en esta sesión."
+        } else if kernelUnlockMessage.isEmpty {
+            kernelUnlockMessage = "iOS 17/18: desbloquea el motor una vez por lanzamiento (10–30 s)."
+        }
+    }
+
+    /// Ejecuta la cadena kernel en segundo plano. Nunca se hace sola: el
+    /// usuario tiene que pulsar DESBLOQUEAR.
+    func unlockKernel() {
+        guard ExploitSupport.backend == .kernel else { return }
+        guard !kernelUnlockRunning else { return }
+        if let reason = KernelSupport.blockedReason {
+            kernelUnlockError = reason
+            kernelUnlockMessage = reason
+            appendLog("Kernel bloqueado: \(reason)", kind: .warning)
+            showToast("Kernel no disponible", style: .error)
+            return
+        }
+        kernelUnlockRunning = true
+        kernelUnlockError = nil
+        kernelUnlockMessage = "Ejecutando la cadena kernel… puede tardar 10–30 s. No cierres la app."
+        appendLog("Kernel: iniciando cadena", kind: .info)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await Task.detached(priority: .userInitiated) {
+                KernelSupport.run()
+            }.value
+            self.kernelUnlockRunning = false
+            switch outcome {
+            case .success(let seconds):
+                self.kernelUnlocked = true
+                self.kernelUnlockMessage = "Kernel activo en \(String(format: "%.1f", seconds)) s. Ya puedes preparar Aim/Holo."
+                self.appendLog("Kernel: acceso fuera del sandbox activo", kind: .success)
+                self.showToast("Motor desbloqueado", style: .success)
+                self.scheduleActivationPrepare()
+            case .notNeeded:
+                self.kernelUnlocked = KernelSupport.hasAccess
+                self.kernelUnlockMessage = "Este iOS no usa la cadena kernel."
+            case .refused(let reason):
+                self.kernelUnlocked = false
+                self.kernelUnlockError = reason
+                self.kernelUnlockMessage = reason
+                self.appendLog("Kernel rechazado: \(reason)", kind: .warning)
+                self.showToast("Kernel no disponible", style: .error)
+            case .failed(let reason):
+                self.kernelUnlocked = false
+                self.kernelUnlockError = reason
+                self.kernelUnlockMessage = reason
+                self.appendLog("Kernel falló: \(reason)", kind: .warning)
+                self.showToast("No se pudo desbloquear", style: .error)
+            }
+        }
     }
 
     /// DESACTIVAR: restaura los originales y borra backups/journal.

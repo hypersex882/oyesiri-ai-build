@@ -29,6 +29,22 @@ Los archivos derivados son:
 - `Sources/Engine/SupportPolicy.swift` (rangos y gate de compatibilidad, sonda y reparación de la caché de acceso)
 - `Sources/Funciones/` (hub de herramientas: reimplementación propia de la superficie funcional de 3106 — archivos, limpiador, copias, paquetes, diagnóstico y transferencia Wi-Fi)
 
+### Cadena kernel iOS 17 / 18 (GPL-3.0)
+
+Los archivos `Sources/Engine/Kernel/` son un port de la cadena kernel de la app
+de referencia 3106 3.2.8 (GPL-3.0) y de sus proyectos de origen:
+
+- **Dopamine** — opa334 y colaboradores: base de la explotación del kernel en
+  iOS 17/18 (GPL-3.0). https://github.com/opa334/Dopamine
+- **darksword-kexploit-fun** — `kexploit_opa334.m`/`offsets.m`/`krw.m`/`kutils.m`
+  derivados de esa base (GPL-3.0).
+- **FilzaSlop** — 0xjohnnydev / CrazyMind90: escape de sandbox por parcheo de
+  `ucred`/`sandbox ext_set` (`sandbox_escape.m`).
+
+Los árboles de offsets cubren iOS 17.0–17.7.x y 18.0–18.7.1; Apple parcheó las
+CVE-2025-43510 / CVE-2025-43520 en iOS 18.7.2, por lo que 18.7.2+ queda fuera
+por diseño. A10 + iOS 17 se rechaza (la cadena cuelga el dispositivo).
+
 ### Atribuciones adicionales del proyecto 3106
 
 El hub «Funciones» y la política de compatibilidad se apoyan en los mismos

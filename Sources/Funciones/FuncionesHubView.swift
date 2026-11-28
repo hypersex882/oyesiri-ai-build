@@ -86,6 +86,12 @@ struct FuncionesHubView: View {
                 value: ExploitSupport.appGroupIdentifier ?? "sin App Group"
             )
             statusRow(title: "PARCHES", value: engine.patchSessionState)
+            if ExploitSupport.backend == .kernel {
+                statusRow(
+                    title: "KERNEL",
+                    value: state.kernelUnlocked ? "desbloqueado" : "bloqueado · pulsa DESBLOQUEAR en Aim"
+                )
+            }
             statusRow(
                 title: "CONTENEDORES",
                 value: engine.isLoadingContainers ? "buscando…" : "\(engine.containers.count) detectados"

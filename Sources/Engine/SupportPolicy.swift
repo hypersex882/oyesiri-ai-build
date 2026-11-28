@@ -29,12 +29,29 @@ enum SupportPolicy {
         ) != nil
     }
 
+    /// A10 Fusion (iPhone 7 / iPad 6/7): la cadena kernel cuelga en iOS 17.
+    static var isA10Family: Bool {
+        var family: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("hw.cpufamily", &family, &size, nil, 0) == 0 else { return false }
+        return family == 0x67CEEE93
+    }
+
     /// Backend que corresponde a esta versión de iOS y a esta firma.
     static var backendKind: SandboxBackend {
         let version = iosVersion
         let build = iosBuild
         let group = appGroupAvailable
         switch version.majorVersion {
+        case 17:
+            // iOS 17.0–17.7.x: cadena kernel (GPL). A10 + iOS 17 vetado.
+            if isA10Family { return .unsupported }
+            return version.minorVersion <= 7 ? .kernel : .unsupported
+        case 18:
+            // 18.0–18.7.1: cadena kernel. 18.7.2+ parchea las CVE del chain.
+            if version.minorVersion < 7 { return .kernel }
+            if version.minorVersion == 7 && version.patchVersion <= 1 { return .kernel }
+            return .unsupported
         case 26:
             if version.minorVersion <= 6 { return .badQuery }
             if version.minorVersion == 7 {
@@ -62,11 +79,19 @@ enum SupportPolicy {
         let version = iosVersion
         let base = "\(version.majorVersion).\(version.minorVersion)"
         switch backendKind {
+        case .kernel:
+            return "iOS \(base) · kernel (pulsa Desbloquear)"
         case .badQuery:
             return "iOS \(base) · bad_query"
         case .worseQuery:
             return "iOS \(base) · worse_query"
         case .unsupported:
+            if isA10Family && version.majorVersion == 17 {
+                return "iOS \(base) · A10 vetado para kernel"
+            }
+            if version.majorVersion == 18 && (version.minorVersion > 7 || (version.minorVersion == 7 && version.patchVersion >= 2)) {
+                return "iOS \(base) · kernel parcheado (CVE-2025-43520)"
+            }
             if version.majorVersion >= 28 {
                 return "iOS \(base) no soportado"
             }
@@ -76,7 +101,10 @@ enum SupportPolicy {
                 }
                 return "iOS \(base) sin App Group en la firma"
             }
-            return "iOS \(base) requiere cadena de kernel (no incluida)"
+            if version.majorVersion == 17 || version.majorVersion == 18 {
+                return "iOS \(base) fuera de rango verificado"
+            }
+            return "iOS \(base) no soportado"
         }
     }
 
@@ -84,9 +112,15 @@ enum SupportPolicy {
     static var rejectionReason: String? {
         let version = iosVersion
         switch backendKind {
-        case .badQuery, .worseQuery:
+        case .kernel, .badQuery, .worseQuery:
             return nil
         case .unsupported:
+            if isA10Family && version.majorVersion == 17 {
+                return "A10 + iOS 17 está vetado: la cadena kernel cuelga y reinicia el dispositivo. No actualices ni fuerces el modo kernel en este iPhone."
+            }
+            if version.majorVersion == 18 && (version.minorVersion > 7 || (version.minorVersion == 7 && version.patchVersion >= 2)) {
+                return "iOS 18.7.2+ ya no es susceptible: Apple parcheó CVE-2025-43510/CVE-2025-43520 y ningún build futuro podrá usar la cadena kernel."
+            }
             if version.majorVersion == 27 && version.minorVersion >= 3 {
                 return "iOS \(version.majorVersion).\(version.minorVersion) (\(iosBuild)) ya no es susceptible a worse_query. Hace falta un build verificado (27.3 beta 1 · 24C5037i)."
             }
@@ -94,7 +128,7 @@ enum SupportPolicy {
                 return "iOS \(version.majorVersion).\(version.minorVersion) no está verificado o no tiene App Group en la firma."
             }
             if version.majorVersion == 17 || version.majorVersion == 18 {
-                return "iOS 17/18 necesitaban la cadena de kernel de la app de referencia; JARVIS no la incluye."
+                return "iOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion) está fuera del rango verificado del kernel (17.0–17.7.x y 18.0–18.7.1)."
             }
             if version.majorVersion >= 28 {
                 return "iOS \(version.majorVersion) no está soportado por el motor."
@@ -169,12 +203,20 @@ enum SupportPolicy {
     /// Matriz de versiones verificadas para mostrar en Ajustes/Dispositivo.
     static var verifiedRanges: [(label: String, supported: Bool)] {
         [
-            ("iOS 26.0 – 26.6.1 · bad_query", true),
+            ("iOS 17 · 17.0–17.7.x · kernel", true),
+            ("iOS 18 · 18.0–18.7.1 · kernel", true),
+            ("iOS 18.7.2+ · kernel parcheado (CVE-2025-43520)", false),
+            ("iOS 26 · 26.0–26.6.1 · bad_query", true),
             ("iOS 26.7 – 26.7.2 · worse_query + App Group", true),
-            ("iOS 27.0 – 27.2.x · worse_query + App Group", true),
-            ("iOS 27.3 beta 1 (24C5037i) · worse_query", true),
-            ("iOS 27.3 beta 2+ / 27.4+ · sin acceso", false),
-            ("iOS 17/18 · requiere kernel (no incluido)", false)
+            ("iOS 27 · 27.0–27.2 · worse_query + App Group", true),
+            ("iOS 27.3 beta 1 (24C5037i)", true),
+            ("iOS 27.3 beta 2+ / 27.4+ · sin acceso", false)
         ]
+    }
+
+    /// En el backend kernel el acceso se obtiene ejecutando la cadena a mano
+    /// una vez por lanzamiento (10–30 s, el dispositivo puede congelarse).
+    static var requiresExplicitUnlock: Bool {
+        backendKind == .kernel
     }
 }

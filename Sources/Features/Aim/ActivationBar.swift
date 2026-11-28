@@ -59,12 +59,64 @@ struct ActivationBar: View {
                 Spacer(minLength: 0)
             }
 
+            if ExploitSupport.backend == .kernel {
+                kernelRow
+            }
+
             if state.activationState.isReady {
                 discardButton
             }
         }
         .padding(12)
         .glassCardBackground(cornerRadius: 14)
+    }
+
+    /// Fila exclusiva del backend kernel (iOS 17 / 18.0–18.7.1): hay que
+    /// desbloquear el motor una vez por lanzamiento antes de preparar nada.
+    private var kernelRow: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider().overlay(Tokens.separator)
+            HStack(spacing: 8) {
+                Image(systemName: state.kernelUnlocked ? "checkmark.shield.fill" : "lock.shield.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(state.kernelUnlocked ? Tokens.success : Tokens.warning)
+                Text(state.kernelUnlocked ? "KERNEL ACTIVO" : "KERNEL BLOQUEADO")
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(1.0)
+                    .foregroundStyle(state.kernelUnlocked ? Tokens.success : Tokens.warning)
+                Spacer(minLength: 0)
+                if state.kernelUnlockRunning {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Tokens.warning)
+                } else if !state.kernelUnlocked {
+                    Button {
+                        state.unlockKernel()
+                    } label: {
+                        Text(t("DESBLOQUEAR"))
+                            .font(.system(size: 10, weight: .heavy))
+                            .kerning(0.9)
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 30)
+                            .background(Tokens.buttonGradient, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text(state.kernelUnlockMessage.isEmpty
+                 ? "iOS 17/18: desbloquea el motor una vez por lanzamiento (10–30 s)."
+                 : state.kernelUnlockMessage)
+                .font(Typography.caption)
+                .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error = state.kernelUnlockError {
+                Text(error)
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// Descarta el paquete preparado sin tocar el juego (no confundir con DESACTIVAR).

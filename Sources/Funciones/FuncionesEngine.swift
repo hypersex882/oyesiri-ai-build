@@ -1079,6 +1079,13 @@ final class FuncionesEngine: ObservableObject {
             if ExploitSupport.backend == .unsupported {
                 notes.append("Este iOS no tiene backend de acceso disponible.")
             }
+            if ExploitSupport.backend == .kernel {
+                notes.append(
+                    KernelSupport.hasAccess
+                        ? "Backend kernel activo en esta sesión; el acceso se pierde al cerrar la app (vuelve a desbloquear)."
+                        : "Backend kernel: pulsa DESBLOQUEAR en Aim (una vez por lanzamiento) antes de preparar paquetes o usar archivos."
+                )
+            }
             if probe && mapCount > 0 { notes.append("Acceso y mapa de contenedores correctos.") }
             return SandboxReport(
                 generatedAt: Date(),

@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import MachO
+import ObjectiveC
 
 /// Comprobaciones de integridad del entorno y respuesta anti-tamper.
 ///
@@ -140,6 +141,9 @@ enum SecurityGuard {
         // Load commands del propio Mach-O que cargan dylibs con nombre de
         // herramienta (frida/objection/…) → misma categoría hook.dynamic.
         hookEvidence.append(contentsOf: binaryInspection.suspiciousDylibs)
+        // Métodos de clases ObjC de la app cuyo IMP vive fuera de su __TEXT
+        // (swizzling/hook genérico detectado por dirección, sin allowlist).
+        hookEvidence.append(contentsOf: swizzleEvidence)
         if !hookEvidence.isEmpty {
             signals.append(Signal(event: .dynamicHook, detail: "process-image", deterministic: false))
             evidence["hook.dynamic"] = hookEvidence
@@ -677,6 +681,10 @@ enum SecurityGuard {
         let plistExpectedHash: String?
         /// Nombres (basename) de dylibs cargadas con pinta de herramienta.
         let suspiciousDylibs: [String]
+        /// Segmentos de código (`__TEXT`, `__TEXT_EXEC`) del propio binario:
+        /// (vmaddr, vmsize). Sirven para el check genérico de IMPs. Vacío si el
+        /// parseo falla ⇒ ese check queda fail-open.
+        let mainCodeSegments: [(vmaddr: UInt64, vmsize: UInt64)]
     }
 
     private static let binaryInspection: BinaryInspection = inspectBinary()
@@ -722,6 +730,7 @@ enum SecurityGuard {
     private struct LoadCommandScan {
         let sections: [MachOSection]
         let suspiciousDylibs: [String]
+        let codeSegments: [(vmaddr: UInt64, vmsize: UInt64)]
     }
 
     /// Substrings de herramientas de volcado/hooking en load commands.
@@ -736,7 +745,8 @@ enum SecurityGuard {
         let empty = BinaryInspection(
             localTextHash: nil,
             plistExpectedHash: nil,
-            suspiciousDylibs: []
+            suspiciousDylibs: [],
+            mainCodeSegments: []
         )
         guard let executable = Bundle.main.executableURL,
               let handle = try? FileHandle(forReadingFrom: executable) else {
@@ -771,7 +781,8 @@ enum SecurityGuard {
         return BinaryInspection(
             localTextHash: localTextHash,
             plistExpectedHash: plistExpectedHash,
-            suspiciousDylibs: scan.suspiciousDylibs
+            suspiciousDylibs: scan.suspiciousDylibs,
+            mainCodeSegments: scan.codeSegments
         )
     }
 
@@ -846,6 +857,7 @@ enum SecurityGuard {
 
         var sections: [MachOSection] = []
         var suspicious: [String] = []
+        var codeSegments: [(vmaddr: UInt64, vmsize: UInt64)] = []
         var cursor = 0
         var commandIndex = 0
         while cursor + 8 <= commands.count && commandIndex < Int(ncmds) {
@@ -856,6 +868,16 @@ enum SecurityGuard {
 
             if cmd == MachOFormat.lcSegment64 && commandSize >= 72 {
                 let segment = stringField(commands, cursor + 8, length: 16)
+                // Segmentos de código de la imagen principal: su vmaddr/vmsize
+                // + slide permiten comprobar si cada IMP cae dentro del código
+                // legítimo (check genérico de swizzling).
+                if segment == "__TEXT" || segment == "__TEXT_EXEC" {
+                    let vmaddr = u64le(commands, cursor + 24) ?? 0
+                    let vmsize = u64le(commands, cursor + 32) ?? 0
+                    if vmaddr > 0, vmsize > 0, codeSegments.count < 4 {
+                        codeSegments.append((vmaddr: vmaddr, vmsize: vmsize))
+                    }
+                }
                 let sectionCount = Int(u32le(commands, cursor + 64) ?? 0)
                 var sectionCursor = cursor + 72
                 var sectionIndex = 0
@@ -904,7 +926,11 @@ enum SecurityGuard {
             commandIndex += 1
         }
         let unique = Array(Set(suspicious)).sorted()
-        return LoadCommandScan(sections: sections, suspiciousDylibs: Array(unique.prefix(6)))
+        return LoadCommandScan(
+            sections: sections,
+            suspiciousDylibs: Array(unique.prefix(6)),
+            codeSegments: codeSegments
+        )
     }
 
     /// Hash esperado que el CI inyectó en `JarvisTextSHA256` (nil si falta o
@@ -1244,6 +1270,198 @@ enum SecurityGuard {
         return mismatched
     }
 
+    // MARK: - Anti-depuración activa
+
+    /// `PT_DENY_ATTACH` de `<sys/ptrace.h>` (Swift no siempre importa la macro,
+    /// así que se define a mano).
+    private static let ptraceDenyAttach: Int32 = 31
+
+    /// Pide al kernel que mate el proceso si un depurador intenta engancharse
+    /// con ptrace. Es una capa MÁS, no una garantía: depuradores con kernel
+    /// parcheado o hardware dedicado pueden eludirla. Se llama lo antes posible
+    /// (init de la app, antes de crear la UI). Solo Release y fuera del
+    /// simulador; el resultado se ignora (best-effort).
+    static func installAntiDebugger() {
+        #if DEBUG
+        return
+        #else
+        guard !isSimulator else { return }
+        _ = ptrace(ptraceDenyAttach, 0, nil, 0)
+        #endif
+    }
+
+    // MARK: - Swizzling: IMPs fuera del código de la imagen principal
+
+    /// Evidencias de métodos cuyo IMP vive fuera de `__TEXT`/`__TEXT_EXEC` de
+    /// la app (hook/swizzling genérico, sin allowlist de nombres). Una pasada
+    /// por proceso. Fail-open: si no se puede parsear el Mach-O o enumerar
+    /// clases ⇒ vacío y no hay señal.
+    private static let swizzleEvidence: [String] = detectSwizzledMethods()
+
+    private static let maxClassesToScan = 4_000
+    private static let maxMethodsPerClass = 512
+    private static let maxTotalMethodsToScan = 50_000
+    private static let maxSwizzleEvidence = 6
+
+    /// Compara la dirección de cada IMP visible de clases ObjC DEFINIDAS en la
+    /// imagen principal contra los segmentos de código de la propia app.
+    /// Solo marca si `dladdr` atribuye el IMP a algo que no es ni la app ni el
+    /// sistema: dylib inyectada (`/var/jb/...`, Frameworks ajenos) o memoria
+    /// anónima (trampolín sin imagen).
+    private static func detectSwizzledMethods() -> [String] {
+        #if DEBUG
+        return []
+        #else
+        guard !isSimulator else { return [] }
+        let segments = binaryInspection.mainCodeSegments
+        guard !segments.isEmpty else { return [] }
+        guard let mainImageName = _dyld_get_image_name(0) else { return [] }
+        let mainImagePath = String(cString: mainImageName)
+        var count: UInt32 = 0
+        guard let classes = objc_copyClassList(&count), count > 0 else { return [] }
+        defer { free(UnsafeMutableRawPointer(classes)) }
+
+        var evidence: [String] = []
+        var images: [String] = []
+        var methodsScanned = 0
+        let classLimit = min(Int(count), maxClassesToScan)
+        var classIndex = 0
+        scanLoop: while classIndex < classLimit {
+            let cls: AnyClass = classes[classIndex]
+            classIndex += 1
+            // Solo clases definidas en la imagen principal (las dinámicas tipo
+            // NSKVONotifying_* no tienen imagen y se omiten).
+            guard let imageName = class_getImageName(cls) else { continue }
+            guard normalizedImagePath(String(cString: imageName))
+                == normalizedImagePath(mainImagePath) else { continue }
+            methodsScanned += scanSwizzledMethods(
+                of: cls,
+                isMetaClass: false,
+                mainImagePath: mainImagePath,
+                segments: segments,
+                evidence: &evidence,
+                images: &images
+            )
+            if evidence.count >= maxSwizzleEvidence { break scanLoop }
+            if methodsScanned >= maxTotalMethodsToScan { break scanLoop }
+            // Métodos de clase (metaclass).
+            if let metaClass = object_getClass(cls) {
+                methodsScanned += scanSwizzledMethods(
+                    of: metaClass,
+                    isMetaClass: true,
+                    mainImagePath: mainImagePath,
+                    segments: segments,
+                    evidence: &evidence,
+                    images: &images
+                )
+                if evidence.count >= maxSwizzleEvidence { break scanLoop }
+                if methodsScanned >= maxTotalMethodsToScan { break scanLoop }
+            }
+        }
+        for image in images where evidence.count < maxSwizzleEvidence {
+            evidence.append("img=" + image)
+        }
+        return Array(evidence.prefix(maxSwizzleEvidence))
+        #endif
+    }
+
+    /// Inspecciona los métodos de una clase/metaclase. Devuelve cuántos métodos
+    /// ha mirado (para el tope global de trabajo).
+    private static func scanSwizzledMethods(
+        of target: AnyClass,
+        isMetaClass: Bool,
+        mainImagePath: String,
+        segments: [(vmaddr: UInt64, vmsize: UInt64)],
+        evidence: inout [String],
+        images: inout [String]
+    ) -> Int {
+        guard evidence.count < maxSwizzleEvidence else { return 0 }
+        var methodCount: UInt32 = 0
+        guard let methods = class_copyMethodList(target, &methodCount) else {
+            return 0
+        }
+        defer { free(UnsafeMutableRawPointer(methods)) }
+        guard methodCount > 0 else { return 0 }
+        let limit = min(Int(methodCount), maxMethodsPerClass)
+        var scanned = 0
+        for index in 0..<limit {
+            scanned += 1
+            let method = methods[index]
+            let implementation = method_getImplementation(method)
+            let rawPointer = unsafeBitCast(implementation, to: UnsafeMutableRawPointer.self)
+            let address = canonicalCodeAddress(UInt(bitPattern: UnsafeRawPointer(rawPointer)))
+            guard address != 0 else { continue }
+            if isInMainCodeSegment(address, mainImagePath: mainImagePath, segments: segments) {
+                continue
+            }
+            guard let image = suspiciousIMPImage(address, mainImagePath: mainImagePath) else {
+                continue
+            }
+            let className = NSStringFromClass(target)
+            let selector = NSStringFromSelector(method_getName(method))
+            let prefix = isMetaClass ? "+" : "-"
+            evidence.append("\(className)\(prefix)\(selector)")
+            let component = (image as NSString).lastPathComponent
+            if !component.isEmpty {
+                images.append(String(component.prefix(40)))
+            }
+            if evidence.count >= maxSwizzleEvidence { break }
+        }
+        return scanned
+    }
+
+    /// true si la dirección cae dentro de un segmento de código de la app
+    /// (aplicando el slide de dyld de la imagen principal).
+    private static func isInMainCodeSegment(
+        _ address: UInt,
+        mainImagePath: String,
+        segments: [(vmaddr: UInt64, vmsize: UInt64)]
+    ) -> Bool {
+        _ = mainImagePath
+        let slide = UInt(bitPattern: _dyld_get_image_vmaddr_slide(0))
+        for segment in segments {
+            let start = UInt(segment.vmaddr) &+ slide
+            let end = start &+ UInt(segment.vmsize)
+            if address >= start, address < end { return true }
+        }
+        return false
+    }
+
+    /// Clasifica un IMP que no cae en el código de la app: nil = legítimo
+    /// (imagen del sistema o de la propia app); String = imagen sospechosa, o
+    /// "anon" si `dladdr` no la atribuye a ninguna imagen (trampolín/hook).
+    private static func suspiciousIMPImage(_ address: UInt, mainImagePath: String) -> String? {
+        var info = Dl_info()
+        let found = dladdr(UnsafeRawPointer(bitPattern: address), &info)
+        guard found != 0, let rawName = info.dli_fname else {
+            return "anon"
+        }
+        let path = String(cString: rawName)
+        if normalizedImagePath(path) == normalizedImagePath(mainImagePath) { return nil }
+        // Imágenes del sistema (incluye caché dyld y cryptex de WebKit).
+        if path.hasPrefix("/System/") || path.hasPrefix("/usr/lib/")
+            || path.contains("/System/Library/") || path.contains("/usr/lib/")
+            || path.contains("/private/preboot/") {
+            return nil
+        }
+        return path
+    }
+
+    /// Normaliza `/private/var/...` ↔ `/var/...` (dyld y el runtime pueden
+    /// devolver la misma imagen con o sin el prefijo `/private`).
+    private static func normalizedImagePath(_ path: String) -> String {
+        if path.hasPrefix("/private/") {
+            return String(path.dropFirst("/private".count))
+        }
+        return path
+    }
+
+    /// En iOS el espacio de usuario es de 47 bits; en arm64e los punteros
+    /// pueden venir firmados (PAC), así que se enmascaran antes de comparar.
+    private static func canonicalCodeAddress(_ address: UInt) -> UInt {
+        address & 0x0000_7FFF_FFFF_FFFF
+    }
+
     // MARK: - Kill-switch remoto
 
     private static let killSwitchLock = NSLock()
@@ -1258,14 +1476,17 @@ enum SecurityGuard {
     /// que sin sesión responde 401 y sin bloqueo cualquier otra respuesta.
     /// Cualquier fallo de red se trata como "sin bloqueo": la app nunca se
     /// bloquea por no poder preguntar.
-    static func probeRemoteKillSwitch() async -> String? {
+    /// - Parameter force: salta el throttle de 5 min (lo usa el heartbeat de
+    ///   240 s de AppState); el resto de llamadas lo respetan.
+    static func probeRemoteKillSwitch(force: Bool = false) async -> String? {
         #if DEBUG
+        _ = force
         return nil
         #else
         guard !isSimulator else { return nil }
         killSwitchLock.lock()
         let now = Date()
-        if now.timeIntervalSince(lastKillSwitchProbe) < killSwitchProbeInterval {
+        if !force, now.timeIntervalSince(lastKillSwitchProbe) < killSwitchProbeInterval {
             killSwitchLock.unlock()
             return nil
         }

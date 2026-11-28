@@ -83,9 +83,32 @@ def _sections(macho: bytes) -> tuple[list[tuple[str, str, int, int]], bytes]:
     return found, macho
 
 
+def check_mode(executable: Path, plist_path: Path) -> int:
+    """Verifica que el hash del binario coincide con JarvisTextSHA256 del plist."""
+    if "--check" in argv:
+        return check_mode(executable, plist_path)
+
+    data = executable.read_bytes()
+    sections, slice_data = _sections(data)
+    if not sections:
+        print("ERROR CHECK: no hay secciones de código", file=sys.stderr)
+        return 1
+    digest = hashlib.sha256()
+    for segname, sectname, offset, size in sections:
+        digest.update(slice_data[offset:offset + size])
+    actual = digest.hexdigest()
+    with plist_path.open("rb") as handle:
+        info = plistlib.load(handle)
+    expected = str(info.get("JarvisTextSHA256") or "").lower()
+    ok = bool(expected) and actual == expected
+    print(json.dumps({"check": "ok" if ok else "MISMATCH", "expected": expected,
+                      "actual": actual}, ensure_ascii=False))
+    return 0 if ok else 1
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 3:
-        print("uso: macho_text_hash.py <executable> <Info.plist> [--sections s1,s2;...]", file=sys.stderr)
+        print("uso: macho_text_hash.py <executable> <Info.plist> [--check] [--sections s1,s2;...]", file=sys.stderr)
         return 2
     executable = Path(argv[1])
     plist_path = Path(argv[2])

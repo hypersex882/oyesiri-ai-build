@@ -82,6 +82,11 @@ final class AppState: ObservableObject {
     private var manifestSecurityBlock = false
     /// El bloqueo remoto (kill-switch) ya se atendió en este proceso.
     private var killSwitchHandled = false
+    /// Heartbeat del kill-switch: reintenta la sonda de panic cada 240 s
+    /// mientras haya sesión y la app esté activa.
+    private var killSwitchHeartbeatTask: Task<Void, Never>?
+    private var heartbeatObservers: [NSObjectProtocol] = []
+    private static let killSwitchHeartbeatInterval: UInt64 = 240 * 1_000_000_000
 
     // MARK: - Navegación y avisos
 
@@ -170,6 +175,14 @@ final class AppState: ObservableObject {
         // Se adjunta al final: todos los campos ya están inicializados y un
         // comando externo de Siri/Atajos puede ejecutarse con seguridad.
         JarvisCommandCenter.shared.attach(self)
+        installHeartbeatObservers()
+    }
+
+    deinit {
+        killSwitchHeartbeatTask?.cancel()
+        for observer in heartbeatObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
@@ -203,6 +216,7 @@ final class AppState: ObservableObject {
         isDemoSession = false
         licenseStep = .success
         startBootSequence()
+        startKillSwitchHeartbeat()
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -588,6 +602,7 @@ final class AppState: ObservableObject {
         appendLog("Acceso concedido · servidor verificado", kind: .success)
         showToast("Acceso concedido", style: .success)
         startBootSequence()
+        startKillSwitchHeartbeat()
         scheduleActivationPrepare()
     }
 
@@ -625,6 +640,7 @@ final class AppState: ObservableObject {
 
     func signOut() {
         let current = remoteSession
+        stopKillSwitchHeartbeat()
         bootTask?.cancel()
         bootTask = nil
         showBootSequence = false
@@ -1387,6 +1403,7 @@ final class AppState: ObservableObject {
     private func applyKillSwitch(_ message: String) {
         guard !killSwitchHandled else { return }
         killSwitchHandled = true
+        stopKillSwitchHeartbeat()
         let telemetry = AudienceTelemetry.make(
             action: "killswitch",
             blockCode: "SEC-9",
@@ -1409,6 +1426,65 @@ final class AppState: ObservableObject {
         requiredUpdate = nil
         availableUpdate = nil
         securityWarning = SecurityGuard.killSwitchMessage()
+    }
+
+    // MARK: - Heartbeat del kill-switch (cada 240 s)
+
+    /// Observa primer/segundo plano para pausar el heartbeat con la app en
+    /// background (iOS suspende el proceso; no tiene sentido sondear allí).
+    private func installHeartbeatObservers() {
+        let center = NotificationCenter.default
+        heartbeatObservers.append(center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.stopKillSwitchHeartbeat()
+        })
+        heartbeatObservers.append(center.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.resumeKillSwitchHeartbeatIfNeeded()
+        })
+    }
+
+    /// Arranca el heartbeat si hay sesión válida, la app no está en demo y no
+    /// se ha aplicado ya un kill-switch. Idempotente.
+    private func startKillSwitchHeartbeat() {
+        guard killSwitchHeartbeatTask == nil,
+              !isDemoSession,
+              !killSwitchHandled,
+              isLoggedIn,
+              remoteSession != nil,
+              UIApplication.shared.applicationState == .active else { return }
+        killSwitchHeartbeatTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: Self.killSwitchHeartbeatInterval)
+                guard !Task.isCancelled else { break }
+                guard let self,
+                      self.isLoggedIn,
+                      self.remoteSession != nil,
+                      !self.killSwitchHandled else { break }
+                if let message = await SecurityGuard.probeRemoteKillSwitch(force: true) {
+                    self.applyKillSwitch(message)
+                    break
+                }
+            }
+        }
+    }
+
+    private func stopKillSwitchHeartbeat() {
+        killSwitchHeartbeatTask?.cancel()
+        killSwitchHeartbeatTask = nil
+    }
+
+    private func resumeKillSwitchHeartbeatIfNeeded() {
+        guard isLoggedIn, remoteSession != nil, !isDemoSession, !killSwitchHandled else {
+            return
+        }
+        startKillSwitchHeartbeat()
     }
 
     // MARK: - Comandos de voz

@@ -18,7 +18,7 @@ settings:
     GENERATE_INFOPLIST_FILE: "YES"
     SWIFT_OBJC_BRIDGING_HEADER: "Sources/Engine/OyeSiri-Bridging-Header.h"
     CODE_SIGN_ENTITLEMENTS: "Sources/Engine/OyeSiri.entitlements"
-    OTHER_LDFLAGS: "$(inherited) -lz"
+    OTHER_LDFLAGS: "$(inherited) -lz -Wl,-sectcreate,__RESTRICT,__restrict,/dev/null"
     STRIP_INSTALLED_PRODUCT: "YES"
     COPY_PHASE_STRIP: "YES"
     GCC_GENERATE_DEBUGGING_SYMBOLS: "NO"
@@ -69,8 +69,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.apple.mobile.MobileHouseArrest"
         PRODUCT_NAME: "OyeSiri"
-        MARKETING_VERSION: "0.3.8"
-        CURRENT_PROJECT_VERSION: "33"
+        MARKETING_VERSION: "0.3.9"
+        CURRENT_PROJECT_VERSION: "34"
         CODE_SIGN_STYLE: "Automatic"
         DEVELOPMENT_TEAM: ""
 

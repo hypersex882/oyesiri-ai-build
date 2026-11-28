@@ -50,7 +50,7 @@ struct AppShell: View {
             }
         case .skins:
             NavigationStack {
-                ComingSoonView(title: "Skins", systemImage: "tshirt.fill")
+                SkinsView()
                     .toolbar(.hidden, for: .navigationBar)
             }
         case .cofing:

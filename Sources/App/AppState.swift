@@ -929,13 +929,27 @@ final class AppState: ObservableObject {
             return
         }
 
+        // Regla de seguridad: ACTIVAR solo escribe si el paquete está PREPARADO.
+        // Si aún no lo está, solo se prepara (nada se escribe en el juego).
+        guard activationState.isReady,
+              !preparedPackages.isEmpty,
+              preparedConfigKey == activationConfigKey else {
+            appendLog("Activación bloqueada: el paquete no está PREPARADO. Se prepara ahora sin escribir en el juego.", kind: .info)
+            showToast("Preparando paquete · espera PREPARADO y pulsa ACTIVAR", style: .info)
+            scheduleActivationPrepare()
+            return
+        }
+
         Task { @MainActor [weak self] in
             guard let self else { return }
             let bgTask = self.beginPatchBackgroundTask("JarvisActivar")
             defer { self.endPatchBackgroundTask(bgTask) }
-            if self.preparedPackages.isEmpty || self.preparedConfigKey != self.activationConfigKey {
-                await self.prepareActivation(force: true)
-                guard self.activationState.isReady else { return }
+            guard !self.preparedPackages.isEmpty,
+                  self.preparedConfigKey == self.activationConfigKey,
+                  self.activationState.isReady else {
+                self.appendLog("La preparación cambió antes de activar; vuelve a intentarlo.", kind: .warning)
+                self.scheduleActivationPrepare()
+                return
             }
             let packages = self.preparedPackages
             self.activationState = .activating
@@ -956,6 +970,22 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Descarta el paquete PREPARADO sin tocar el juego.
+    /// No es DESACTIVAR: no hay nada escrito que restaurar.
+    func discardPreparation() {
+        guard activationState.isReady, !activationState.isBusy else { return }
+        prepareTask?.cancel()
+        prepareTask = nil
+        Task.detached(priority: .utility) {
+            SandboxPatchEngine.shared.discardPrepared()
+        }
+        preparedPackages = []
+        preparedConfigKey = nil
+        activationState = .inactive
+        appendLog("Preparación descartada · nada escrito en el juego", kind: .info)
+        showToast("Preparación descartada · nada escrito en el juego", style: .info)
+    }
+
     /// DESACTIVAR: restaura los originales y borra backups/journal.
     func deactivatePatches() {
         guard !activationState.isBusy else { return }
@@ -963,15 +993,7 @@ final class AppState: ObservableObject {
 
         if activationState.isReady {
             // Solo había preparación (sin escribir): se descarta.
-            prepareTask?.cancel()
-            Task.detached(priority: .utility) {
-                SandboxPatchEngine.shared.discardPrepared()
-            }
-            preparedPackages = []
-            preparedConfigKey = nil
-            activationState = .inactive
-            if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { self.appendLog("Audio desactivar: \(audioError)", kind: .warning) }
-            showToast("Preparación descartada", style: .info)
+            discardPreparation()
             return
         }
 

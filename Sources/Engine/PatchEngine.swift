@@ -1,5 +1,6 @@
 import CommonCrypto
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Paquete preparado en memoria (nunca se guarda en disco).
@@ -15,6 +16,7 @@ enum PatchEngineError: LocalizedError {
     case accessDenied
     case containerUnavailable(String)
     case containerUnavailableDetail(String)
+    case containerChanged(String)
     case unsafePath
     case alreadyActive
     case noPreparedSession
@@ -34,6 +36,8 @@ enum PatchEngineError: LocalizedError {
             return "No se encontró el contenedor de \(bundleID). ¿Está instalado el juego?"
         case .containerUnavailableDetail(let detail):
             return detail
+        case .containerChanged(let bundleID):
+            return "El contenedor de \(bundleID) cambió desde que se preparó el paquete (¿reinstalaste el juego?). Vuelve a preparar y pulsa ACTIVAR en el partido."
         case .unsafePath:
             return "El paquete contiene una ruta no segura."
         case .alreadyActive:
@@ -80,7 +84,10 @@ final class SandboxPatchEngine {
         let createdAt: Date
         let packageIDs: [UUID]
         let records: [Record]
-        let createdDirectories: [DirectoryRecord]
+        var createdDirectories: [DirectoryRecord]
+        /// Huella del contenedor (st_dev-st_ino) por bundle al preparar.
+        /// Sirve para detectar que el juego se reinstaló entre preparar y activar.
+        var containerFingerprints: [String: String]? = nil
     }
 
     private let fileManager = FileManager.default
@@ -136,56 +143,29 @@ final class SandboxPatchEngine {
         try fileManager.createDirectory(at: txnDir, withIntermediateDirectories: true)
 
         var records: [Record] = []
-        var createdDirectories: [DirectoryRecord] = []
         var leases: [(bundleID: String, handle: Int64)] = []
-        var touchedTargets: [URL] = []
+        var fingerprints: [String: String] = [:]
         defer { leases.forEach { ExploitSupport.release($0.handle) } }
 
         do {
             let bundleIDs = orderedBundleIDs(packages: packages)
             try bundleIDs.forEach { bundleID in
                 let root = try ContainerResolver.resolve(bundleID: bundleID)
-                let handle = ExploitSupport.grant(path: root.path, writable: true)
+                let handle = GrantRetry.grant(path: root.path, writable: true)
                 guard handle >= 0 || ExploitSupport.backend == .badQuery else {
                     throw PatchEngineError.accessDenied
                 }
                 leases.append((bundleID, handle))
+                fingerprints[bundleID] = containerFingerprint(root)
             }
 
+            // IMPORTANTE: la preparación NO escribe nada en el contenedor del
+            // juego. Solo resuelve rutas y copia los originales al almacén de
+            // la app. Los directorios que falten se crean al pulsar ACTIVAR.
             for package in packages {
-                for directory in package.project.directories {
-                    let root = try ContainerResolver.resolve(bundleID: directory.bundleID)
-                    let target = try safeTarget(root: root, relativePath: directory.relativePath)
-                    if !fileManager.fileExists(atPath: target.path) {
-                        let missing = missingDirectories(from: root, to: target)
-                        for url in missing {
-                            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
-                            createdDirectories.append(
-                                DirectoryRecord(
-                                    bundleID: directory.bundleID,
-                                    relativePath: relativePath(from: root, to: url)
-                                )
-                            )
-                        }
-                    }
-                }
                 for rule in package.project.rules {
                     let root = try ContainerResolver.resolve(bundleID: rule.bundleID)
                     let target = try safeTarget(root: root, relativePath: rule.relativePath)
-                    let parent = target.deletingLastPathComponent()
-                    if !fileManager.fileExists(atPath: parent.path) {
-                        let missing = missingDirectories(from: root, to: parent)
-                        for directory in missing {
-                            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-                            createdDirectories.append(
-                                DirectoryRecord(
-                                    bundleID: rule.bundleID,
-                                    relativePath: relativePath(from: root, to: directory)
-                                )
-                            )
-                        }
-                    }
-
                     let existed = fileManager.fileExists(atPath: target.path)
                     var backupName: String?
                     var originalSHA: String?
@@ -210,27 +190,28 @@ final class SandboxPatchEngine {
                             replacementSHA256: Self.sha256(rule.replacementData)
                         )
                     )
-                    touchedTargets.append(target)
                 }
             }
 
             let journal = Journal(
-                schemaVersion: 1,
+                schemaVersion: 2,
                 transactionID: transactionID,
                 status: "prepared",
                 createdAt: Date(),
                 packageIDs: packages.map(\.project.id),
                 records: records,
-                createdDirectories: createdDirectories
+                createdDirectories: [],
+                containerFingerprints: fingerprints
             )
             try writeJournal(journal)
         } catch {
-            cleanup(txnDir: txnDir, touchedTargets: touchedTargets, createdDirectories: createdDirectories)
+            cleanup(txnDir: txnDir, createdDirectories: [])
             throw error
         }
     }
 
     /// Aplica los reemplazos ya preparados. Rápido (solo escrituras).
+    /// Los directorios que falten se crean aquí, no en la preparación.
     func activatePrepared(packages: [PreparedPatchPackage]) throws {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -251,22 +232,83 @@ final class SandboxPatchEngine {
         var written: [Record] = []
         defer { leases.forEach { ExploitSupport.release($0.handle) } }
         do {
-            for bundleID in Set(journal.records.map(\.bundleID)) {
+            // 1) El contenedor debe ser el mismo que se preparó.
+            if let fingerprints = journal.containerFingerprints, !fingerprints.isEmpty {
+                for (bundleID, expected) in fingerprints {
+                    let root = try ContainerResolver.resolve(bundleID: bundleID)
+                    if containerFingerprint(root) != expected {
+                        throw PatchEngineError.containerChanged(bundleID)
+                    }
+                }
+            }
+
+            // 2) Accesso por contenedor con reintento de caché/tokens.
+            for bundleID in Set(journal.records.map(\.bundleID)).sorted() {
                 let root = try ContainerResolver.resolve(bundleID: bundleID)
-                let handle = ExploitSupport.grant(path: root.path, writable: true)
+                let handle = GrantRetry.grant(path: root.path, writable: true)
                 guard handle >= 0 || ExploitSupport.backend == .badQuery else {
                     throw PatchEngineError.accessDenied
                 }
                 leases.append((bundleID, handle))
             }
 
+            // 3) Directorios que falten: se crean ahora y quedan en el journal
+            //    para poder borrarlos al restaurar.
+            var created: [DirectoryRecord] = []
+            for package in packages {
+                for directory in package.project.directories {
+                    let root = try ContainerResolver.resolve(bundleID: directory.bundleID)
+                    let target = try safeTarget(root: root, relativePath: directory.relativePath)
+                    if !fileManager.fileExists(atPath: target.path) {
+                        for url in missingDirectories(from: root, to: target) {
+                            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+                            created.append(
+                                DirectoryRecord(
+                                    bundleID: directory.bundleID,
+                                    relativePath: relativePath(from: root, to: url)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            for record in journal.records {
+                let root = try ContainerResolver.resolve(bundleID: record.bundleID)
+                let target = try safeTarget(root: root, relativePath: record.relativePath)
+                let parent = target.deletingLastPathComponent()
+                if !fileManager.fileExists(atPath: parent.path) {
+                    for url in missingDirectories(from: root, to: parent) {
+                        try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+                        created.append(
+                            DirectoryRecord(
+                                bundleID: record.bundleID,
+                                relativePath: relativePath(from: root, to: url)
+                            )
+                        )
+                    }
+                }
+            }
+            if !created.isEmpty {
+                journal.createdDirectories = created
+                try writeJournal(journal)
+            }
+
+            // 4) Escritura in-place verificada, con grant del directorio destino
+            //    y un reintento ante EPERM/EACCES.
             for record in journal.records {
                 guard let rule = rules[record.ruleID] else {
                     throw PatchEngineError.invalidPackage
                 }
                 let root = try ContainerResolver.resolve(bundleID: record.bundleID)
                 let target = try safeTarget(root: root, relativePath: record.relativePath)
-                try writeReplacement(rule.replacementData, to: target)
+                let parentHandle = GrantRetry.grant(
+                    path: target.deletingLastPathComponent().path,
+                    writable: true
+                )
+                defer { if parentHandle >= 0 { ExploitSupport.release(parentHandle) } }
+                try GrantRetry.retryWrite {
+                    try writeReplacement(rule.replacementData, to: target)
+                }
                 let verify = try Data(contentsOf: target, options: .mappedIfSafe)
                 guard Self.sha256(verify) == record.replacementSHA256 else {
                     throw PatchEngineError.writeFailed("verificación fallida")
@@ -293,7 +335,7 @@ final class SandboxPatchEngine {
         do {
             for bundleID in Set(journal.records.map(\.bundleID)) {
                 let root = try ContainerResolver.resolve(bundleID: bundleID)
-                let handle = ExploitSupport.grant(path: root.path, writable: true)
+                let handle = GrantRetry.grant(path: root.path, writable: true)
                 if handle >= 0 || ExploitSupport.backend == .badQuery {
                     leases.append((bundleID, handle))
                 }
@@ -309,7 +351,14 @@ final class SandboxPatchEngine {
                             .appendingPathComponent(journal.transactionID.uuidString, isDirectory: true)
                             .appendingPathComponent(backup)
                         let data = try Data(contentsOf: backupURL, options: .mappedIfSafe)
-                        try writeReplacement(data, to: target)
+                        let parentHandle = GrantRetry.grant(
+                            path: target.deletingLastPathComponent().path,
+                            writable: true
+                        )
+                        defer { if parentHandle >= 0 { ExploitSupport.release(parentHandle) } }
+                        try GrantRetry.retryWrite {
+                            try writeReplacement(data, to: target)
+                        }
                         if let expected = record.originalSHA256 {
                             let check = try Data(contentsOf: target, options: .mappedIfSafe)
                             if Self.sha256(check) != expected {
@@ -359,13 +408,22 @@ final class SandboxPatchEngine {
 
     // MARK: - Escritura / rollback
 
+    /// Escritura in-place (sin archivo temporal ni rename en el contenedor del
+    /// juego). Si el filesystem la rechaza, cae al modo atómico.
     private func writeReplacement(_ data: Data, to target: URL) throws {
         do {
-            try data.write(to: target, options: .atomic)
-        } catch {
-            // Falló el rename atómico (token raro): intento directo.
             try data.write(to: target, options: [])
+        } catch {
+            try data.write(to: target, options: .atomic)
         }
+    }
+
+    /// Huella estable del contenedor: dispositivo + inodo. Detecta reinstalaciones
+    /// entre la preparación y la activación.
+    private func containerFingerprint(_ root: URL) -> String {
+        var info = stat()
+        guard stat(root.path, &info) == 0 else { return "unknown" }
+        return "\(info.st_dev)-\(info.st_ino)"
     }
 
     private func rollback(records: [Record], journal: Journal) {
@@ -385,11 +443,8 @@ final class SandboxPatchEngine {
         try? fileManager.removeItem(at: journalURL)
     }
 
-    private func cleanup(txnDir: URL, touchedTargets: [URL], createdDirectories: [DirectoryRecord]) {
+    private func cleanup(txnDir: URL, createdDirectories: [DirectoryRecord]) {
         removeCreatedDirectories(createdDirectories)
-        for target in touchedTargets where fileManager.fileExists(atPath: target.path) {
-            // No borrar originales: solo se llama antes de escribir.
-        }
         try? fileManager.removeItem(at: txnDir)
         try? fileManager.removeItem(at: journalURL)
     }

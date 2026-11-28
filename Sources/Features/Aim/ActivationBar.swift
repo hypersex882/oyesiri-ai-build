@@ -10,7 +10,8 @@ struct ActivationBar: View {
 
     private var stateColor: Color {
         switch state.activationState {
-        case .active, .ready: return Tokens.success
+        case .active: return Tokens.success
+        case .ready: return Tokens.warning
         case .failed, .unsupported: return Tokens.danger
         case .preparing, .activating, .deactivating: return Tokens.warning
         case .inactive: return Tokens.textTertiary
@@ -25,6 +26,11 @@ struct ActivationBar: View {
         case .preparing, .activating, .deactivating: return "arrow.triangle.2.circlepath"
         case .inactive: return "circle"
         }
+    }
+
+    /// Solo se puede desactivar lo que de verdad está escrito en el juego.
+    private var canDeactivate: Bool {
+        state.activationState == .active
     }
 
     var body: some View {
@@ -52,9 +58,39 @@ struct ActivationBar: View {
                 }
                 Spacer(minLength: 0)
             }
+
+            if state.activationState.isReady {
+                discardButton
+            }
         }
         .padding(12)
         .glassCardBackground(cornerRadius: 14)
+    }
+
+    /// Descarta el paquete preparado sin tocar el juego (no confundir con DESACTIVAR).
+    private var discardButton: some View {
+        Button {
+            state.discardPreparation()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "xmark.circle")
+                    .font(.system(size: 10, weight: .bold))
+                Text(t("DESCARTAR"))
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(1.0)
+            }
+            .foregroundStyle(Tokens.textSecondary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 34)
+            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Tokens.stroke, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t("Descartar preparación"))
     }
 
     private var activateButton: some View {
@@ -110,8 +146,8 @@ struct ActivationBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(state.activationState.isBusy || state.activationState == .inactive)
-        .opacity(state.activationState == .inactive ? 0.5 : 1)
+        .disabled(!canDeactivate || state.activationState.isBusy)
+        .opacity(canDeactivate ? 1 : 0.45)
     }
 
     private var voiceButton: some View {

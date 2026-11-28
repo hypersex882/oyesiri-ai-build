@@ -121,6 +121,12 @@ enum L10n {
         "Aplicado en el servidor": "Applied on the server",
         "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "Processed on the Studio server. No patches or files are stored on the device.",
         "Cerrar sesión": "Sign out"
+        // Funciones · estados de preparación
+        "Juego original. Elige Aim o Holo: el paquete se prepara, pero nada se escribe hasta pulsar ACTIVAR en el 40%.": "Original game. Pick Aim or Holo: the package is prepared, but nothing is written until you press ACTIVATE at 40%.",
+        "Generando el paquete en el servidor y respaldando originales. No se escribe nada en el juego.": "Generating the package on the server and backing up originals. Nothing is written to the game.",
+        "Paquete listo en memoria: NO se ha escrito nada en el juego. Pulsa ACTIVAR en el 40%.": "Package ready in memory: NOTHING has been written to the game. Press ACTIVATE at 40%.",
+        "DESCARTAR": "DISCARD",
+        "Preparación descartada · nada escrito en el juego": "Preparation discarded · nothing written to the game",
     ]
 
     // MARK: - Vietnamese
@@ -224,6 +230,12 @@ enum L10n {
         "Aplicado en el servidor": "Đã áp dụng trên máy chủ",
         "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "Xử lý trên máy chủ Estudio. Không lưu patch hay tệp trên thiết bị.",
         "Cerrar sesión": "Đăng xuất"
+        // Funciones · estados de preparación
+        "Juego original. Elige Aim o Holo: el paquete se prepara, pero nada se escribe hasta pulsar ACTIVAR en el 40%.": "Game gốc. Chọn Aim hoặc Holo: gói được chuẩn bị, nhưng chưa ghi gì cho đến khi nhấn KÍCH HOẠT ở 40%.",
+        "Generando el paquete en el servidor y respaldando originales. No se escribe nada en el juego.": "Đang tạo gói trên máy chủ và sao lưu bản gốc. Không ghi gì vào game.",
+        "Paquete listo en memoria: NO se ha escrito nada en el juego. Pulsa ACTIVAR en el 40%.": "Gói đã sẵn sàng trong bộ nhớ: CHƯA ghi gì vào game. Nhấn KÍCH HOẠT ở 40%.",
+        "DESCARTAR": "HỦY",
+        "Preparación descartada · nada escrito en el juego": "Đã hủy chuẩn bị · không ghi gì vào game",
     ]
 
     // MARK: - Chinese (Simplified)
@@ -327,6 +339,12 @@ enum L10n {
         "Aplicado en el servidor": "已在服务器应用",
         "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "在 Estudio 服务器处理。设备上不存储补丁或文件。",
         "Cerrar sesión": "退出登录"
+        // Funciones · estados de preparación
+        "Juego original. Elige Aim o Holo: el paquete se prepara, pero nada se escribe hasta pulsar ACTIVAR en el 40%.": "游戏原状。选择 Aim 或 Holo：补丁包会准备好，但在 40% 时按激活前不会写入任何内容。",
+        "Generando el paquete en el servidor y respaldando originales. No se escribe nada en el juego.": "正在服务器生成补丁包并备份原文件。不会向游戏写入任何内容。",
+        "Paquete listo en memoria: NO se ha escrito nada en el juego. Pulsa ACTIVAR en el 40%.": "补丁包已在内存中准备就绪：尚未向游戏写入任何内容。请在 40% 时按激活。",
+        "DESCARTAR": "丢弃",
+        "Preparación descartada · nada escrito en el juego": "已丢弃准备 · 未向游戏写入任何内容",
     ]
 
     // MARK: - Portuguese (Brazil)
@@ -430,5 +448,11 @@ enum L10n {
         "Aplicado en el servidor": "Aplicado no servidor",
         "Procesado en el servidor del Estudio. No se almacenan parches ni archivos en el dispositivo.": "Processado no servidor do Estudio. Nenhum patch ou arquivo é armazenado no dispositivo.",
         "Cerrar sesión": "Sair"
+        // Funciones · estados de preparación
+        "Juego original. Elige Aim o Holo: el paquete se prepara, pero nada se escribe hasta pulsar ACTIVAR en el 40%.": "Jogo original. Escolha Aim ou Holo: o pacote é preparado, mas nada é escrito até pressionar ATIVAR em 40%.",
+        "Generando el paquete en el servidor y respaldando originales. No se escribe nada en el juego.": "Gerando o pacote no servidor e salvando os originais. Nada é escrito no jogo.",
+        "Paquete listo en memoria: NO se ha escrito nada en el juego. Pulsa ACTIVAR en el 40%.": "Pacote pronto em memória: NADA foi escrito no jogo. Pressione ATIVAR em 40%.",
+        "DESCARTAR": "DESCARTAR",
+        "Preparación descartada · nada escrito en el juego": "Preparação descartada · nada escrito no jogo",
     ]
 }

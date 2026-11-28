@@ -33,6 +33,7 @@ struct DiagnosticoView: View {
             .padding(.bottom, 108)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .navigationTitle("Diagnóstico")
         .navigationBarTitleDisplayMode(.inline)
         .task { await engine.runDiagnostics() }

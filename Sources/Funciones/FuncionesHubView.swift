@@ -1,11 +1,22 @@
 import SwiftUI
 
+/// Rutas empujadas desde el hub de Funciones.
+enum FuncionesRoute: String, Identifiable, Hashable {
+    case dispositivo
+    case diagnostico
+    case limpiador
+    case paquetes
+
+    var id: String { rawValue }
+}
+
 /// Pestaña «Funciones»: herramientas reales sobre el motor de JARVIS.
 /// Se ha dejado solo lo útil y seguro: estado del dispositivo, diagnóstico del
 /// motor, limpiador de caché y paquetes `.3106`.
 struct FuncionesHubView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
+    @State private var route: FuncionesRoute?
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -28,6 +39,17 @@ struct FuncionesHubView: View {
             .padding(.top, 10)
             .padding(.bottom, 108)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity)
+        .clipShape(Rectangle())
+        .navigationDestination(item: $route) { destino in
+            switch destino {
+            case .dispositivo: DispositivoView()
+            case .diagnostico: DiagnosticoView()
+            case .limpiador: LimpiadorView()
+            case .paquetes: PaquetesView()
+            }
         }
         .task {
             engine.refreshAll()
@@ -69,7 +91,9 @@ struct FuncionesHubView: View {
                 Text(engine.assessment.headline)
                     .font(.system(size: 20, weight: .heavy))
                     .foregroundStyle(engine.assessment.supported ? Tokens.success : Tokens.danger)
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 6)
                 StatusPill(
                     text: engine.assessment.backendLabel.uppercased(),
                     kind: engine.assessment.supported ? .ok : .bad
@@ -89,7 +113,7 @@ struct FuncionesHubView: View {
             if ExploitSupport.backend == .kernel {
                 statusRow(
                     title: "KERNEL",
-                    value: state.kernelUnlocked ? "desbloqueado" : "bloqueado · pulsa DESBLOQUEAR en Aim"
+                    value: state.kernelUnlocked ? "desbloqueado" : "bloqueado · DESBLOQUEAR en Aim"
                 )
             }
             statusRow(
@@ -102,11 +126,13 @@ struct FuncionesHubView: View {
             )
         }
         .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tokens.surface, in: RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous)
                 .strokeBorder(Tokens.stroke, lineWidth: 1)
         )
+        .clipShape(RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous))
     }
 
     private func statusRow(title: String, value: String) -> some View {
@@ -129,46 +155,58 @@ struct FuncionesHubView: View {
 
     private var gridSystem: some View {
         LazyVGrid(columns: columns, spacing: 12) {
-            NavigationLink { DispositivoView() } label: {
-                FuncionesTile(
-                    icon: "iphone",
-                    title: "Dispositivo",
-                    subtitle: "Modelo, iOS y compatibilidad",
-                    tint: Tokens.accentHi
-                )
-            }
-            NavigationLink { DiagnosticoView() } label: {
-                FuncionesTile(
-                    icon: "stethoscope",
-                    title: "Diagnóstico",
-                    subtitle: "Acceso, journal y reparación",
-                    tint: Tokens.warning
-                )
-            }
+            tileButton(
+                route: .dispositivo,
+                icon: "iphone",
+                title: "Dispositivo",
+                subtitle: "Modelo, iOS y compatibilidad",
+                tint: Tokens.accentHi
+            )
+            tileButton(
+                route: .diagnostico,
+                icon: "stethoscope",
+                title: "Diagnóstico",
+                subtitle: "Acceso, journal y reparación",
+                tint: Tokens.warning
+            )
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
     }
 
     private var gridTools: some View {
         LazyVGrid(columns: columns, spacing: 12) {
-            NavigationLink { LimpiadorView() } label: {
-                FuncionesTile(
-                    icon: "sparkles",
-                    title: "Limpiador",
-                    subtitle: "Caché y temporales",
-                    tint: Tokens.success
-                )
-            }
-            NavigationLink { PaquetesView() } label: {
-                FuncionesTile(
-                    icon: "shippingbox.fill",
-                    title: "Paquetes .3106",
-                    subtitle: "Importa, aplica y restaura",
-                    tint: Tokens.accentHi
-                )
-            }
+            tileButton(
+                route: .limpiador,
+                icon: "sparkles",
+                title: "Limpiador",
+                subtitle: "Caché y temporales",
+                tint: Tokens.success
+            )
+            tileButton(
+                route: .paquetes,
+                icon: "shippingbox.fill",
+                title: "Paquetes .3106",
+                subtitle: "Importa, aplica y restaura",
+                tint: Tokens.accentHi
+            )
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func tileButton(
+        route destino: FuncionesRoute,
+        icon: String,
+        title: String,
+        subtitle: String,
+        tint: Color
+    ) -> some View {
+        Button {
+            route = destino
+        } label: {
+            FuncionesTile(icon: icon, title: title, subtitle: subtitle, tint: tint)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     // MARK: - Nota y pie
@@ -224,6 +262,8 @@ struct FuncionesTile: View {
             Text(title)
                 .font(Typography.cardTitle)
                 .foregroundStyle(Tokens.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(subtitle)
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textSecondary)
@@ -237,5 +277,6 @@ struct FuncionesTile: View {
             RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous)
                 .strokeBorder(Tokens.stroke, lineWidth: 1)
         )
+        .clipShape(RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous))
     }
 }

@@ -50,6 +50,7 @@ struct DispositivoView: View {
             .padding(.bottom, 108)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .navigationTitle("Dispositivo")
         .navigationBarTitleDisplayMode(.inline)
         .task { engine.refreshAll() }

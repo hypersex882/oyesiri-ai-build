@@ -13,7 +13,7 @@ struct PaquetesView: View {
     @State private var showConfirmation = false
 
     var body: some View {
-        ScrollView {
+        ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: Tokens.sectionSpacing) {
                 header
                 if let actionError {
@@ -38,6 +38,7 @@ struct PaquetesView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
         .navigationTitle("Paquetes")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

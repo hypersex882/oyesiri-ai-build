@@ -152,3 +152,31 @@ En `Sources/Core/Remote/RemoteConfig.swift`:
 2. Escribe una clave real `Hyp-...` del panel.
 3. La app pide `/api/challenge`, resuelve el PoW, autentica en `/api/auth` y entra.
 4. Cualquier error del servidor se muestra en el login con el mensaje devuelto.
+
+---
+
+## 7. Free Fire · perfil y outfit 3D (0.4.6)
+
+Tras licencia+UDID, el login pide el **UID de Free Fire** y la región (sg, ind, r). La app envía:
+POST /api/ff/link {uid, region} con la sesión del Estudio (cookie __Host-ipa_session, __Host-ipa_device,
+x-csrf y firma de dispositivo, igual que las rutas AIM/Holo). Respuesta:
+`json
+{ ok: true, uid: 11807385, region: br, nickname: …, avatar_id: 102000015,
+  clothes: [{id:204055013,type:bottom,name:null,image_url:/api/ff/image?itemID=204055013}],
+  outfit_available: true, glb_url: https://estudio.hypersexresellers.com/api/ff/outfit.glb,
+  glb_sha256: …, glb_size: 582464, demo: false }
+`
+- POST /api/ff/outfit (o GET /api/ff/outfit) devuelve la tarjeta con el descriptor del GLB.
+- GET /api/ff/outfit.glb sirve el GLB **con la misma autenticación de sesión** (la app lo descarga con su
+  cliente autenticado, no con URLSession anónima). Si no hay GLB para esa combinación:
+  404 catalog_pending (la app cae al personaje actual).
+- Errores: f_api_not_configured / f_unavailable → la app ofrece «Entrar sin outfit»; invalid_uid,
+  uid_not_found, 
+egion_invalid → bloquean el paso hasta corregir; 
+ate_limited → reintento.
+- La **API key** de Free Fire API Hub se configura solo en el servidor (FF_API_KEY o endpoint owner
+  /api/admin/ff/config); la app nunca la recibe.
+- **Modo demo** (FF_DEMO=1/config demo:true): sin key, el servidor devuelve perfil DEMO y un GLB real
+  de demostración; la app lo marca con el chip DEMO.
+- Detalle de arquitectura y roadmap del catálogo exacto: nalisis-afs-2026-11-28/11-PREVIEW-3D-OUTFIT.md.
+

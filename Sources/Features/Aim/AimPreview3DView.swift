@@ -17,6 +17,11 @@ enum AimEnterprisePalette {
 struct AimPreview3DView: UIViewRepresentable {
     var aim: AimType
     var tracker: AimZoneTracker?
+    /// GLB del outfit ya verificado y cacheado. `nil` = personaje actual
+    /// (OBJ del bundle o procedural de emergencia).
+    var characterURL: URL?
+    /// Cambia cuando `characterURL` cambia de verdad (lo emite `OutfitViewModel`).
+    var characterRevision: Int = 0
 
     func makeCoordinator() -> Coordinator {
         Coordinator(tracker: tracker)
@@ -39,6 +44,7 @@ struct AimPreview3DView: UIViewRepresentable {
 
     func updateUIView(_ uiView: SCNView, context: Context) {
         context.coordinator.setAim(aim)
+        context.coordinator.setCharacter(url: characterURL, revision: characterRevision)
     }
 
     // MARK: - Escena
@@ -52,13 +58,42 @@ struct AimPreview3DView: UIViewRepresentable {
         private let shotRingA = SCNNode()
         private let shotRingB = SCNNode()
         private let dragKey = "drag"
-        private var loadedRealModel = false
         private var hasFired = false
         private var currentAim: AimType?
         private var zoneAnchors: [AimType: SCNNode] = [:]
         private var lastProjection: TimeInterval = 0
         weak var view: SCNView?
         private let tracker: AimZoneTracker?
+
+        // MARK: Personaje intercambiable (outfit FF)
+
+        /// Contenedor del personaje instalado ahora mismo (hijo 0 del pivote).
+        private var characterNode: SCNNode?
+        /// Última revisión aplicada; 0 = personaje por defecto del `build()`.
+        private var characterRevision: Int = 0
+        private var characterLoadTask: Task<Void, Never>?
+        /// Descarta resultados de cargas obsoletas (GLB lento que llega tarde).
+        private var characterGeneration: Int = 0
+        /// Hook opcional para avisar de un GLB corrupto sin romper el preview.
+        var onCharacterLoadFailure: ((Error) -> Void)?
+
+        /// Personaje y cómo debe normalizarse. El GLB viaja como `LoadedModel`
+        /// para aprovechar sus bounds ya calculados en background (A-FF2).
+        private enum CharacterAsset {
+            case glb(GLBSceneLoader.LoadedModel, GLBSceneLoader.PreviewNormalization?)
+            case mesh(SCNNode)
+            case procedural(SCNNode)
+        }
+
+        /// La carga del GLB ocurre fuera del main actor: `LoadedModel` contiene
+        /// un `SCNNode` que aún no está en ninguna escena, así que se transporta
+        /// en una caja `@unchecked Sendable` y se instala después en main.
+        private struct GLBLoadBox: @unchecked Sendable {
+            let model: GLBSceneLoader.LoadedModel
+            /// Calculada en el `Task.detached` junto al parseo; en main solo se
+            /// aplica al contenedor (A-FF2).
+            let normalization: GLBSceneLoader.PreviewNormalization?
+        }
 
         init(tracker: AimZoneTracker?) {
             self.tracker = tracker
@@ -120,8 +155,7 @@ struct AimPreview3DView: UIViewRepresentable {
 
             scene.rootNode.addChildNode(makeStage())
 
-            let character = loadCharacter() ?? makeFallbackCharacter()
-            characterPivot.addChildNode(character)
+            installCharacter(defaultCharacter(), animated: false)
             characterPivot.addChildNode(makeCrosshair())
             characterPivot.runAction(levitateAction())
             scene.rootNode.addChildNode(characterPivot)
@@ -141,21 +175,20 @@ struct AimPreview3DView: UIViewRepresentable {
 
         // MARK: Personaje real
 
-        private func loadCharacter() -> SCNNode? {
-            guard let holder = CharacterModelLoader.load() else { return nil }
-            let (minBox, maxBox) = holder.boundingBox
-            let height = CGFloat(maxBox.y - minBox.y)
-            guard height > 0.001 else { return nil }
-            let scale = 2.05 / height
-            holder.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
-            holder.position = SCNVector3(
-                -(minBox.x + maxBox.x) / 2 * Float(scale),
-                -minBox.y * Float(scale),
-                -(minBox.z + maxBox.z) / 2 * Float(scale)
-            )
-            holder.eulerAngles = SCNVector3(0, 0, 0)
-            loadedRealModel = true
-            return holder
+        /// Personaje por defecto: OBJ del bundle si está empaquetado y, si no,
+        /// el procedural de siempre (`Resources/Character/**` está excluido en
+        /// `project.yml`, así que en la IPA se usa el procedural).
+        private func defaultCharacter() -> CharacterAsset {
+            if let node = loadCharacterNode() {
+                return .mesh(node)
+            }
+            return .procedural(makeFallbackCharacter())
+        }
+
+        /// Devuelve la malla **sin normalizar**: la escala/posición las aplica
+        /// `CharacterNodeFactory` una sola vez al instalar.
+        private func loadCharacterNode() -> SCNNode? {
+            CharacterModelLoader.load()
         }
 
         private func makeFallbackCharacter() -> SCNNode {
@@ -177,6 +210,92 @@ struct AimPreview3DView: UIViewRepresentable {
             headNode.position = SCNVector3(0, 1.86, 0)
             node.addChildNode(headNode)
             return node
+        }
+
+        // MARK: Intercambio de personaje (outfit Free Fire)
+
+        /// Instala un personaje normalizado como hijo 0 del pivote (detrás de la
+        /// mira, el flash y las anclas). El anterior solo se elimina cuando el
+        /// nuevo ya está dentro: la escena nunca se queda vacía.
+        private func installCharacter(_ asset: CharacterAsset, animated: Bool = true) {
+            let container: SCNNode
+            switch asset {
+            case .glb(let model, let normalization):
+                // A-FF2: escala/posición calculadas en background con los
+                // bounds ya parseados; main solo las aplica. No clona ni
+                // recorre vértices.
+                container = CharacterNodeFactory.normalizedContainer(
+                    for: model,
+                    normalization: normalization
+                )
+            case .mesh(let node):
+                container = CharacterNodeFactory.normalizedContainer(for: node, kind: .mesh)
+            case .procedural(let node):
+                container = CharacterNodeFactory.normalizedContainer(
+                    for: node,
+                    kind: .procedural
+                )
+            }
+            container.opacity = animated ? 0 : 1
+            let previous = characterNode
+            characterPivot.insertChild(container, at: 0)
+            characterNode = container
+
+            guard animated else {
+                previous?.removeFromParentNode()
+                return
+            }
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.28
+            previous?.opacity = 0
+            container.opacity = 1
+            SCNTransaction.commit()
+            previous?.runAction(.sequence([.wait(duration: 0.32), .removeFromParentNode()]))
+        }
+
+        /// API que llama `updateUIView`. `revision` solo cambia cuando cambia de
+        /// verdad el GLB, así que aquí no se recarga nada si no hace falta.
+        func setCharacter(url: URL?, revision: Int) {
+            guard revision != characterRevision else { return }
+            characterRevision = revision
+            characterGeneration += 1
+            let generation = characterGeneration
+            characterLoadTask?.cancel()
+
+            guard let url else {
+                // Sin outfit: se vuelve al personaje actual.
+                characterLoadTask = nil
+                installCharacter(defaultCharacter())
+                return
+            }
+
+            characterLoadTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    // Parseo fuera del main: el `SCNNode` aún no está en
+                    // ninguna escena y `LoadedModel` trae los bounds ya
+                    // calculados (A-FF2), así que instalar aquí es O(1).
+                    let box = try await Task.detached(priority: .userInitiated) {
+                        let model = try GLBSceneLoader.load(url: url)
+                        let normalization = GLBSceneLoader.previewNormalization(
+                            minBounds: model.minBounds,
+                            maxBounds: model.maxBounds
+                        )
+                        return GLBLoadBox(model: model, normalization: normalization)
+                    }.value
+                    try Task.checkCancellation()
+                    guard generation == self.characterGeneration else { return }
+                    self.installCharacter(.glb(box.model, box.normalization))
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard generation == self.characterGeneration else { return }
+                    // GLB corrupto o ilegible: fallback silencioso al personaje
+                    // actual. El chip de estado ya avisa del fallo.
+                    self.installCharacter(self.defaultCharacter())
+                    self.onCharacterLoadFailure?(error)
+                }
+            }
         }
 
         // MARK: Escenario y efectos

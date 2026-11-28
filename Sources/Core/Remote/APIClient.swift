@@ -8,6 +8,21 @@ struct APIResponse {
     let data: Data
     let status: Int
     let cookies: [String: String]
+    /// `Content-Type` de la respuesta. Los GET binarios (GLB) lo usan para
+    /// rechazar un cuerpo JSON/HTML servido con estado 200 (WAF, error proxy).
+    let contentType: String?
+
+    init(
+        data: Data,
+        status: Int,
+        cookies: [String: String],
+        contentType: String? = nil
+    ) {
+        self.data = data
+        self.status = status
+        self.cookies = cookies
+        self.contentType = contentType
+    }
 
     func jsonDictionary() -> [String: Any]? {
         (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -18,13 +33,25 @@ struct APIResponse {
 /// - HTTPS obligatorio, caché desactivada y sesión efímera.
 /// - Cookies de sesión leídas de la respuesta y gestionadas por la app (Keychain).
 /// - Certificate pinning opcional (SPKI SHA-256) sin bloquear si no hay pines.
+///
+/// Todas las peticiones —JSON y binarias— pasan por `makeRequest`, así que
+/// comparten exactamente el mismo pipeline de autenticación: cookies
+/// `__Host-ipa_session`/`__Host-ipa_device`, `X-Device-Id`, firma P-256
+/// (`X-Jarvis-Signature`/timestamp/nonce), `Origin`/`Referer`, allowlist de
+/// host, sin redirects, timeout y pinning.
 final class APIClient: NSObject, URLSessionDelegate {
     static let shared = APIClient()
+
+    /// `Accept` de los endpoints JSON (comportamiento histórico).
+    static let jsonAccept = "application/json, text/plain, */*"
+    /// `Accept` de los binarios del outfit. El servidor responde
+    /// `model/gltf-binary`; se tolera `application/octet-stream`.
+    static let binaryAccept = "model/gltf-binary, application/octet-stream;q=0.9, */*;q=0.1"
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = RemoteConfig.requestTimeout
-        config.timeoutIntervalForResource = RemoteConfig.requestTimeout + 12
+        config.timeoutIntervalForResource = RemoteConfig.resourceTimeout
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
         // Endurecimiento anti-MITM: la app gestiona sus cookies en Keychain, no
@@ -43,53 +70,212 @@ final class APIClient: NSObject, URLSessionDelegate {
         super.init()
     }
 
-    // MARK: - Peticiones
+    // MARK: - Peticiones JSON
 
     func get(
         path: String,
         cookies: [String: String] = [:],
         query: [String: String] = [:]
     ) async throws -> APIResponse {
-        var components = URLComponents(
-            url: RemoteConfig.studioBase.appendingPathComponent(path),
-            resolvingAgainstBaseURL: false
+        let items = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let url = try makeURL(path: path, queryItems: items)
+        return try await perform(
+            url: url,
+            method: "GET",
+            body: nil,
+            cookies: cookies,
+            csrf: nil,
+            accept: Self.jsonAccept,
+            timeout: nil
         )
-        if !query.isEmpty {
-            components?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
-        }
-        guard let url = components?.url else {
-            throw RemoteError(code: .badResponse, message: "URL del servidor no válida.")
-        }
-        return try await perform(url: url, method: "GET", body: nil, cookies: cookies, csrf: nil)
     }
 
     func post(
         path: String,
         payload: [String: Any],
         cookies: [String: String] = [:],
-        csrf: String? = nil
+        csrf: String? = nil,
+        timeout: TimeInterval? = nil
     ) async throws -> APIResponse {
-        let url = RemoteConfig.studioBase.appendingPathComponent(path)
+        let url = try makeURL(path: path, queryItems: [])
         let body = try JSONSerialization.data(withJSONObject: payload, options: [])
-        return try await perform(url: url, method: "POST", body: body, cookies: cookies, csrf: csrf)
+        return try await perform(
+            url: url,
+            method: "POST",
+            body: body,
+            cookies: cookies,
+            csrf: csrf,
+            accept: Self.jsonAccept,
+            timeout: timeout
+        )
     }
 
-    private func perform(
+    // MARK: - GET binario autenticado (GLB del outfit)
+
+    /// Descarga un recurso binario autenticado usando **el mismo pipeline** que
+    /// los GET JSON (cookies de sesión, headers de dispositivo, firma P-256,
+    /// host allowlist, pinning, sin redirects).
+    ///
+    /// Devuelve los bytes en memoria: úsalo solo para binarios pequeños. Para el
+    /// GLB (hasta 20 MB) está `download(path:...)`, que escribe en un temporal
+    /// sin cargar el fichero completo en RAM.
+    func getData(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        cookies: [String: String] = [:],
+        accepts: String? = nil,
+        timeout: TimeInterval? = nil
+    ) async throws -> Data {
+        let url = try makeURL(path: path, queryItems: queryItems)
+        let response = try await perform(
+            url: url,
+            method: "GET",
+            body: nil,
+            cookies: cookies,
+            csrf: nil,
+            accept: accepts ?? Self.binaryAccept,
+            timeout: timeout
+        )
+        try Self.ensureBinary(response.contentType, status: response.status)
+        return response.data
+    }
+
+    /// Descarga autenticada **en streaming a un fichero temporal** y devuelve su
+    /// URL. El llamante es responsable de moverlo (caché) o borrarlo.
+    ///
+    /// - `maxBytes`: tope duro de tamaño (Content-Length y bytes reales). Si se
+    ///   supera, se borra el temporal y se lanza `client_too_large`.
+    /// - `path` + `queryItems`: solo se aceptan rutas del host del Estudio; la
+    ///   URL final se construye contra `RemoteConfig.studioBase`, así que una
+    ///   URL absoluta de otro host nunca se usa aquí.
+    func download(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        cookies: [String: String] = [:],
+        accepts: String? = nil,
+        maxBytes: Int,
+        timeout: TimeInterval? = nil
+    ) async throws -> URL {
+        guard maxBytes > 0 else {
+            throw RemoteError(code: .badResponse, message: "Límite de descarga no válido.")
+        }
+        let url = try makeURL(path: path, queryItems: queryItems)
+        let request = try makeRequest(
+            url: url,
+            method: "GET",
+            body: nil,
+            cookies: cookies,
+            csrf: nil,
+            accept: accepts ?? Self.binaryAccept,
+            timeout: timeout
+        )
+
+        let downloaded: URL
+        let response: URLResponse
+        do {
+            (downloaded, response) = try await session.download(for: request)
+        } catch let error as URLError {
+            throw Self.mapURLError(error)
+        } catch {
+            throw RemoteError(code: .network, message: "No se pudo conectar con el servidor.")
+        }
+
+        do {
+            guard let http = response as? HTTPURLResponse else {
+                throw RemoteError(code: .badResponse, message: "Respuesta no válida del servidor.")
+            }
+            guard (200...299).contains(http.statusCode) else {
+                // El cuerpo de error es JSON pequeño: se lee solo un prefijo
+                // para conservar el código `error` de `/api/ff/*`.
+                let body = Self.readPrefix(of: downloaded, maxBytes: 64 * 1024)
+                throw Self.mapError(from: APIResponse(
+                    data: body,
+                    status: http.statusCode,
+                    cookies: [:],
+                    contentType: http.value(forHTTPHeaderField: "Content-Type")
+                ))
+            }
+            try Self.ensureBinary(
+                http.value(forHTTPHeaderField: "Content-Type"),
+                status: http.statusCode
+            )
+            if http.expectedContentLength > Int64(maxBytes) {
+                throw RemoteError(
+                    code: .badResponse,
+                    message: "El archivo descargado supera el límite permitido.",
+                    serverCode: "client_too_large"
+                )
+            }
+            let size = (try? FileManager.default.attributesOfItem(atPath: downloaded.path))?[.size] as? Int ?? 0
+            guard size > 0 else {
+                throw RemoteError(code: .badResponse, message: "El servidor devolvió un archivo vacío.")
+            }
+            guard size <= maxBytes else {
+                throw RemoteError(
+                    code: .badResponse,
+                    message: "El archivo descargado supera el límite permitido.",
+                    serverCode: "client_too_large"
+                )
+            }
+            do {
+                return try Self.adoptTemporaryFile(downloaded)
+            } catch {
+                throw RemoteError(
+                    code: .badResponse,
+                    message: "No se pudo guardar el archivo descargado.",
+                    serverCode: "client_storage"
+                )
+            }
+        } catch {
+            Self.remove(downloaded)
+            throw error
+        }
+    }
+
+    // MARK: - Pipeline común
+
+    /// Construye la URL del Estudio. La ruta y la query de un `glb_url` se
+    /// pasan por separado: nunca se usa el host de una URL absoluta recibida
+    /// del servidor.
+    private func makeURL(path: String, queryItems: [URLQueryItem]) throws -> URL {
+        // `URL.appendingPathComponent` no normaliza una barra inicial: se quita
+        // para que el path final sea exactamente `/api/ff/...` (una doble barra
+        // haría que el router del Estudio no encontrase la ruta del GLB).
+        let cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        var components = URLComponents(
+            url: RemoteConfig.studioBase.appendingPathComponent(cleanPath),
+            resolvingAgainstBaseURL: false
+        )
+        if !queryItems.isEmpty {
+            components?.queryItems = queryItems
+        }
+        guard let url = components?.url else {
+            throw RemoteError(code: .badResponse, message: "URL del servidor no válida.")
+        }
+        return url
+    }
+
+    private func makeRequest(
         url: URL,
         method: String,
         body: Data?,
         cookies: [String: String],
-        csrf: String?
-    ) async throws -> APIResponse {
+        csrf: String?,
+        accept: String,
+        timeout: TimeInterval?
+    ) throws -> URLRequest {
         // Anti-cambio de servidor: solo los hosts oficiales.
         guard url.scheme?.lowercased() == "https",
               RemoteConfig.isAllowedHost(url.host) else {
             throw RemoteError(code: .badResponse, message: "Servidor no autorizado.")
         }
-        var request = URLRequest(url: url)
+        var request = URLRequest(
+            url: url,
+            timeoutInterval: timeout ?? RemoteConfig.requestTimeout
+        )
         request.httpMethod = method
         request.httpBody = body
-        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         request.setValue(RemoteConfig.clientUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(RemoteConfig.clientVersion, forHTTPHeaderField: "X-Client-Version")
         request.setValue(AppVersion.short, forHTTPHeaderField: "X-Jarvis-Version")
@@ -124,19 +310,34 @@ final class APIClient: NSObject, URLSessionDelegate {
             request.setValue(signedTimestamp, forHTTPHeaderField: "X-Jarvis-Timestamp")
             request.setValue(signedNonce, forHTTPHeaderField: "X-Jarvis-Nonce")
         }
+        return request
+    }
+
+    private func perform(
+        url: URL,
+        method: String,
+        body: Data?,
+        cookies: [String: String],
+        csrf: String?,
+        accept: String,
+        timeout: TimeInterval?
+    ) async throws -> APIResponse {
+        let request = try makeRequest(
+            url: url,
+            method: method,
+            body: body,
+            cookies: cookies,
+            csrf: csrf,
+            accept: accept,
+            timeout: timeout
+        )
 
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
         } catch let error as URLError {
-            if error.code == .cancelled {
-                throw RemoteError(code: .network, message: "Conexión cancelada.")
-            }
-            throw RemoteError(
-                code: .network,
-                message: "No se pudo conectar con el servidor. Revisa tu conexión."
-            )
+            throw Self.mapURLError(error)
         } catch {
             throw RemoteError(code: .network, message: "No se pudo conectar con el servidor.")
         }
@@ -145,12 +346,85 @@ final class APIClient: NSObject, URLSessionDelegate {
             throw RemoteError(code: .badResponse, message: "Respuesta no válida del servidor.")
         }
         let extractedCookies = extractCookies(from: http, baseURL: url)
-        let api = APIResponse(data: data, status: http.statusCode, cookies: extractedCookies)
+        let api = APIResponse(
+            data: data,
+            status: http.statusCode,
+            cookies: extractedCookies,
+            contentType: http.value(forHTTPHeaderField: "Content-Type")
+        )
 
         guard (200...299).contains(http.statusCode) else {
             throw Self.mapError(from: api)
         }
         return api
+    }
+
+    /// Un GET binario no puede acabar en JSON/HTML con estado 200: sería un
+    /// error del proxy/WAF disfrazado y GLBSceneLoader lo rechazaría más tarde
+    /// con un mensaje peor. Se comprueba el `Content-Type` (si falta, se deja
+    /// pasar y el parser valida el magic `glTF`).
+    private static func ensureBinary(_ contentType: String?, status: Int) throws {
+        guard let raw = contentType?.lowercased(), !raw.isEmpty else { return }
+        if raw.contains("json") || raw.contains("html") || raw.hasPrefix("text/") {
+            throw RemoteError(
+                code: .badResponse,
+                message: "El servidor devolvió un contenido no binario (\(status))."
+            )
+        }
+    }
+
+    private static func mapURLError(_ error: URLError) -> RemoteError {
+        switch error.code {
+        case .cancelled:
+            return RemoteError(
+                code: .network,
+                message: "Conexión cancelada.",
+                serverCode: "client_cancelled"
+            )
+        case .timedOut:
+            // `serverCode` sintético (no viene del servidor): permite que
+            // `FFError.from(remote:)` distinga el timeout y ofrezca
+            // "Entrar sin outfit" sin bloquear el login 20 s.
+            return RemoteError(
+                code: .network,
+                message: "El servidor tardó demasiado en responder.",
+                serverCode: "client_timeout"
+            )
+        default:
+            return RemoteError(
+                code: .network,
+                message: "No se pudo conectar con el servidor. Revisa tu conexión."
+            )
+        }
+    }
+
+    /// Copia el temporal de `URLSession` a un directorio propio para que no lo
+    /// borre el sistema al terminar el delegate. El nombre es un UUID: no
+    /// contiene UID, cuenta ni datos del outfit.
+    private static func adoptTemporaryFile(_ source: URL) throws -> URL {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("JARVIS-GLB", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = directory.appendingPathComponent("outfit-\(UUID().uuidString).glb")
+        do {
+            try fileManager.moveItem(at: source, to: destination)
+        } catch {
+            try fileManager.copyItem(at: source, to: destination)
+            try? fileManager.removeItem(at: source)
+        }
+        return destination
+    }
+
+    private static func readPrefix(of url: URL, maxBytes: Int) -> Data {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return Data() }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxBytes) else { return Data() }
+        return data
+    }
+
+    private static func remove(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
     }
 
     // MARK: - Cookies
@@ -189,11 +463,30 @@ final class APIClient: NSObject, URLSessionDelegate {
 
     // MARK: - Errores del servidor
 
+    /// Conserva el código `error` del cuerpo junto al error mapeado. Sin esto,
+    /// los códigos de `/api/ff/*` (`invalid_uid`, `ff_api_not_configured`…) se
+    /// pierden y la app no puede decidir si ofrecer la salida sin outfit.
     static func mapError(from response: APIResponse) -> RemoteError {
+        let base = baseMapError(from: response)
+        let rawCode = (response.jsonDictionary()?["error"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        var error = base
+        error.serverCode = (rawCode?.isEmpty == false) ? rawCode : nil
+        return error
+    }
+
+    private static func baseMapError(from response: APIResponse) -> RemoteError {
         let json = response.jsonDictionary() ?? [:]
         let code = (json["error"] as? String)?.lowercased() ?? ""
         let message = (json["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let retry = (json["retry"] as? Int) ?? (json["retry"] as? Double).map { Int($0) } ?? 0
+        // El servidor usa `retry_after` en 429; se acepta también `retry` por
+        // compatibilidad con el contrato antiguo.
+        let retry = (json["retry"] as? Int)
+            ?? (json["retry"] as? Double).map { Int($0) }
+            ?? (json["retry_after"] as? Int)
+            ?? (json["retry_after"] as? Double).map { Int($0) }
+            ?? 0
 
         switch code {
         case "unauthorized":
@@ -207,7 +500,7 @@ final class APIClient: NSObject, URLSessionDelegate {
             return RemoteError(code: .licenseUnavailable, message: message ?? "El servidor de licencias no respondió. Inténtalo de nuevo.")
         case "device_locked", "device_blocked":
             return RemoteError(code: .deviceLocked, message: message ?? "Este acceso ya está vinculado a otro dispositivo.")
-        case "banned", "rate_limited":
+        case "banned", "rate_limited", "ff_rate_limited", "ff_quota_exhausted":
             return RemoteError(
                 code: .rateLimited(max(1, retry)),
                 message: message ?? "Demasiados intentos. Espera unos minutos."

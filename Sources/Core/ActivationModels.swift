@@ -61,6 +61,9 @@ enum ActivationState: Equatable {
 enum LoginStage {
     case license
     case udid
+    /// Paso 3: UID de Free Fire (obligatorio, con salida si el servidor FF no
+    /// está configurado o caído).
+    case freeFire
 }
 
 enum VoiceCommand: String {

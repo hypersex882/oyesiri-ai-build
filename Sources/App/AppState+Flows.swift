@@ -264,6 +264,9 @@ extension AppState {
         licenseKey = ""
         licenseMessage = nil
         isDemoSession = false
+        // Free Fire: solo estado en memoria; la caché de outfits no se purga en
+        // la demo (no hay cambio de cuenta real).
+        resetFFState()
         preferences.demoSession = false
         appendLog("Demo restaurada", kind: .success)
         showToast("Demo restaurada", style: .success)

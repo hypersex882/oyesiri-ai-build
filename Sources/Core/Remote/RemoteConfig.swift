@@ -27,6 +27,9 @@ enum RemoteConfig {
     static let packageSigningPublicKey = Obfuscated.string("SDNBbjl4ZDE0bVdzL3ptaEVaQzFFaExXMW5DVG9zM0hlUm13TDFNY0xJZz0=")
 
     static let requestTimeout: TimeInterval = 20
+    /// Tope total de una descarga (GLB de hasta 20 MB). El timeout por petición
+    /// sigue siendo `requestTimeout`; este es el del recurso completo.
+    static let resourceTimeout: TimeInterval = 45
 
     // Rutas del servidor del Estudio.
     static let challengePath = Obfuscated.string("L2FwaS9jaGFsbGVuZ2U=")
@@ -44,6 +47,13 @@ enum RemoteConfig {
     static let appVersionPath = Obfuscated.string("L2FwaS9hcHAvdmVyc2lvbg==")
     static let securityManifestPath = Obfuscated.string("L2FwaS9hcHAvbWFuaWZlc3Q=")
     static let securityEventPath = Obfuscated.string("L2FwaS9zZWN1cml0eS9ldmVudA==")
+
+    // Rutas de Free Fire: vínculo del UID (paso 3 del login) y outfit del
+    // preview AIM. Igual que el resto, en base64 para no aparecer en `strings`.
+    static let ffLinkPath = Obfuscated.string("L2FwaS9mZi9saW5r")
+    static let ffOutfitPath = Obfuscated.string("L2FwaS9mZi9vdXRmaXQ=")
+    static let ffImagePath = Obfuscated.string("L2FwaS9mZi9pbWFnZQ==")
+    static let ffGLBPath = Obfuscated.string("L2FwaS9mZi9vdXRmaXQuZ2xi")
 
     static let licensePrefix = Obfuscated.string("aHlwLQ==")
     static let licenseKeyRegex = Obfuscated.string("Xkh5cC1bQS1aYS16MC05XXs4LDMyfSQ=")
@@ -64,6 +74,20 @@ enum RemoteConfig {
     static func isAllowedHost(_ host: String?) -> Bool {
         guard let host, !host.isEmpty else { return false }
         return allowedHosts.contains(host.lowercased())
+    }
+
+    /// Hosts adicionales autorizados para la CDN del outfit (`glb_url` e
+    /// `image_url` firmadas). Vacío = solo los hosts del Estudio. Se poblará
+    /// cuando el servidor entregue el CDN definitivo; mientras tanto, una URL
+    /// de otro host se rechaza (evita que un servidor comprometido apunte a
+    /// cualquier sitio).
+    static let outfitCDNHosts: Set<String> = []
+
+    static func isAllowedOutfitHost(_ host: String?) -> Bool {
+        guard let host, !host.isEmpty else { return false }
+        let normalized = host.lowercased()
+        if allowedHosts.contains(normalized) { return true }
+        return outfitCDNHosts.contains(normalized)
     }
 
     static func isValidLicenseFormat(_ key: String) -> Bool {

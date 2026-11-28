@@ -45,6 +45,25 @@ final class AppState: ObservableObject {
     @Published var udidAccessRequired: Bool = false
     @Published var udidAccessName: String = ""
     @Published var udidBusy: Bool = false
+
+    // MARK: - Free Fire (paso 3 del login + outfit del preview)
+
+    @Published var ffUIDInput: String = ""
+    @Published var ffRegion: FFRegion = .sg
+    @Published var ffLinkBusy: Bool = false
+    @Published var ffLinkError: String?
+    /// Error tipado del último intento de vínculo. Es lo que decide si se
+    /// ofrece la salida "Entrar sin outfit": servidor FF no configurado, caído,
+    /// limitando consultas, catálogo pendiente, timeout o UDID no verificable.
+    /// Un UID inválido o rechazado (`uid_not_found`, `region_invalid`,
+    /// `already_linked` con otro UID) **no** permite entrar.
+    @Published private(set) var ffLinkFailure: FFError?
+    /// Fallos consecutivos de red/servidor (no de validación). A partir de 2 se
+    /// ofrece "Entrar sin outfit" aunque el error sea genérico (B-FF2).
+    @Published private(set) var ffLinkTransientFailures: Int = 0
+    @Published var ffIdentity: FFIdentity?
+    @Published var ffNeedsLink: Bool = false
+    private var ffLinkTask: Task<Void, Never>?
     @Published var voiceEnabled: Bool = false
     @Published var requiredUpdate: AppUpdateInfo?
     @Published var availableUpdate: AppUpdateInfo?
@@ -236,6 +255,10 @@ final class AppState: ObservableObject {
         verifiedUDID = storedUDID
         remoteSession = stored
         studioSessionAvailable = stored.studioAvailable
+        // Identidad FF: si existe, el preview puede pedir el outfit directamente.
+        // Si no existe, la app entra igual y Aim ofrece "VINCULAR UID".
+        ffIdentity = FFIdentityStore.load()
+        ffNeedsLink = (ffIdentity == nil)
         isLoggedIn = true
         isDemoSession = false
         licenseStep = .success
@@ -658,16 +681,33 @@ final class AppState: ObservableObject {
         // Login completado con licencia válida: no debe quedar bloqueo alguno.
         LicenseLockout.clear()
         refreshLicenseLockout()
-        loginStage = .license
         udidInput = ""
-        licenseStep = .success
-        licenseMessage = "Dispositivo verificado. Entrando…"
         udidBusy = false
         appendLog("UDID aprobado · sesión del Estudio abierta", kind: .success)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            self?.finishLogin()
-        }
+        // El login NO termina aquí: el tercer paso (UID de Free Fire) es
+        // obligatorio. La sesión ya está guardada, así que matar la app en este
+        // punto no pierde el acceso.
+        prepareFFLinkStep()
+    }
+
+    /// Prepara la tarjeta del paso 3 con la identidad guardada (si la hay).
+    private func prepareFFLinkStep() {
+        let stored = FFIdentityStore.load()
+        ffIdentity = stored
+        ffUIDInput = stored?.uid ?? ""
+        ffRegion = stored?.regionValue
+            ?? FFRegion.from(preferences.ffRegionRaw)
+            ?? .sg
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        ffLinkBusy = false
+        ffNeedsLink = (stored == nil)
+        // Se baja el banner "ACCESO CONCEDIDO" a idle: si no, se dibujaría
+        // encima de la tarjeta del UID.
+        licenseStep = .idle
+        licenseMessage = "Dispositivo verificado · paso 3: Free Fire"
+        loginStage = .freeFire
     }
 
     private func udidStatusMessage(_ status: String) -> String {
@@ -727,6 +767,231 @@ final class AppState: ObservableObject {
         }
     }
 
+    // MARK: - Paso 3: UID de Free Fire
+
+    /// Solo dígitos, máximo 15, mientras el usuario escribe. El pegado se
+    /// valida con `FFUID.isValid` antes de llamar a la red, así que un
+    /// `12a345` falla en vez de convertirse en `12345`.
+    func updateFFUID(_ value: String) {
+        ffUIDInput = FFUID.digitsOnly(value)
+        if ffLinkError != nil {
+            ffLinkError = nil
+            ffLinkFailure = nil
+            // Corregir el UID empieza una racha nueva: el contador de fallos
+            // transitorios no debe arrastrarse de una cuenta a otra.
+            ffLinkTransientFailures = 0
+        }
+    }
+
+    func updateFFRegion(_ region: FFRegion) {
+        ffRegion = region
+        preferences.ffRegionRaw = region.rawValue
+        if ffLinkError != nil {
+            ffLinkError = nil
+            ffLinkFailure = nil
+            ffLinkTransientFailures = 0
+        }
+    }
+
+    /// ¿Se puede ofrecer la salida "Entrar sin outfit"?
+    ///
+    /// - `true` para cualquier estado degradado del servidor FF
+    ///   (`apiNotConfigured`, `unavailable`, `upstream` 502/504, `rateLimited`
+    ///   429/cuota, `catalogPending`, timeout, UDID no verificable).
+    /// - `true` también si el link ya falló **2 veces** por red/servidor.
+    /// - `false` para UID inválido, `uid_not_found`, `region_invalid` y
+    ///   `already_linked` con otro UID: ahí el usuario debe corregir o soporte.
+    var ffCanSkipLink: Bool {
+        guard let failure = ffLinkFailure else { return false }
+        if failure.allowsOfflineSkip { return true }
+        return failure.countsTowardSkipEscalation && ffLinkTransientFailures >= 2
+    }
+
+    /// Título del aviso de salida. La clave se localiza aquí para no duplicar
+    /// el mapa en la vista.
+    var ffSkipTitle: String {
+        if ffLinkFailure == FFError.timedOut {
+            return L10n.t("TIEMPO DE ESPERA AGOTADO", language)
+        }
+        if (ffLinkFailure == FFError.network || ffLinkFailure == FFError.server),
+           ffLinkTransientFailures >= 2 {
+            return L10n.t("SIN CONEXIÓN CON FF", language)
+        }
+        return L10n.t("SERVIDOR FF NO DISPONIBLE", language)
+    }
+
+    /// Mensaje de la salida. Explica siempre que el outfit se activará más
+    /// tarde y que se puede vincular desde Aim.
+    var ffSkipMessage: String {
+        let key: String
+        if ffLinkFailure == FFError.timedOut {
+            key = "El servidor de Free Fire tardó demasiado en responder. Puedes entrar sin outfit: se activará más adelante y podrás vincular tu UID desde Aim."
+        } else if (ffLinkFailure == FFError.network || ffLinkFailure == FFError.server),
+                  ffLinkTransientFailures >= 2 {
+            key = "No pudimos conectar con Free Fire tras 2 intentos. Puedes entrar sin outfit: el outfit se activará cuando vincules tu UID desde Aim."
+        } else {
+            key = "El servidor de Free Fire no está disponible ahora mismo. Puedes entrar sin outfit: se activará cuando el servicio se recupere y podrás vincular tu UID desde Aim."
+        }
+        return L10n.t(key, language)
+    }
+
+    var ffUIDIsValid: Bool {
+        FFUID.isValid(FFUID.normalize(ffUIDInput))
+    }
+
+    func submitFFUID() {
+        guard !ffLinkBusy, !isLoggedIn else { return }
+        ffLinkError = nil
+        ffLinkFailure = nil
+
+        let uid = FFUID.normalize(ffUIDInput)
+        guard FFUID.isValid(uid) else {
+            registerFFLinkFailure(.invalidUID)
+            return
+        }
+
+        // Identidad ya guardada y coincidente: se adopta sin volver a llamar al
+        // servidor. Evita el 409 `ff_already_linked` al re-entrar en la app con
+        // la misma cuenta.
+        if let stored = ffIdentity ?? FFIdentityStore.load(),
+           stored.matches(uid: uid, region: ffRegion) {
+            adoptFFIdentity(stored)
+            finishLogin()
+            return
+        }
+
+        guard let session = remoteSession else {
+            // Estado imposible en el flujo normal (el paso 2 abre la sesión):
+            // si ocurre, no se deja al usuario encerrado en el paso 3.
+            ffNeedsLink = (ffIdentity == nil)
+            finishLogin()
+            return
+        }
+
+        ffLinkBusy = true
+        ffLinkTask?.cancel()
+        ffLinkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.ffLinkBusy = false }
+            do {
+                let link = try await FFAccountService.shared.link(
+                    uid: uid,
+                    region: self.ffRegion,
+                    session: session
+                )
+                try Task.checkCancellation()
+                let identity = FFIdentity(
+                    uid: FFUID.normalize(link.uid),
+                    region: FFRegion.from(link.region)?.serverCode ?? self.ffRegion.serverCode,
+                    nickname: link.nickname,
+                    avatarID: link.avatarID,
+                    linkedAt: link.linkedAt ?? Date().timeIntervalSince1970
+                )
+                if link.demo {
+                    // B-FF4/DEMO: una identidad sintética no se persiste. Se
+                    // usa en memoria para esta sesión (chip DEMO · OUTFIT) y
+                    // el próximo arranque vuelve a pedir vinculación real.
+                    self.appendLog("Free Fire en modo DEMO · identidad no persistida", kind: .warning)
+                } else {
+                    FFIdentityStore.save(identity)
+                    // Sin UID (ni siquiera enmascarado) en logs.
+                    self.appendLog("Free Fire vinculado", kind: .success)
+                }
+                self.adoptFFIdentity(identity)
+                self.finishLogin()
+            } catch is CancellationError {
+                return
+            } catch let error as FFError {
+                if error == .cancelled { return }
+                if error == .alreadyLinked,
+                   let stored = self.ffIdentity ?? FFIdentityStore.load(),
+                   stored.matches(uid: uid, region: self.ffRegion) {
+                    // El servidor ya tenía este mismo UID: la operación es
+                    // idempotente y no debe bloquear.
+                    self.adoptFFIdentity(stored)
+                    self.finishLogin()
+                    return
+                }
+                self.registerFFLinkFailure(error)
+            } catch let remote as RemoteError {
+                self.registerFFLinkFailure(FFError.from(remote: remote))
+            } catch {
+                self.registerFFLinkFailure(.server)
+            }
+        }
+    }
+
+    /// Salida operativa del paso 3. Solo debe invocarse cuando `ffCanSkipLink`
+    /// es true: el resto de errores (UID inválido, no encontrado, región mala,
+    /// ya vinculado a otro UID) no permiten entrar.
+    func skipFFUID() {
+        guard ffCanSkipLink else { return }
+        ffLinkTask?.cancel()
+        ffLinkTask = nil
+        ffLinkBusy = false
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        ffNeedsLink = (ffIdentity == nil)
+        appendLog("Free Fire sin vincular · se pedirá desde Aim", kind: .warning)
+        finishLogin()
+    }
+
+    /// "Cambiar UDID": vuelve al paso 2 sin cerrar la sesión ya abierta.
+    func backToUDID() {
+        ffLinkTask?.cancel()
+        ffLinkTask = nil
+        ffLinkBusy = false
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        loginStage = .udid
+    }
+
+    private func adoptFFIdentity(_ identity: FFIdentity) {
+        ffIdentity = identity
+        ffNeedsLink = false
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        ffLinkBusy = false
+        ffUIDInput = identity.uid
+        if let region = identity.regionValue {
+            ffRegion = region
+            preferences.ffRegionRaw = region.rawValue
+        }
+    }
+
+    private func registerFFLinkFailure(_ error: FFError) {
+        // El paso 3 NO toca licenseStep, NO registra LicenseLockout y NO cierra
+        // la sesión: un fallo de red o del servidor FF nunca bloquea el acceso
+        // salvo que el usuario no tenga la salida operativa disponible.
+        if error.countsTowardSkipEscalation {
+            ffLinkTransientFailures += 1
+        } else {
+            ffLinkTransientFailures = 0
+        }
+        ffLinkFailure = error
+        ffLinkError = error.errorDescription ?? "No se pudo vincular la cuenta."
+        ffLinkBusy = false
+        ffNeedsLink = (ffIdentity == nil)
+        appendLog("Free Fire no vinculado (no bloqueante)", kind: .warning)
+    }
+
+    /// Limpieza del estado FF en memoria (demo/reset). No purga la caché de
+    /// outfits: `signOut` es el único punto que borra identidad y caché.
+    func resetFFState() {
+        ffLinkTask?.cancel()
+        ffLinkTask = nil
+        ffIdentity = nil
+        ffNeedsLink = false
+        ffUIDInput = ""
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        ffLinkBusy = false
+    }
+
     private func applyLicenseFailure(_ failure: LicenseValidator.Failure) {
         loginError = failure.errorDescription
         switch failure {
@@ -741,10 +1006,25 @@ final class AppState: ObservableObject {
     }
 
     private func finishLogin() {
+        // Idempotente: "Vincular" y "Omitir" (o un doble toque) no pueden
+        // ejecutar dos veces el arranque ni duplicar el log.
+        guard !isLoggedIn else { return }
+        if ffIdentity == nil {
+            ffIdentity = FFIdentityStore.load()
+        }
         isDemoSession = false
         isLoggedIn = true
         loginStage = .license
         udidInput = ""
+        ffUIDInput = ""
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        ffLinkBusy = false
+        ffLinkTask?.cancel()
+        ffLinkTask = nil
+        // Si no hay identidad FF, Aim mostrará el botón para vincular.
+        ffNeedsLink = (ffIdentity == nil)
         licenseStep = .idle
         licenseMessage = nil
         loginError = nil
@@ -823,6 +1103,19 @@ final class AppState: ObservableObject {
         udidAccessStatus = "unknown"
         udidAccessRequired = false
         udidBusy = false
+        // Free Fire: identidad fuera de Keychain y caché de outfits borrada
+        // (nunca debe verse el outfit de la cuenta anterior).
+        ffLinkTask?.cancel()
+        ffLinkTask = nil
+        ffIdentity = nil
+        ffNeedsLink = false
+        ffUIDInput = ""
+        ffLinkError = nil
+        ffLinkFailure = nil
+        ffLinkTransientFailures = 0
+        ffLinkBusy = false
+        FFIdentityStore.clear()
+        Task { await OutfitService.shared.purgeCache() }
         preferences.demoSession = false
         aimSync = .idle
         holoSync = .idle

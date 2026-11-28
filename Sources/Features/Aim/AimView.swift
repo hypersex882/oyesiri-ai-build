@@ -116,8 +116,11 @@ struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var state: AppState
     @StateObject private var tracker = AimZoneTracker()
+    /// Outfit de Free Fire: descarga/caché del GLB y estado para el chip.
+    @StateObject private var outfit = OutfitViewModel()
     @State private var aim: AimType = AimView.launchAim
     @State private var showAssistiveGuide = false
+    @State private var showFFLink = false
 
     /// Estado inicial por argumento (capturas automaticas): -aim cabeza|cuello|pecho|drag|balas_magicas
     private static var launchAimArg: AimType? {
@@ -159,10 +162,33 @@ struct AimView: View {
             state.selectedAim = value
             state.scheduleActivationPrepare()
         }
+        .task(id: outfitTaskKey) {
+            await outfit.load(
+                uid: state.ffIdentity?.uid,
+                region: state.ffIdentity?.region,
+                session: state.remoteSession
+            )
+        }
+        .onDisappear {
+            outfit.cancel()
+        }
         .sheet(isPresented: $showAssistiveGuide) {
             AssistiveTouchGuideSheet()
                 .environmentObject(state)
         }
+        .sheet(isPresented: $showFFLink) {
+            FFLinkSheet()
+                .environmentObject(state)
+        }
+    }
+
+    /// Clave de recarga del outfit: identidad FF + sesión. Si cambia (vincular,
+    /// desvincular, otra cuenta) `.task(id:)` cancela y vuelve a empezar.
+    private var outfitTaskKey: String {
+        let uid = state.ffIdentity?.uid ?? "-"
+        let region = state.ffIdentity?.region ?? "-"
+        let session = state.remoteSession?.sessionId ?? "-"
+        return "\(uid)|\(region)|\(session)"
     }
 
     // MARK: - Cabecera
@@ -230,9 +256,14 @@ struct AimView: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                AimPreview3DView(aim: aim, tracker: tracker)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                AimPreview3DView(
+                    aim: aim,
+                    tracker: tracker,
+                    characterURL: outfit.modelURL,
+                    characterRevision: outfit.revision
+                )
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
                 badges
                     .padding(12)
@@ -243,8 +274,94 @@ struct AimView: View {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(AimEnterprise.borderGradient, lineWidth: 1.2)
             )
+            .overlay(alignment: .bottomLeading) {
+                outfitChip
+                    .padding(12)
+            }
             .shadow(color: AimEnterprise.green.opacity(0.18), radius: 26, x: 0, y: 16)
         }
+    }
+
+    // MARK: - Chip del outfit
+
+    @ViewBuilder
+    private var outfitChip: some View {
+        switch outfit.state {
+        case .idle:
+            if state.ffNeedsLink {
+                Button {
+                    showFFLink = true
+                } label: {
+                    outfitChipLabel(
+                        L10n.t("VINCULAR UID", state.language),
+                        icon: "person.badge.plus",
+                        tint: AimEnterprise.greenHi
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.t("Vincular UID de Free Fire", state.language))
+            }
+        case .notLinked:
+            Button {
+                showFFLink = true
+            } label: {
+                outfitChipLabel(
+                    L10n.t("VINCULAR UID", state.language),
+                    icon: "person.badge.plus",
+                    tint: AimEnterprise.greenHi
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.t("Vincular UID de Free Fire", state.language))
+        case .loading:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(AimEnterprise.greenHi)
+                outfitChipLabel(
+                    L10n.t("OUTFIT…", state.language),
+                    icon: "cube.transparent",
+                    tint: AimEnterprise.greenHi
+                )
+            }
+        case .ready:
+            // `demo` es un éxito del servidor (modo DEMO explícito), no un
+            // error: se marca el chip para que nadie confunda el outfit.
+            outfitChipLabel(
+                L10n.t(outfit.chipTitle, state.language),
+                icon: outfit.isDemo ? "testtube.2" : "checkmark.seal.fill",
+                tint: outfit.isDemo ? AimEnterprise.teal : AimEnterprise.green
+            )
+        case .fallback:
+            Button {
+                outfit.retry()
+            } label: {
+                outfitChipLabel(
+                    L10n.t(outfit.chipTitle, state.language),
+                    icon: "arrow.clockwise",
+                    tint: Tokens.warning
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.t("Reintentar la descarga del outfit", state.language))
+        }
+    }
+
+    private func outfitChipLabel(_ title: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 8.5, weight: .bold))
+            Text(title)
+                .font(.system(size: 8.5, weight: .heavy))
+                .kerning(0.8)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Tokens.bgElevated.opacity(0.72), in: Capsule())
+        .overlay(Capsule().strokeBorder(tint.opacity(0.32), lineWidth: 1))
     }
 
     private var badges: some View {

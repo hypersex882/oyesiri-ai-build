@@ -19,10 +19,13 @@ struct LoginView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     brand
-                    if state.loginStage == .udid {
-                        udidStepCard
-                    } else {
+                    switch state.loginStage {
+                    case .license:
                         loginCard
+                    case .udid:
+                        udidStepCard
+                    case .freeFire:
+                        ffIDStepCard
                     }
                     foot
                 }
@@ -336,6 +339,46 @@ struct LoginView: View {
         .shadow(color: Color.black.opacity(0.35), radius: 26, x: 0, y: 14)
     }
 
+    // MARK: - Paso 3 · UID de Free Fire
+
+    private var ffIDStepCard: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            statusBanner
+            stepHeader(current: 3)
+
+            Text(t("Vincula tu cuenta de Free Fire"))
+                .font(.system(size: 24, weight: .heavy))
+                .foregroundStyle(Tokens.textPrimary)
+
+            Text(t("Con tu UID cargamos tu outfit equipado en el preview 3D. Es el último paso: si el servidor de Free Fire no está disponible, podrás entrar sin outfit y vincularlo más tarde."))
+                .font(Typography.body)
+                .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            FFLinkForm(
+                showsBackToUDID: true,
+                onSkip: { state.skipFFUID() }
+            )
+        }
+        .padding(18)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.075, green: 0.035, blue: 0.05),
+                    Color(red: 0.045, green: 0.025, blue: 0.035)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1.2)
+        )
+        .shadow(color: Color.black.opacity(0.35), radius: 26, x: 0, y: 14)
+    }
+
     private var udidField: some View {
         HStack(spacing: 8) {
             TextField(t("Pega el UDID"), text: $state.udidInput)
@@ -383,6 +426,10 @@ struct LoginView: View {
                 .fill(current >= 2 ? Tokens.success.opacity(0.7) : Tokens.stroke)
                 .frame(height: 1)
             stepDot(index: 2, title: t("UDID"), current: current)
+            Rectangle()
+                .fill(current >= 3 ? Tokens.success.opacity(0.7) : Tokens.stroke)
+                .frame(height: 1)
+            stepDot(index: 3, title: t("UID FF"), current: current)
         }
         .padding(.top, 2)
     }

@@ -11,6 +11,9 @@ struct Preferences {
     @AppStorage("oyesiri.holoGame") var holoGameRaw: String = HoloGame.normal.rawValue
     @AppStorage("oyesiri.holoEnabled") var holoEnabled: Bool = false
     @AppStorage("oyesiri.selectionDefaultsVersion") var selectionDefaultsVersion: Int = 0
+    /// Última región de Free Fire elegida. Solo el código (`sg`/`ind`/`br`):
+    /// el UID nunca se persiste aquí, vive en Keychain (`ff.identity.v1`).
+    @AppStorage("oyesiri.ffRegion") var ffRegionRaw: String = FFRegion.sg.rawValue
 
     static let defaultTheme: ThemeMode = .dark
     static let defaultLanguage: AppLanguage = .spanish

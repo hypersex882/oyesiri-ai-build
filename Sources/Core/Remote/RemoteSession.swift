@@ -130,6 +130,12 @@ struct RemoteError: LocalizedError {
 
     let code: Code
     let message: String
+    /// Código `error` literal devuelto por el servidor (`invalid_uid`,
+    /// `ff_api_not_configured`…). Es la única forma de distinguir los errores
+    /// tipados de `/api/ff/*`, que `mapError` colapsa a `.server`.
+    /// Aditivo con valor por defecto: las construcciones previas
+    /// `RemoteError(code:message:)` siguen compilando igual.
+    var serverCode: String? = nil
 
     var errorDescription: String? { message }
 

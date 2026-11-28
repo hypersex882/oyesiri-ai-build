@@ -7,7 +7,7 @@ enum L10n {
     static func t(_ key: String, _ language: AppLanguage) -> String {
         switch language {
         case .spanish: return key
-        case .english: return english[key] ?? key
+        case .english: return english[key] ?? englishFreeFire[key] ?? key
         case .vietnamese: return vietnamese[key] ?? key
         case .chinese: return chinese[key] ?? key
         case .portuguese: return portuguese[key] ?? key
@@ -454,5 +454,57 @@ enum L10n {
         "Paquete listo en memoria: NO se ha escrito nada en el juego. Pulsa ACTIVAR en el 40%.": "Pacote pronto em memória: NADA foi escrito no jogo. Pressione ATIVAR em 40%.",
         "DESCARTAR": "DESCARTAR",
         "Preparación descartada · nada escrito en el juego": "Preparação descartada · nada escrito no jogo",
+    ]
+
+    // MARK: - Free Fire (inglés)
+    //
+    // Diccionario aparte para no tocar los existentes (evita claves duplicadas
+    // en un literal, que serían un crash en runtime). Vietnamita, chino y
+    // portugués siguen cayendo al español, igual que el resto de claves nuevas.
+
+    private static let englishFreeFire: [String: String] = [
+        "UID FF": "FF UID",
+        "UID de Free Fire": "Free Fire UID",
+        "Región de Free Fire": "Free Fire region",
+        "REGIÓN": "REGION",
+        "Singapur": "Singapore",
+        "Indonesia": "Indonesia",
+        "Brasil": "Brazil",
+        "Servidor de Singapur": "Singapore server",
+        "Servidor de Indonesia": "Indonesia server",
+        "Servidor de Brasil": "Brazil server",
+        "Vincula tu cuenta de Free Fire": "Link your Free Fire account",
+        "Con tu UID cargamos tu outfit equipado en el preview 3D. Es el último paso: si el servidor de Free Fire no está disponible, podrás entrar sin outfit y vincularlo más tarde.":
+            "Your UID loads your equipped outfit in the 3D preview. This is the last step: if the Free Fire server is unavailable you can enter without an outfit and link it later.",
+        "Vincular y entrar": "Link and continue",
+        "Consultando tu cuenta…": "Checking your account…",
+        "NO SE PUDO VINCULAR": "COULD NOT LINK",
+        "SERVIDOR FF NO DISPONIBLE": "FF SERVER UNAVAILABLE",
+        "El servidor de Free Fire no está configurado o no responde. Puedes entrar sin outfit y vincular tu UID más tarde desde Aim.":
+            "The Free Fire server is not configured or not responding. You can enter without an outfit and link your UID later from Aim.",
+        "Entrar sin outfit (se vinculará después)": "Enter without outfit (link it later)",
+        "Cambiar UDID": "Change UDID",
+        "Volver al paso del UDID": "Back to the UDID step",
+        "Borrar UID": "Clear UID",
+        "Pegar UID": "Paste UID",
+        "El UID se guarda cifrado en este iPhone y se envía al Estudio solo para cargar tu outfit.":
+            "The UID is stored encrypted on this iPhone and sent to the Studio only to load your outfit.",
+        "Vincular Free Fire": "Link Free Fire",
+        "Vincular tu UID carga tu outfit equipado en el preview 3D. Se guarda cifrado en este iPhone.":
+            "Linking your UID loads your equipped outfit in the 3D preview. It is stored encrypted on this iPhone.",
+        "Cuenta vinculada": "Account linked",
+        "VINCULAR UID": "LINK UID",
+        "Vincular UID de Free Fire": "Link Free Fire UID",
+        "Reintentar la descarga del outfit": "Retry the outfit download",
+        "SIN OUTFIT": "NO OUTFIT",
+        "DEMO · OUTFIT": "DEMO · OUTFIT",
+        "TIEMPO DE ESPERA AGOTADO": "TIMED OUT",
+        "SIN CONEXIÓN CON FF": "NO FF CONNECTION",
+        "El servidor de Free Fire tardó demasiado en responder. Puedes entrar sin outfit: se activará más adelante y podrás vincular tu UID desde Aim.":
+            "The Free Fire server took too long to respond. You can enter without an outfit: it will be enabled later and you can link your UID from Aim.",
+        "No pudimos conectar con Free Fire tras 2 intentos. Puedes entrar sin outfit: el outfit se activará cuando vincules tu UID desde Aim.":
+            "We could not connect to Free Fire after 2 attempts. You can enter without an outfit: it will be enabled once you link your UID from Aim.",
+        "El servidor de Free Fire no está disponible ahora mismo. Puedes entrar sin outfit: se activará cuando el servicio se recupere y podrás vincular tu UID desde Aim.":
+            "The Free Fire server is unavailable right now. You can enter without an outfit: it will be enabled when the service recovers and you can link your UID from Aim.",
     ]
 }

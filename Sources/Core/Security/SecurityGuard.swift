@@ -1306,7 +1306,11 @@ enum SecurityGuard {
     /// la app (hook/swizzling genÃ©rico, sin allowlist de nombres). Una pasada
     /// por proceso. Fail-open: si no se puede parsear el Mach-O o enumerar
     /// clases â‡’ vacÃ­o y no hay seÃ±al.
-    private static let swizzleEvidence: [String] = detectSwizzledMethods()
+    // DESACTIVADO en 0.3.11: el escaneo de clases ObjC retenía clases Swift
+    // internas del sistema y provocaba SIGTRAP (EXC_BREAKPOINT) al arrancar en iOS 26.5.
+    // Se mantiene la detección por dylibs/imágenes/load commands; no reactivar sin
+    // reimplementar el escaneo en C/ObjC sin retener metadatos de clases ajenas.
+    private static let swizzleEvidence: [String] = []
 
     private static let maxClassesToScan = 4_000
     private static let maxMethodsPerClass = 512

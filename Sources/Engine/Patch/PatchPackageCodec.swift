@@ -22,11 +22,15 @@ enum PatchPackageCodec {
         let publicContentKey: Data?
         let keyFingerprint: Data
         let encryptedPayload: Data
+        /// Marca de agua emitida por el servidor para esta sesión/licencia.
+        let watermark: [String: String]? = nil
     }
 
     private struct Payload: Codable {
         let project: EnginePatchProject
         let replacementDigests: [String: Data]
+        /// Marca interna (viaja dentro del payload cifrado del .3106).
+        let watermark: [String: String]? = nil
     }
 
     static func encodeNew(
@@ -134,7 +138,8 @@ enum PatchPackageCodec {
             packageID: envelope.packageID,
             schemaVersion: envelope.schemaVersion,
             isPasswordProtected: envelope.isPasswordProtected,
-            keyFingerprint: envelope.keyFingerprint
+            keyFingerprint: envelope.keyFingerprint,
+            watermark: envelope.watermark
         )
     }
 
@@ -303,7 +308,11 @@ enum PatchPackageCodec {
                 throw PatchPackageError.invalidPasswordOrCorruptedPackage
             }
         }
-        return DecodedPatchPackage(project: payload.project, contentKey: contentKey)
+        return DecodedPatchPackage(
+            project: payload.project,
+            contentKey: contentKey,
+            watermark: payload.watermark ?? envelope.watermark
+        )
     }
 
     static func validate(_ project: EnginePatchProject) throws {

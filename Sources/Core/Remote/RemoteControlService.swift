@@ -212,13 +212,27 @@ final class RemoteControlService {
                 }
                 // Verificación de sesión: impide usar un paquete de otra sesión
                 // incluso si el archivo se filtra.
+                let expectedSession = String(Self.sha256(Data(session.sessionToken.utf8)).prefix(12))
                 if let sessionHash = watermark["session_hash"] as? String,
                    !sessionHash.isEmpty {
-                    let expectedSession = String(Self.sha256(Data(session.sessionToken.utf8)).prefix(12))
                     guard sessionHash == expectedSession else {
                         throw RemoteError(code: .compromised,
                                           message: "El paquete pertenece a otra sesión.")
                     }
+                }
+                // La marca también debe viajar DENTRO del .3106. Si no está,
+                // se rechaza el paquete: no aceptamos un .3106 sin sello.
+                let innerWatermark: [String: String]? = {
+                    if let decoded = try? PatchPackageCodec.decode(plain, password: nil) {
+                        return decoded.watermark
+                    }
+                    return (try? PatchPackageCodec.inspect(plain)).watermark
+                }()
+                guard let innerWatermark,
+                      innerWatermark["udid_hash"] == expected,
+                      innerWatermark["session_hash"] == expectedSession else {
+                    throw RemoteError(code: .compromised,
+                                      message: "El paquete no contiene la marca de agua de esta sesión.")
                 }
                 return plain
             } catch let error as RemoteError {

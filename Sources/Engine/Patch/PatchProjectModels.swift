@@ -150,6 +150,7 @@ struct PatchPackageSummary: Equatable, Identifiable {
     let schemaVersion: Int
     let isPasswordProtected: Bool
     let keyFingerprint: Data
+    let watermark: [String: String]? = nil
 }
 
 struct PatchPackageOrigin: Codable, Equatable, Hashable {
@@ -166,6 +167,7 @@ struct EncodedPatchPackage {
 struct DecodedPatchPackage {
     let project: EnginePatchProject
     let contentKey: Data
+    let watermark: [String: String]? = nil
 }
 
 enum PatchPackageError: Error, Equatable {

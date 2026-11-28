@@ -59,6 +59,9 @@ struct SkinsView: View {
                 .padding(.bottom, 108)
             }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity)
+        .clipShape(Rectangle())
         .task {
             guard !engineReady else { return }
             if !reduceMotion { try? await Task.sleep(nanoseconds: 160_000_000) }
@@ -142,19 +145,27 @@ struct SkinsView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Tokens.bgElevated)
 
+            // Fondo difuminado acotado al tamaño exacto de la tarjeta: sin este
+            // GeometryReader la imagen resizable podía aportar un tamaño enorme
+            // y desbordar/descontrolar todo el estudio en modo TEXTURA.
             if let selectedTexture {
-                SkinTextureImageView(texture: selectedTexture)
-                    .scaledToFill()
-                    .blur(radius: 24)
-                    .opacity(0.16)
+                GeometryReader { geo in
+                    SkinTextureImageView(texture: selectedTexture)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .blur(radius: 24)
+                        .opacity(0.16)
+                        .clipped()
+                }
             }
 
             if previewMode == .texture, let selectedTexture {
-                SkinTextureImageView(texture: selectedTexture)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .contentShape(Rectangle())
-                    .onTapGesture { textureDetail = selectedTexture }
+                GeometryReader { geo in
+                    SkinTextureImageView(texture: selectedTexture)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .contentShape(Rectangle())
+                        .onTapGesture { textureDetail = selectedTexture }
+                }
             }
 
             RadialGradient(
@@ -278,6 +289,7 @@ struct SkinsView: View {
                 .background(Color.black.opacity(0.42))
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: 382)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
@@ -834,13 +846,17 @@ private struct SkinFullPreview: View {
                 }
                 ZStack {
                     if let texture {
-                        SkinTextureImageView(texture: texture)
-                            .scaledToFill()
-                            .blur(radius: 24)
-                            .opacity(0.14)
+                        GeometryReader { geo in
+                            SkinTextureImageView(texture: texture)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .blur(radius: 24)
+                                .opacity(0.14)
+                                .clipped()
+                        }
                     }
                     SkinCharacterPreview(model: modelKind)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
                 }
                 .background(
                     RadialGradient(colors: [Tokens.accent.opacity(0.20), Color.clear],

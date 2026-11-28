@@ -1,8 +1,8 @@
-import SwiftUI
+﻿import SwiftUI
 import UniformTypeIdentifiers
 
 /// Paquetes `.3106`: importa, aplica con la copia de seguridad del motor y
-/// restaura los originales de la sesión de parches.
+/// restaura los originales de la sesiÃ³n de parches.
 struct PaquetesView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
@@ -19,7 +19,7 @@ struct PaquetesView: View {
                 if let actionError {
                     WarningBanner(text: actionError)
                 }
-                SectionLabel(text: "SESIÓN DEL MOTOR")
+                SectionLabel(text: "SESIÃ“N DEL MOTOR")
                 sessionCard
                 SectionLabel(text: "PAQUETES IMPORTADOS (\(engine.packages.count))")
                 importButton
@@ -44,7 +44,7 @@ struct PaquetesView: View {
         .onAppear {
             engine.reloadPackages()
         }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data]) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item, .data]) { result in
             importPackage(result)
         }
         .alert(confirmationTitle, isPresented: $showConfirmation) {
@@ -78,13 +78,13 @@ struct PaquetesView: View {
         }
     }
 
-    // MARK: - Sesión del motor
+    // MARK: - SesiÃ³n del motor
 
     private var sessionCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 10) {
-                    Text("Sesión de parches")
+                    Text("SesiÃ³n de parches")
                         .font(Typography.cardTitle)
                         .foregroundStyle(Tokens.textPrimary)
                     Spacer(minLength: 6)
@@ -100,7 +100,7 @@ struct PaquetesView: View {
                     HStack(spacing: 9) {
                         ProgressView()
                             .tint(Tokens.accentHi)
-                        Text(engine.packageStatus.isEmpty ? "Trabajando…" : engine.packageStatus)
+                        Text(engine.packageStatus.isEmpty ? "Trabajandoâ€¦" : engine.packageStatus)
                             .font(Typography.caption)
                             .foregroundStyle(Tokens.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -121,7 +121,7 @@ struct PaquetesView: View {
                             }
                         }
                         if showsDiscard {
-                            SecondaryButton("Descartar preparación", systemImage: "xmark.circle") {
+                            SecondaryButton("Descartar preparaciÃ³n", systemImage: "xmark.circle") {
                                 request(.discard)
                             }
                         }
@@ -142,12 +142,12 @@ struct PaquetesView: View {
     private var sessionExplanation: String {
         let sessionState = engine.patchSessionState
         if sessionState.hasPrefix("Activo") {
-            return "Los parches están escritos en el contenedor del juego. «Restaurar originales» devuelve los archivos que el motor guardó antes de escribir."
+            return "Los parches estÃ¡n escritos en el contenedor del juego. Â«Restaurar originalesÂ» devuelve los archivos que el motor guardÃ³ antes de escribir."
         }
         if sessionState.hasPrefix("Preparado") {
-            return "El motor preparó los archivos y guardó los originales, pero todavía no ha escrito nada en el juego."
+            return "El motor preparÃ³ los archivos y guardÃ³ los originales, pero todavÃ­a no ha escrito nada en el juego."
         }
-        return "No hay ninguna sesión de parches abierta. Aplica un paquete para que el motor prepare los archivos y respalde los originales."
+        return "No hay ninguna sesiÃ³n de parches abierta. Aplica un paquete para que el motor prepare los archivos y respalde los originales."
     }
 
     private var showsRestore: Bool {
@@ -207,7 +207,7 @@ struct PaquetesView: View {
                     Image(systemName: "shippingbox")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Tokens.textTertiary)
-                    Text("\(Formatting.bytes(package.bytes)) · \(Formatting.timestamp(package.date))")
+                    Text("\(Formatting.bytes(package.bytes)) Â· \(Formatting.timestamp(package.date))")
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textSecondary)
                         .lineLimit(1)
@@ -227,7 +227,7 @@ struct PaquetesView: View {
     }
 
     private func bundleLine(_ package: LocalPackage) -> String {
-        package.bundleIDs.isEmpty ? "Sin bundle IDs declarados" : package.bundleIDs.joined(separator: " · ")
+        package.bundleIDs.isEmpty ? "Sin bundle IDs declarados" : package.bundleIDs.joined(separator: " Â· ")
     }
 
     private func deleteButton(_ package: LocalPackage) -> some View {
@@ -260,7 +260,7 @@ struct PaquetesView: View {
     // MARK: - Pie
 
     private var footer: some View {
-        Text("Aplicar un paquete escribe en el contenedor del juego. El motor respalda los originales y verifica SHA-256; cierra el juego antes de aplicar y usa «Restaurar originales» para volver atrás.")
+        Text("Aplicar un paquete escribe en el contenedor del juego. El motor respalda los originales y verifica SHA-256; cierra el juego antes de aplicar y usa Â«Restaurar originalesÂ» para volver atrÃ¡s.")
             .font(Typography.caption)
             .foregroundStyle(Tokens.textTertiary)
             .multilineTextAlignment(.center)
@@ -294,11 +294,11 @@ struct PaquetesView: View {
 
     private var confirmationTitle: String {
         switch pending {
-        case .some(.apply(_)): return "¿Aplicar el paquete?"
-        case .some(.delete(_)): return "¿Eliminar el paquete?"
-        case .some(.restore): return "¿Restaurar los originales?"
-        case .some(.discard): return "¿Descartar la preparación?"
-        case .none: return "Confirmar acción"
+        case .some(.apply(_)): return "Â¿Aplicar el paquete?"
+        case .some(.delete(_)): return "Â¿Eliminar el paquete?"
+        case .some(.restore): return "Â¿Restaurar los originales?"
+        case .some(.discard): return "Â¿Descartar la preparaciÃ³n?"
+        case .none: return "Confirmar acciÃ³n"
         }
     }
 
@@ -308,13 +308,13 @@ struct PaquetesView: View {
             let targets = package.bundleIDs.isEmpty
                 ? "los contenedores que indique el paquete"
                 : package.bundleIDs.joined(separator: ", ")
-            return "Se escribirán \(package.ruleCount) reglas en \(targets). El motor crea una copia de seguridad de los originales y verifica SHA-256 antes de escribir. Cierra el juego antes de continuar."
+            return "Se escribirÃ¡n \(package.ruleCount) reglas en \(targets). El motor crea una copia de seguridad de los originales y verifica SHA-256 antes de escribir. Cierra el juego antes de continuar."
         case .some(.delete(let package)):
-            return "Se borrará «\(package.name)» de la carpeta de paquetes. No cambia nada del juego."
+            return "Se borrarÃ¡ Â«\(package.name)Â» de la carpeta de paquetes. No cambia nada del juego."
         case .some(.restore):
-            return "Se devolverán los archivos originales guardados por la última sesión de parches. El juego volverá a su estado sin parches."
+            return "Se devolverÃ¡n los archivos originales guardados por la Ãºltima sesiÃ³n de parches. El juego volverÃ¡ a su estado sin parches."
         case .some(.discard):
-            return "Se descartará la preparación actual y sus originales respaldados. No se ha escrito nada en el juego."
+            return "Se descartarÃ¡ la preparaciÃ³n actual y sus originales respaldados. No se ha escrito nada en el juego."
         case .none:
             return ""
         }
@@ -399,7 +399,7 @@ struct PaquetesView: View {
     private func runDiscard() {
         engine.discardPatchSession()
         actionError = nil
-        state.showToast("Preparación descartada", style: .info)
+        state.showToast("PreparaciÃ³n descartada", style: .info)
     }
 
     private func importPackage(_ result: Result<URL, Error>) {

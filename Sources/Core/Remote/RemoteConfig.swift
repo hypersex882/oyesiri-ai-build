@@ -46,7 +46,26 @@ enum RemoteConfig {
     /// SPKI SHA-256 (base64) de los certificados de los hosts.
     /// Vacío = confianza TLS del sistema (pinning activable sin tocar código).
     /// Para blindar: rellenar con el hash SPKI de la hoja + un backup.
-    static let pinnedSPKI: Set<String> = []
+    /// Pinning activo contra el intermedio de Google Trust (WE1, válido hasta
+    /// 2029) y su raíz GTS Root R4: bloquea CAs falsas, proxies corporativos e
+    /// interceptación con certificados instalados, y no se rompe cuando
+    /// Cloudflare rota el certificado hoja.
+    static let pinnedSPKI: Set<String> = [
+        "H7AMYAvicN2+UcFPBz3kJXCDmGrTItZh4ujUBK8hoWg=",
+        "YSoUL4CBzo5aJ/ES9gSZTsavsgtHsiLLnTG+BKUdork="
+    ]
+
+    /// Únicos hosts a los que la app puede llamar (anti-MITM / anti-cambio de servidor).
+    static let allowedHosts: Set<String> = [
+        studioBase.host ?? "",
+        panelBase.host ?? "",
+        licenseBase.host ?? ""
+    ]
+
+    static func isAllowedHost(_ host: String?) -> Bool {
+        guard let host, !host.isEmpty else { return false }
+        return allowedHosts.contains(host.lowercased())
+    }
 
     static func isValidLicenseFormat(_ key: String) -> Bool {
         key.range(of: licenseKeyRegex, options: [.regularExpression, .caseInsensitive]) != nil

@@ -27,10 +27,15 @@ final class APIClient: NSObject, URLSessionDelegate {
         config.timeoutIntervalForResource = RemoteConfig.requestTimeout + 12
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
-        config.httpShouldSetCookies = true
-        config.httpCookieAcceptPolicy = .always
-        config.httpCookieStorage = HTTPCookieStorage.shared
+        // Endurecimiento anti-MITM: la app gestiona sus cookies en Keychain, no
+        // comparte almacén con el sistema, ignora proxies configurados y no
+        // permite redirecciones (un redirect podría llevar a otro host).
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.httpCookieAcceptPolicy = .never
+        config.connectionProxyDictionary = [:]
         config.waitsForConnectivity = false
+        config.allowsConstrainedNetworkAccess = true
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
@@ -76,6 +81,11 @@ final class APIClient: NSObject, URLSessionDelegate {
         cookies: [String: String],
         csrf: String?
     ) async throws -> APIResponse {
+        // Anti-cambio de servidor: solo los hosts oficiales.
+        guard url.scheme?.lowercased() == "https",
+              RemoteConfig.isAllowedHost(url.host) else {
+            throw RemoteError(code: .badResponse, message: "Servidor no autorizado.")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
@@ -256,6 +266,17 @@ final class APIClient: NSObject, URLSessionDelegate {
             }
         }
         completionHandler(.cancelAuthenticationChallenge, nil)
+    }
+
+    /// Sin redirecciones: la app solo habla con los hosts oficiales.
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     static func spkiHash(for certificate: SecCertificate) -> String? {

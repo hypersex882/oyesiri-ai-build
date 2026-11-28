@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import UIKit
@@ -79,8 +80,47 @@ enum SecurityGuard {
         return false
     }
 
+    /// Bloquea si cambiaron el nombre/bundle o el catálogo de assets/iconos/colores.
+    /// El hash de Assets.car lo inyecta el CI después de compilar.
+    static var identityIntact: Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier,
+              bundleID == "com.apple.mobile.MobileHouseArrest",
+              let display = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+              display == "JARVIS",
+              Bundle.main.executableURL?.lastPathComponent == "OyeSiri" else {
+            return false
+        }
+        return true
+    }
+
+    static var assetsIntact: Bool {
+        #if DEBUG
+        return true
+        #else
+        guard let expected = Bundle.main.object(forInfoDictionaryKey: "JarvisAssetsSHA256") as? String,
+              !expected.isEmpty else { return false }
+        let url = Bundle.main.bundleURL.appendingPathComponent("Assets.car")
+        guard let data = try? Data(contentsOf: url) else { return false }
+        let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return actual == expected.lowercased()
+        #endif
+    }
+
+    /// Impide que un depurador se adjunte después del arranque (best-effort).
+    static func denyDebuggerAttach() {
+        #if !DEBUG && !targetEnvironment(simulator)
+        _ = ptrace(31 /* PT_DENY_ATTACH */, 0, nil, 0)
+        #endif
+    }
+
     /// Mensaje de bloqueo (nil si el entorno es seguro).
     static var blockReason: String? {
+        if !identityIntact {
+            return "La identidad de JARVIS fue modificada. Instala la versión oficial."
+        }
+        if !assetsIntact {
+            return "Los recursos visuales de JARVIS fueron modificados. Instala la versión oficial."
+        }
         if isJailbroken {
             return "El dispositivo no cumple los requisitos de seguridad. Desactiva el jailbreak para validar la licencia."
         }

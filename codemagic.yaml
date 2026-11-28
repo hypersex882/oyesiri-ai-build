@@ -38,10 +38,12 @@ workflows:
           /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$APP_PATH/Info.plist" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$APP_PATH/Info.plist"
+          ASSETS_SHA=$(/usr/bin/shasum -a 256 "$APP_PATH/Assets.car" | awk '{print $1}')
+          /usr/libexec/PlistBuddy -c "Add :JarvisAssetsSHA256 string $ASSETS_SHA" "$APP_PATH/Info.plist"
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.1.5-6-unsigned.ipa Payload
-          ls -lh Jarvis-0.1.5-6-unsigned.ipa
+          zip -qr Jarvis-0.1.6-7-unsigned.ipa Payload
+          ls -lh Jarvis-0.1.6-7-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

@@ -8,7 +8,7 @@ struct AppBackground: View {
     @AppStorage("jarvis.videoBackgroundEnabled") private var videoBackgroundEnabled = true
 
     private var useVideo: Bool {
-        videoBackgroundEnabled && !reduceMotion
+        videoBackgroundEnabled && !reduceMotion && LoopingVideoBackground.isAvailable
     }
 
     var body: some View {

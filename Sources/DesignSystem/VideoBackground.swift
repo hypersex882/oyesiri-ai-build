@@ -5,6 +5,13 @@ import UIKit
 /// Fondo animado real de la app: reproduce en bucle el vídeo de rayos/nubes
 /// (`Resources/Media/background.mp4`) a pantalla completa.
 struct LoopingVideoBackground: UIViewRepresentable {
+
+    /// Hay vídeo de fondo empaquetado (en la build pública se quita).
+    static var isAvailable: Bool {
+        Bundle.main.url(forResource: "background", withExtension: "mp4", subdirectory: "Media") != nil
+            || Bundle.main.url(forResource: "background", withExtension: "mp4") != nil
+    }
+
     var resource: String = "background"
     var subdirectory: String = "Media"
 

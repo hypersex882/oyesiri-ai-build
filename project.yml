@@ -51,26 +51,23 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+        excludes:
+          - "Features/Skins/SkinCatalog.swift"
+          - "Features/Skins/SkinSelectionExporter.swift"
+          - "Features/Skins/SkinTexture.swift"
+          - "Features/Skins/SkinCharacterPreview.swift"
       - path: Resources
         excludes:
           - "Character/**"
           - "Holo/**"
           - "Media/**"
           - "Sounds/**"
-      - path: Resources/Character
-        type: folder
-      - path: Resources/Holo
-        type: folder
-      - path: Resources/Media
-        type: folder
-      - path: Resources/Sounds
-        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.apple.mobile.MobileHouseArrest"
         PRODUCT_NAME: "OyeSiri"
-        MARKETING_VERSION: "0.3.12"
-        CURRENT_PROJECT_VERSION: "37"
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "38"
         CODE_SIGN_STYLE: "Automatic"
         DEVELOPMENT_TEAM: ""
 

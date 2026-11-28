@@ -106,13 +106,6 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Impide que un depurador se adjunte después del arranque (best-effort).
-    static func denyDebuggerAttach() {
-        #if !DEBUG && !targetEnvironment(simulator)
-        _ = ptrace(31 /* PT_DENY_ATTACH */, 0, nil, 0)
-        #endif
-    }
-
     /// Mensaje de bloqueo (nil si el entorno es seguro).
     static var blockReason: String? {
         if !identityIntact {

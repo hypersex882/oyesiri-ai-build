@@ -5,7 +5,6 @@ struct OyeSiriApp: App {
     @StateObject private var state: AppState
 
     init() {
-        SecurityGuard.denyDebuggerAttach()
         _state = StateObject(wrappedValue: AppState(environment: .mock))
     }
 

@@ -1,5 +1,10 @@
 import SwiftUI
 
+private enum SkinPreviewMode {
+    case model
+    case texture
+}
+
 /// Estudio de Skins · réplica funcional del tab de la app original:
 /// preview 3D, catálogo por categorías, texturas reales y generación.
 struct SkinsView: View {
@@ -16,6 +21,7 @@ struct SkinsView: View {
     @State private var messageOK = true
     @State private var showFullPreview = false
     @State private var previewResetToken = 0
+    @State private var previewMode: SkinPreviewMode = .model
     @State private var textureDetail: SkinTexture?
     @AppStorage("jarvis.skin.texture.v1") private var selectedTextureID = ""
 
@@ -57,6 +63,9 @@ struct SkinsView: View {
             guard !engineReady else { return }
             if !reduceMotion { try? await Task.sleep(nanoseconds: 520_000_000) }
             engineReady = true
+            if selectedTexture != nil {
+                previewMode = .texture
+            }
         }
         .onChange(of: selection) { _, newValue in
             SkinSelectionStore.save(newValue)
@@ -74,8 +83,15 @@ struct SkinsView: View {
                 texture: texture,
                 isSelected: selectedTextureID == texture.id
             ) {
-                selectedTextureID = texture.id
-                message = "Textura \(texture.title) seleccionada y renderizada en el preview."
+                if selectedTextureID == texture.id {
+                    selectedTextureID = ""
+                    previewMode = .model
+                    message = "Textura quitada. Preview 3D restaurado."
+                } else {
+                    selectedTextureID = texture.id
+                    previewMode = .texture
+                    message = "Textura \(texture.title) renderizada en el preview."
+                }
                 messageOK = true
                 textureDetail = nil
             }
@@ -144,6 +160,14 @@ struct SkinsView: View {
                     .opacity(0.16)
             }
 
+            if previewMode == .texture, let selectedTexture {
+                SkinTextureImageView(texture: selectedTexture)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .onTapGesture { textureDetail = selectedTexture }
+            }
+
             RadialGradient(
                 colors: [Tokens.accent.opacity(0.16), Color.clear],
                 center: .top,
@@ -156,20 +180,22 @@ struct SkinsView: View {
                 endPoint: .bottom
             )
 
-            SkinCharacterPreview(model: modelKind, resetToken: previewResetToken) { loaded in
-                modelLoaded = loaded
+            if previewMode == .model {
+                SkinCharacterPreview(model: modelKind, resetToken: previewResetToken) { loaded in
+                    modelLoaded = loaded
+                }
+                .id(modelKind)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
             }
-            .id(modelKind)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
 
             HStack(spacing: 7) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(modelLoaded ? Tokens.success : Tokens.warning)
+                        .fill(previewMode == .texture ? Tokens.accentHi : (modelLoaded ? Tokens.success : Tokens.warning))
                         .frame(width: 5, height: 5)
-                    Text(modelLoaded ? "3D · \(modelKind.title)" : "3D · FALLBACK")
+                    Text(previewMode == .texture ? "TEXTURE · PREVIEW" : (modelLoaded ? "3D · \(modelKind.title)" : "3D · FALLBACK"))
                         .font(.system(size: 8, weight: .heavy, design: .monospaced))
                         .kerning(0.8)
                         .foregroundStyle(Tokens.textSecondary)
@@ -180,7 +206,7 @@ struct SkinsView: View {
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
 
                 if let selectedTexture {
-                    Text("TEXTURE · \(selectedTexture.subtitle.replacingOccurrences(of: "TEXTURE · ", with: ""))")
+                    Text(selectedTexture.title)
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
                         .lineLimit(1)
                         .foregroundStyle(Tokens.accentHi)
@@ -192,26 +218,26 @@ struct SkinsView: View {
 
                 Spacer()
 
-                Button {
-                    previewResetToken += 1
-                } label: {
-                    Image(systemName: "scope")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Tokens.textSecondary)
-                        .frame(width: 26, height: 26)
-                        .background(Color.black.opacity(0.34), in: Circle())
+                if selectedTexture != nil {
+                    previewModeControl
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Centrar personaje")
 
-                modelMenu
+                if previewMode == .model {
+                    Button {
+                        previewResetToken += 1
+                        previewMode = .model
+                    } label: {
+                        Image(systemName: "scope")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Tokens.textSecondary)
+                            .frame(width: 26, height: 26)
+                            .background(Color.black.opacity(0.34), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Centrar personaje")
 
-                Text("\(selectedChangeCount)/\(SkinCatalog.categories.count)")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Tokens.textTertiary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.34), in: Capsule())
+                    modelMenu
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -228,9 +254,9 @@ struct SkinsView: View {
                             .foregroundStyle(Tokens.textSecondary)
                             .lineLimit(2)
                         HStack(spacing: 5) {
-                            Image(systemName: "hand.draw")
+                            Image(systemName: previewMode == .texture ? "photo" : "hand.draw")
                                 .font(.system(size: 8, weight: .semibold))
-                            Text("ARRASTRA PARA GIRAR")
+                            Text(previewMode == .texture ? "TOCA LA IMAGEN PARA VER EL DETALLE" : "ARRASTRA PARA GIRAR · SOLO HORIZONTAL")
                                 .font(.system(size: 7.5, weight: .bold, design: .monospaced))
                                 .kerning(0.6)
                         }
@@ -277,6 +303,7 @@ struct SkinsView: View {
             ForEach(SkinModelKind.allCases) { kind in
                 Button {
                     modelKind = kind
+                    previewMode = .model
                 } label: {
                     if kind == modelKind {
                         Label("\(kind.title) · \(kind.subtitle)", systemImage: "checkmark")
@@ -297,6 +324,33 @@ struct SkinsView: View {
             .padding(.vertical, 6)
             .background(Color.black.opacity(0.34), in: Capsule())
         }
+    }
+
+    private var previewModeControl: some View {
+        HStack(spacing: 2) {
+            previewModeChip(title: "3D", icon: "cube", mode: .model)
+            previewModeChip(title: "TEXTURA", icon: "photo", mode: .texture)
+        }
+        .padding(2)
+        .background(Color.black.opacity(0.34), in: Capsule())
+    }
+
+    private func previewModeChip(title: String, icon: String, mode: SkinPreviewMode) -> some View {
+        Button {
+            previewMode = mode
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 7, weight: .bold))
+                Text(title)
+                    .font(.system(size: 7, weight: .heavy, design: .monospaced))
+            }
+            .foregroundStyle(previewMode == mode ? Color.white : Tokens.textSecondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .background(previewMode == mode ? Tokens.accent : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Picker
@@ -731,8 +785,8 @@ private struct SkinTextureDetailView: View {
                         onSelect()
                     } label: {
                         HStack {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "paintbrush.pointed.fill")
-                            Text(isSelected ? "TEXTURA SELECCIONADA" : "USAR ESTA TEXTURA")
+                            Image(systemName: isSelected ? "xmark.circle.fill" : "paintbrush.pointed.fill")
+                            Text(isSelected ? "QUITAR TEXTURA" : "USAR ESTA TEXTURA")
                                 .font(.system(size: 12, weight: .heavy))
                                 .kerning(0.5)
                             Spacer()

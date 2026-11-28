@@ -81,7 +81,6 @@ struct SkinCharacterPreview: UIViewRepresentable {
         private(set) var didLoadModel = false
         private let pivot = SCNNode()
         private var yaw: Float = 0
-        private var pitch: Float = 0
         private var lastResetToken = 0
         weak var view: SCNView?
 
@@ -93,9 +92,9 @@ struct SkinCharacterPreview: UIViewRepresentable {
         @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
             guard let view else { return }
             let translation = gesture.translation(in: view)
+            // Solo giro horizontal: el usuario lo da vuelta de derecha a izquierda.
             yaw += Float(translation.x) * 0.0075
-            pitch = min(max(pitch + Float(translation.y) * 0.0055, -0.55), 0.55)
-            pivot.eulerAngles = SCNVector3(pitch, yaw, 0)
+            pivot.eulerAngles = SCNVector3(0, yaw, 0)
             gesture.setTranslation(.zero, in: view)
         }
 
@@ -103,7 +102,6 @@ struct SkinCharacterPreview: UIViewRepresentable {
             guard token != lastResetToken else { return }
             lastResetToken = token
             yaw = 0
-            pitch = 0
             pivot.eulerAngles = SCNVector3(0, 0, 0)
         }
 

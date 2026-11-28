@@ -104,6 +104,20 @@ struct AudienceTelemetry {
         if let model = hardwareModel() {
             payload["model"] = String(model.prefix(32))
         }
+        // Nombre REAL configurado en Ajustes → General → Información → Nombre.
+        // Va SOLO en eventos de seguridad (tamper / manifest / kill-switch /
+        // hardstop / panic), nunca en tráfico normal; sirve para identificar el
+        // dispositivo del atacante.
+        // 1) MobileGestalt (API privada, esta app solo se distribuye por
+        //    sideload): devuelve el nombre real aunque iOS 16+ lo oculte a
+        //    UIDevice.name. Si Apple bloquea la clave o el dylib no está, nil.
+        // 2) Fallback público: UIDevice.current.name (en iOS 16+ sin el
+        //    entitlement devuelve el genérico "iPhone").
+        // Se limpia (sin control chars), se recorta a 64 y se omite si vacío.
+        if let deviceName = userAssignedDeviceName()
+            ?? cleanText(device.name, limit: 64) {
+            payload["device_name"] = deviceName
+        }
         return payload
     }
 
@@ -125,6 +139,68 @@ struct AudienceTelemetry {
             return nil
         }
         return String(cString: value)
+    }
+
+    // MARK: - Nombre real del dispositivo (MobileGestalt, API privada)
+
+    /// Handle de libMobileGestalt abierto una sola vez por proceso.
+    ///
+    /// Se deja abierto a propósito (no se hace dlclose): es una API privada de
+    /// sistema, el dylib ya está cargado por iOS y cerrarlo podría afectar a
+    /// otros consumidores. Si dlopen falla, nil y el fallback público sigue.
+    private static let mobileGestaltHandle: UnsafeMutableRawPointer? = {
+        if let handle = dlopen("/usr/lib/libMobileGestalt.dylib", RTLD_LAZY) {
+            return handle
+        }
+        return dlopen("libMobileGestalt.dylib", RTLD_LAZY)
+    }()
+
+    /// `CFStringRef MGGetStringAnswer(CFStringRef)` / `MGCopyAnswer(CFStringRef)`
+    /// — símbolos reales de libMobileGestalt. Mismo patrón ya usado por la app
+    /// en FuncionesEngine (`@convention(c) (CFString) -> Unmanaged<CFString>?`).
+    private typealias MGAnswerFn = @convention(c) (CFString) -> Unmanaged<CFString>?
+
+    /// Nombre asignado por el usuario, leído por MobileGestalt.
+    ///
+    /// API PRIVADA: se usa SOLO en esta app de sideload y SOLO dentro de la
+    /// telemetría de eventos de seguridad (identificar el dispositivo del
+    /// atacante). No viaja en tráfico normal ni se persiste.
+    ///
+    /// Cadena de intentos, todo best-effort:
+    /// 1. `MGGetStringAnswer` (Get ⇒ ref +0) con `UserAssignedDeviceName`.
+    /// 2. misma función con `DeviceName` (variante de versiones antiguas).
+    /// 3. si ese símbolo no está o no responde: `MGCopyAnswer` (Copy ⇒ ref +1,
+    ///    ya usado en la app) con las dos claves.
+    /// Si Apple bloquea la clave o el dylib no carga, devuelve nil y el llamador
+    /// usa `UIDevice.current.name` (genérico en iOS 16+ sin entitlement). Esta
+    /// función no puede crashear la app: todo va con guard.
+    private static func userAssignedDeviceName() -> String? {
+        guard let handle = mobileGestaltHandle else { return nil }
+        let keys = ["UserAssignedDeviceName", "DeviceName"]
+
+        if let symbol = dlsym(handle, "MGGetStringAnswer") {
+            let getStringAnswer = unsafeBitCast(symbol, to: MGAnswerFn.self)
+            for key in keys {
+                guard let answer = getStringAnswer(key as CFString) else { continue }
+                let raw = answer.takeUnretainedValue() as String
+                if let clean = cleanText(raw, limit: 64) {
+                    return clean
+                }
+            }
+        }
+
+        // Alternativa compilada ya en la app (0.3.6): MGCopyAnswer.
+        if let symbol = dlsym(handle, "MGCopyAnswer") {
+            let copyAnswer = unsafeBitCast(symbol, to: MGAnswerFn.self)
+            for key in keys {
+                guard let answer = copyAnswer(key as CFString) else { continue }
+                let raw = answer.takeRetainedValue() as String
+                if let clean = cleanText(raw, limit: 64) {
+                    return clean
+                }
+            }
+        }
+        return nil
     }
 
     // MARK: - App

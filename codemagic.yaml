@@ -63,7 +63,7 @@
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.3.6-31-unsigned.ipa Payload
-          ls -lh Jarvis-0.3.6-31-unsigned.ipa
+          zip -qr Jarvis-0.3.7-32-unsigned.ipa Payload
+          ls -lh Jarvis-0.3.7-32-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

@@ -48,15 +48,17 @@ struct RootView: View {
         .tint(Tokens.accent)
         .task {
             if !state.isDemoSession {
-                await state.checkRemoteManifest()
-                await state.checkForUpdate()
+                async let manifest: Void = state.checkRemoteManifest()
+                async let update: Void = state.checkForUpdate()
+                _ = await (manifest, update)
             }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, !state.isDemoSession else { return }
             Task {
-                await state.checkRemoteManifest()
-                await state.checkForUpdate()
+                async let manifest: Void = state.checkRemoteManifest()
+                async let update: Void = state.checkForUpdate()
+                _ = await (manifest, update)
             }
         }
     }

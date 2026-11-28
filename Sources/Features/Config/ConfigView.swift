@@ -111,17 +111,11 @@ struct ConfigView: View {
     // MARK: - Encabezado
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("CONFIG")
-                    .font(.system(size: 34, weight: .heavy))
-                    .foregroundStyle(Tokens.textPrimary)
-                Text("LICENSE • DEVICE • APPEARANCE")
-                    .font(.system(size: 10.5, weight: .heavy))
-                    .kerning(1.5)
-                    .foregroundStyle(Tokens.accent)
-            }
-            Spacer()
+        ScreenHeader(
+            eyebrow: "CONFIGURACIÓN",
+            title: "Config",
+            subtitle: "Licencia, dispositivo y apariencia."
+        ) {
             Button {
                 showSettings = true
             } label: {
@@ -324,6 +318,7 @@ struct ConfigView: View {
 struct ConfigSettingsSheet: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("jarvis.videoBackgroundEnabled") private var videoBackgroundEnabled = true
 
     private let languages: [AppLanguage] = [.spanish, .english, .vietnamese, .chinese, .portuguese]
 
@@ -357,6 +352,7 @@ struct ConfigSettingsSheet: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 24) {
                         banner
+                        appearanceSection
                         languageSection
                         deviceSection
                         verifiedSection
@@ -419,6 +415,33 @@ struct ConfigSettingsSheet: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Color(red: 0.38, green: 0.58, blue: 1.0).opacity(0.55), lineWidth: 1)
         )
+    }
+
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(t("Apariencia"))
+            Toggle(isOn: $videoBackgroundEnabled) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(t("Fondo animado"))
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Tokens.textPrimary)
+                    Text(t("Vídeo de rayos y nubes. Desactívalo para ahorrar batería y arrancar más rápido."))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Tokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Tokens.accent)
+            .padding(.vertical, 4)
+
+            HStack(spacing: 7) {
+                Image(systemName: "leaf.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(t("El fondo estático es más ligero y mantiene el estilo de la app."))
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(Tokens.textTertiary)
+        }
     }
 
     private var languageSection: some View {

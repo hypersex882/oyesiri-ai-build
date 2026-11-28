@@ -147,28 +147,31 @@ struct HoloArmView: View {
     // MARK: - Encabezado
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("HOLO ARMA")
-                    .font(Typography.screenTitle)
-                    .foregroundStyle(Tokens.textPrimary)
+        ScreenHeader(
+            eyebrow: "HOLO LAB",
+            title: "Holo Arma",
+            subtitle: "Elige el arte y el servidor de destino."
+        ) {
+            serverPill
+        }
+    }
+
+    @ViewBuilder
+    private var serverPill: some View {
+        if state.remoteSession != nil, !state.isDemoSession {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Tokens.success)
+                    .frame(width: 5, height: 5)
+                Text("SERVER")
+                    .font(.system(size: 9, weight: .heavy))
+                    .kerning(1.2)
+                    .foregroundStyle(Tokens.success)
             }
-            Spacer()
-            if state.remoteSession != nil, !state.isDemoSession {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Tokens.success)
-                        .frame(width: 5, height: 5)
-                    Text("SERVER")
-                        .font(.system(size: 9, weight: .heavy))
-                        .kerning(1.2)
-                        .foregroundStyle(Tokens.success)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Tokens.success.opacity(0.10), in: Capsule())
-                .overlay(Capsule().strokeBorder(Tokens.success.opacity(0.35), lineWidth: 1))
-            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Tokens.success.opacity(0.10), in: Capsule())
+            .overlay(Capsule().strokeBorder(Tokens.success.opacity(0.35), lineWidth: 1))
         }
     }
 

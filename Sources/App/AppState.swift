@@ -591,14 +591,10 @@ final class AppState: ObservableObject {
         bootTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let steps: [(String, Double, UInt64)] = [
-                ("Verificando licencia", 0.08, 700_000_000),
-                ("Consultando plan del cliente", 0.18, 850_000_000),
-                ("Autorizando UDID", 0.30, 950_000_000),
-                ("Abriendo sesión segura", 0.42, 950_000_000),
-                ("Inicializando motor JARVIS", 0.56, 1_150_000_000),
-                ("Montando preview AIM 3D", 0.70, 1_500_000_000),
-                ("Sincronizando voz y paquetes", 0.84, 1_050_000_000),
-                ("Interfaz lista", 1.0, 850_000_000)
+                ("Verificando licencia", 0.18, 160_000_000),
+                ("Abriendo sesión segura", 0.48, 210_000_000),
+                ("Iniciando motor JARVIS", 0.76, 220_000_000),
+                ("Interfaz lista", 1.0, 170_000_000)
             ]
             for step in steps {
                 guard !Task.isCancelled else { return }

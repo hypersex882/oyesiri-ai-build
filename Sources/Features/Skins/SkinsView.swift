@@ -61,7 +61,7 @@ struct SkinsView: View {
         }
         .task {
             guard !engineReady else { return }
-            if !reduceMotion { try? await Task.sleep(nanoseconds: 520_000_000) }
+            if !reduceMotion { try? await Task.sleep(nanoseconds: 160_000_000) }
             engineReady = true
             if selectedTexture != nil {
                 previewMode = .texture
@@ -104,46 +104,35 @@ struct SkinsView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(Tokens.accent)
-                        .frame(width: 5, height: 5)
-                        .shadow(color: Tokens.accent.opacity(0.8), radius: 4)
-                    Text("PERSONALIZACIÓN 3D")
-                        .font(Typography.micro)
-                        .kerning(1.8)
-                        .foregroundStyle(Tokens.accentHi)
-                }
-                Text("Skins")
-                    .font(Typography.display)
-                    .foregroundStyle(Tokens.textPrimary)
-                Text("Diseña tu personaje y guarda tu combinación.")
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
-            }
-            Spacer(minLength: 6)
-            Button {
-                showFullPreview = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "rotate.3d")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("VIEW CHARACTER OPTIONS • 3D")
-                        .font(.system(size: 8, weight: .heavy))
-                        .kerning(0.5)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .foregroundStyle(Tokens.textPrimary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 9)
-                .background(Tokens.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
+        ScreenHeader(
+            eyebrow: "ESTUDIO 3D",
+            title: "Skins",
+            subtitle: "Diseña tu personaje y guarda tu combinación."
+        ) {
+            fullPreviewButton
         }
+    }
+
+    private var fullPreviewButton: some View {
+        Button {
+            showFullPreview = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "rotate.3d")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("VIEW CHARACTER OPTIONS • 3D")
+                    .font(.system(size: 8, weight: .heavy))
+                    .kerning(0.5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(Tokens.textPrimary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(Tokens.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Preview

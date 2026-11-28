@@ -4,6 +4,7 @@ import UIKit
 /// Pestaña Ajustes: cuenta, apariencia, actualización, diagnóstico, datos y acerca de.
 struct SettingsView: View {
     @EnvironmentObject private var state: AppState
+    @AppStorage("jarvis.videoBackgroundEnabled") private var videoBackgroundEnabled = true
 
     var body: some View {
         ScrollView {
@@ -99,6 +100,21 @@ struct SettingsView: View {
                         }
                         Spacer(minLength: 6)
                         languageSelector
+                    }
+                    divider
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Fondo animado")
+                                .font(Typography.rowTitle)
+                                .foregroundStyle(Tokens.textPrimary)
+                            Text("Vídeo de rayos y nubes")
+                                .font(Typography.caption)
+                                .foregroundStyle(Tokens.textTertiary)
+                        }
+                        Spacer(minLength: 6)
+                        Toggle("", isOn: $videoBackgroundEnabled)
+                            .labelsHidden()
+                            .tint(Tokens.accent)
                     }
                 }
             }

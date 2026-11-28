@@ -135,20 +135,18 @@ struct AimView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            VStack(spacing: 10) {
-                previewCard
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                ActivationBar()
-                caption
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 62)
-            .padding(.bottom, 88)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            corners
+        VStack(spacing: 10) {
+            header
+            deviceStatus
+            previewCard
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ActivationBar()
+            caption
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 88)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             if let launch = AimView.launchAimArg {
                 aim = launch
@@ -167,23 +165,31 @@ struct AimView: View {
         }
     }
 
-    // MARK: - Esquinas
+    // MARK: - Cabecera
 
-    private var corners: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(RealDevice.modelLabel)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Tokens.textPrimary)
-                Text(RealDevice.systemLine)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Tokens.textSecondary)
-            }
-            Spacer()
+    private var header: some View {
+        ScreenHeader(
+            eyebrow: "AIM · ENTERPRISE",
+            title: "Aim",
+            subtitle: "Ajusta la zona de apuntado y revisa el motor.",
+            tint: AimEnterprise.green
+        ) {
             livePill
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
+    }
+
+    private var deviceStatus: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "iphone")
+                .font(.system(size: 9, weight: .semibold))
+            Text(RealDevice.modelLabel)
+                .font(.system(size: 9.5, weight: .semibold))
+            Text("·")
+            Text(RealDevice.systemLine)
+                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Tokens.textTertiary)
     }
 
     private var livePill: some View {

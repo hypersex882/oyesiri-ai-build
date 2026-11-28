@@ -16,7 +16,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .holoArm: return "Holo Arma"
         case .holoPj: return "Holo PJ"
         case .skins: return "Skins"
-        case .cofing: return "Cofing"
+        case .cofing: return "Config"
         }
     }
 

@@ -27,12 +27,9 @@ final class AuthService {
               let difficulty = challengeJSON["difficulty"] as? Int else {
             throw RemoteError(code: .badResponse, message: "El servidor no devolvió un desafío válido.")
         }
-        if challengeJSON["totp"] as? Bool == true {
-            throw RemoteError(
-                code: .totpRequired,
-                message: "Este acceso requiere verificación en dos pasos desde el panel."
-            )
-        }
+        // El challenge puede anunciar el 2FA del owner, pero NO aplica a las
+        // licencias: el servidor solo exige TOTP al código maestro. Antes se
+        // abortaba aquí y bloqueaba cualquier login con licencia.
 
         let nonce = try await Task.detached(priority: .userInitiated) {
             try Self.solveProofOfWork(challenge: challenge, difficulty: difficulty)

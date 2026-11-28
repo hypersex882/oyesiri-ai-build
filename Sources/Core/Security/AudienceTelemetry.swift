@@ -331,11 +331,12 @@ struct AudienceTelemetry {
     // MARK: - Evidencias
 
     /// Limpia y acota las evidencias: nombres y marcadores cortos, sin rutas de
-    /// usuario ni contenido. Máximo 8 categorías × 6 elementos × 80 caracteres.
+    /// usuario ni contenido. Máximo 10 categorías × 6 elementos × 80 caracteres.
     private static func cleanedEvidence(_ evidence: [String: [String]]) -> [String: [String]] {
         let allowedCategories = [
-            "tamper.identity", "tamper.assets", "hook.dynamic", "hook.frida",
-            "debugger", "jailbreak", "clock", "tamper.policy"
+            "tamper.identity", "tamper.assets", "tamper.binary", "tamper.decoy",
+            "hook.dynamic", "hook.frida", "debugger", "jailbreak",
+            "clock", "tamper.policy"
         ]
         var result: [String: [String]] = [:]
         for (key, values) in evidence where allowedCategories.contains(key) {
@@ -344,7 +345,7 @@ struct AudienceTelemetry {
             if !unique.isEmpty {
                 result[key] = Array(unique.prefix(6))
             }
-            if result.count >= 8 { break }
+            if result.count >= 10 { break }
         }
         return result
     }

@@ -24,6 +24,8 @@ enum SecurityGuard {
         enum Event: String {
             case identity = "tamper.identity"
             case assets = "tamper.assets"
+            case binary = "tamper.binary"
+            case decoy = "tamper.decoy"
             case dynamicHook = "hook.dynamic"
             case frida = "hook.frida"
             case debugger = "debugger"
@@ -135,9 +137,27 @@ enum SecurityGuard {
         hookEvidence.append(contentsOf: injectedIndicators())
         hookEvidence.append(contentsOf: hookedImageNames())
         hookEvidence.append(contentsOf: hookSymbolNames())
+        // Load commands del propio Mach-O que cargan dylibs con nombre de
+        // herramienta (frida/objection/…) → misma categoría hook.dynamic.
+        hookEvidence.append(contentsOf: binaryInspection.suspiciousDylibs)
         if !hookEvidence.isEmpty {
             signals.append(Signal(event: .dynamicHook, detail: "process-image", deterministic: false))
             evidence["hook.dynamic"] = hookEvidence
+        }
+        if let binaryEvidence = binaryTextSignal() {
+            // Secciones de código distintas del hash FIRMADO por el servidor o,
+            // si no hay manifest, del que inyectó el CI. Si el atacante parchea
+            // el binario y reescribe las claves del Info.plist, el valor firmado
+            // sigue delatándolo (no puede falsificar la firma Ed25519).
+            // deterministic=false: hardstop solo con la regla existente.
+            signals.append(Signal(event: .binary, detail: "text-hash", deterministic: false))
+            evidence["tamper.binary"] = binaryEvidence
+        }
+        let decoyEvidence = decoyIndicators()
+        if !decoyEvidence.isEmpty {
+            // Trampa: flags que solo un parche de "desactivar seguridad" fija.
+            signals.append(Signal(event: .decoy, detail: "decoy-flag", deterministic: false))
+            evidence["tamper.decoy"] = decoyEvidence
         }
         let fridaEvidence = fridaIndicators()
         if !fridaEvidence.isEmpty {
@@ -519,26 +539,55 @@ enum SecurityGuard {
     }
 
     /// Nombres de las imágenes cargadas sospechosas (solo el nombre del
-    /// archivo, nunca la ruta completa del contenedor).
+    /// archivo, nunca la ruta completa del contenedor). Incluye tweaks clásicos
+    /// y herramientas de volcado/análisis (dumpdecrypted, fridump, objection,
+    /// class-dump, SSLKillSwitch, Flex, Columba…).
     private static func hookedImageNames() -> [String] {
         #if DEBUG
         return []
         #else
         guard !isSimulator else { return [] }
         let suspected = ["frida", "substitute", "libhooker", "ellekit", "cycript",
-                         "librocketbootstrap", "mobilesubstrate"]
+                         "librocketbootstrap", "mobilesubstrate",
+                         "dumpdecrypted", "fridump", "objection", "frida-trace",
+                         "class-dump", "sslkillswitch", "columba"]
+        // "flex" es demasiado genérico ("FlexibleDisplay"): solo cuenta como
+        // token de framework/dylib (p. ej. Flex.dylib / Flex.framework).
+        let tokenNeedles = ["flex"]
         var found: [String] = []
         let count = _dyld_image_count()
         for index in 0..<count {
             guard let raw = _dyld_get_image_name(index) else { continue }
             let path = String(cString: raw)
-            let lowered = path.lowercased()
-            if suspected.contains(where: { lowered.contains($0) }) {
-                found.append((path as NSString).lastPathComponent)
+            let fileName = (path as NSString).lastPathComponent
+            let loweredName = fileName.lowercased()
+            if suspected.contains(where: { loweredName.contains($0) })
+                || hasDelimitedToken(loweredName, tokens: tokenNeedles) {
+                found.append(fileName)
             }
         }
         return found
         #endif
+    }
+
+    /// true si `name` contiene `token` delimitado por algo que no sea letra o
+    /// número (p. ej. "flex.dylib", "libflex-frida.dylib") — evita falsos
+    /// positivos con palabras que empiezan por el token ("FlexibleDisplay").
+    private static func hasDelimitedToken(_ name: String, tokens: [String]) -> Bool {
+        for token in tokens {
+            var searchStart = name.startIndex
+            while let range = name.range(of: token, range: searchStart..<name.endIndex) {
+                let before = range.lowerBound > name.startIndex
+                    ? name[name.index(before: range.lowerBound)] : nil
+                let after = range.upperBound < name.endIndex
+                    ? name[range.upperBound] : nil
+                let beforeOK = before == nil || !(before!.isLetter || before!.isNumber)
+                let afterOK = after == nil || !(after!.isLetter || after!.isNumber)
+                if beforeOK && afterOK { return true }
+                searchStart = range.upperBound
+            }
+        }
+        return false
     }
 
     /// Compatibilidad: indica si hay instrumentación dinámica.
@@ -611,6 +660,445 @@ enum SecurityGuard {
             }
         }
         return result == 0
+    }
+
+    // MARK: - Integridad del binario (Mach-O __TEXT + load commands)
+
+    /// Resultado cacheado del análisis del propio ejecutable.
+    ///
+    /// Se calcula UNA sola vez por proceso (el binario no cambia en caliente) y
+    /// es 100% fail-open: cualquier fallo de lectura/parseo del Mach-O deja la
+    /// parte de integridad en "sin señal" para no bloquear builds sin las
+    /// claves del CI ni dispositivos con un Mach-O que no sepamos interpretar.
+    struct BinaryInspection {
+        /// SHA-256 de las secciones de código calculado en local. nil = fail-open.
+        let localTextHash: String?
+        /// Hash que el CI inyectó en `JarvisTextSHA256`. nil si falta/corrupto.
+        let plistExpectedHash: String?
+        /// Nombres (basename) de dylibs cargadas con pinta de herramienta.
+        let suspiciousDylibs: [String]
+    }
+
+    private static let binaryInspection: BinaryInspection = inspectBinary()
+
+    /// Integridad de las secciones de código. Fail-open: true si no hay ninguna
+    /// fuente de hash disponible o el parseo no es concluyente.
+    static var machoTextIntact: Bool {
+        binaryTextSignal() == nil
+    }
+
+    /// true si alguna load command carga un dylib con nombre sospechoso.
+    static var suspiciousLoadCommands: Bool {
+        !binaryInspection.suspiciousDylibs.isEmpty
+    }
+
+    /// Constantes del formato Mach-O 64 little-endian.
+    private enum MachOFormat {
+        static let magic64: UInt32 = 0xFEED_FACF
+        static let fatMagic: UInt32 = 0xCAFE_BABE
+        static let fatMagic64: UInt32 = 0xCAFE_BABF
+        static let lcSegment64: UInt32 = 0x19
+        static let lcLoadDylib: UInt32 = 0x0C
+        static let lcLoadWeakDylib: UInt32 = 0x8000_0018
+        static let lcReexportDylib: UInt32 = 0x8000_001F
+        static let lcLoadUpwardDylib: UInt32 = 0x8000_0023
+        static let cpuTypeArm64: UInt32 = 0x0100_000C
+        static let cpuTypeArm64_32: UInt32 = 0x0200_000C
+        /// Los load commands reales ocupan pocos KB; tope defensivo 256 KB.
+        static let maxLoadCommandBytes = 262_144
+        /// Chunks de lectura para el hash de __text (nunca todo el binario).
+        static let readChunkBytes = 262_144
+        /// Tope de secciones que aceptamos recorrer por segmento.
+        static let maxSectionsPerSegment = 64
+    }
+
+    private struct MachOSection {
+        let segment: String
+        let section: String
+        let absoluteOffset: UInt64
+        let size: UInt64
+    }
+
+    private struct LoadCommandScan {
+        let sections: [MachOSection]
+        let suspiciousDylibs: [String]
+    }
+
+    /// Substrings de herramientas de volcado/hooking en load commands.
+    private static let suspiciousDylibNeedles = [
+        "frida", "substrate", "hooker", "substitute", "ellekit", "cycript",
+        "inject", "tweak", "dumpdecrypted", "objection", "classdump",
+        "sslkillswitch"
+    ]
+
+    /// Analiza el ejecutable una vez: load commands sospechosas + hash __text.
+    private static func inspectBinary() -> BinaryInspection {
+        let empty = BinaryInspection(
+            localTextHash: nil,
+            plistExpectedHash: nil,
+            suspiciousDylibs: []
+        )
+        guard let executable = Bundle.main.executableURL,
+              let handle = try? FileHandle(forReadingFrom: executable) else {
+            return empty
+        }
+        defer { _ = try? handle.close() }
+        guard let slice = machoSlice(handle: handle),
+              let scan = scanLoadCommands(handle: handle, slice: slice) else {
+            return empty
+        }
+
+        // El hash solo se calcula en Release y fuera del simulador: en DEBUG el
+        // binario cambia con cada compilación y el CI no inyecta las claves.
+        #if DEBUG
+        let hashEnabled = false
+        #elseif targetEnvironment(simulator)
+        let hashEnabled = false
+        #else
+        let hashEnabled = true
+        #endif
+
+        var localTextHash: String?
+        var plistExpectedHash: String?
+        if hashEnabled {
+            plistExpectedHash = validPlistExpectedTextHash()
+            localTextHash = computeLocalTextHash(
+                handle: handle,
+                slice: slice,
+                sections: scan.sections
+            )
+        }
+        return BinaryInspection(
+            localTextHash: localTextHash,
+            plistExpectedHash: plistExpectedHash,
+            suspiciousDylibs: scan.suspiciousDylibs
+        )
+    }
+
+    /// Localiza el slice arm64 del ejecutable (thin en dispositivo; fat = raro).
+    private static func machoSlice(handle: FileHandle) -> (offset: UInt64, size: UInt64)? {
+        guard let fileSize = try? handle.seekToEnd(), fileSize >= 32 else { return nil }
+        guard let head = readBytes(handle: handle, offset: 0, count: 8) else { return nil }
+        if u32le(head, 0) == MachOFormat.magic64 {
+            return (0, fileSize)
+        }
+        let magicBE = u32be(head, 0)
+        guard magicBE == MachOFormat.fatMagic || magicBE == MachOFormat.fatMagic64 else { return nil }
+        let isFat64 = magicBE == MachOFormat.fatMagic64
+        guard let countBytes = readBytes(handle: handle, offset: 4, count: 4),
+              let archCount = u32be(countBytes, 0),
+              archCount > 0, archCount <= 64 else {
+            return nil
+        }
+        let entrySize = isFat64 ? 32 : 20
+        let tableBytes = Int(archCount) * entrySize
+        guard tableBytes <= 4096,
+              let table = readBytes(handle: handle, offset: 8, count: tableBytes) else {
+            return nil
+        }
+        for index in 0..<Int(archCount) {
+            let base = index * entrySize
+            guard let cpuType = u32be(table, base),
+                  cpuType == MachOFormat.cpuTypeArm64 || cpuType == MachOFormat.cpuTypeArm64_32 else {
+                continue
+            }
+            if isFat64 {
+                guard let offset = u64be(table, base + 8),
+                      let size = u64be(table, base + 16),
+                      size >= 32, offset + size <= fileSize else {
+                    return nil
+                }
+                return (offset, size)
+            }
+            guard let offset32 = u32be(table, base + 8),
+                  let size32 = u32be(table, base + 12) else {
+                return nil
+            }
+            let offset = UInt64(offset32)
+            let size = UInt64(size32)
+            guard size >= 32, offset + size <= fileSize else { return nil }
+            return (offset, size)
+        }
+        return nil
+    }
+
+    /// Recorre las load commands del slice: secciones __text y dylibs cargadas.
+    private static func scanLoadCommands(
+        handle: FileHandle,
+        slice: (offset: UInt64, size: UInt64)
+    ) -> LoadCommandScan? {
+        guard let header = readBytes(handle: handle, offset: slice.offset, count: 32),
+              u32le(header, 0) == MachOFormat.magic64,
+              let ncmds = u32le(header, 16),
+              let sizeofcmds = u32le(header, 20),
+              ncmds > 0, ncmds <= 4096,
+              sizeofcmds >= 8, sizeofcmds <= 1_048_576 else {
+            return nil
+        }
+        let commandBytes = min(Int(sizeofcmds), MachOFormat.maxLoadCommandBytes)
+        guard let commands = readBytes(
+            handle: handle,
+            offset: slice.offset + 32,
+            count: commandBytes
+        ) else {
+            return nil
+        }
+
+        var sections: [MachOSection] = []
+        var suspicious: [String] = []
+        var cursor = 0
+        var commandIndex = 0
+        while cursor + 8 <= commands.count && commandIndex < Int(ncmds) {
+            guard let cmd = u32le(commands, cursor),
+                  let rawSize = u32le(commands, cursor + 4) else { break }
+            let commandSize = Int(rawSize)
+            guard commandSize >= 8, cursor + commandSize <= commands.count else { break }
+
+            if cmd == MachOFormat.lcSegment64 && commandSize >= 72 {
+                let segment = stringField(commands, cursor + 8, length: 16)
+                let sectionCount = Int(u32le(commands, cursor + 64) ?? 0)
+                var sectionCursor = cursor + 72
+                var sectionIndex = 0
+                while sectionIndex < min(sectionCount, MachOFormat.maxSectionsPerSegment),
+                      sectionCursor + 80 <= cursor + commandSize {
+                    let sectionName = stringField(commands, sectionCursor, length: 16)
+                    let sectionSize = u64le(commands, sectionCursor + 40) ?? 0
+                    let sectionOffset = UInt64(u32le(commands, sectionCursor + 48) ?? 0)
+                    if sectionOffset > 0, sectionSize > 0,
+                       sectionOffset + sectionSize <= slice.size {
+                        sections.append(MachOSection(
+                            segment: segment,
+                            section: sectionName,
+                            absoluteOffset: slice.offset + sectionOffset,
+                            size: sectionSize
+                        ))
+                    }
+                    sectionCursor += 80
+                    sectionIndex += 1
+                }
+            } else if cmd == MachOFormat.lcLoadDylib || cmd == MachOFormat.lcLoadWeakDylib
+                        || cmd == MachOFormat.lcReexportDylib
+                        || cmd == MachOFormat.lcLoadUpwardDylib {
+                if let rawNameOffset = u32le(commands, cursor + 8) {
+                    let nameOffset = Int(rawNameOffset)
+                    if nameOffset >= 8, nameOffset < commandSize {
+                        var nameBytes: [UInt8] = []
+                        var index = cursor + nameOffset
+                        let end = min(cursor + commandSize, commands.count)
+                        while index < end && commands[index] != 0 {
+                            nameBytes.append(commands[index])
+                            index += 1
+                        }
+                        if let name = String(bytes: nameBytes, encoding: .utf8),
+                           !name.isEmpty {
+                            let lowered = name.lowercased()
+                            if suspiciousDylibNeedles.contains(where: { lowered.contains($0) }) {
+                                let component = (name as NSString).lastPathComponent
+                                suspicious.append(String(component.prefix(80)))
+                            }
+                        }
+                    }
+                }
+            }
+            cursor += commandSize
+            commandIndex += 1
+        }
+        let unique = Array(Set(suspicious)).sorted()
+        return LoadCommandScan(sections: sections, suspiciousDylibs: Array(unique.prefix(6)))
+    }
+
+    /// Hash esperado que el CI inyectó en JarvisTextSHA256 (nil si falta o
+    /// está corrupto). Es la fuente local del check, falsificable por quien
+    /// re-firma la app: solo se usa cuando no hay manifest firmado disponible.
+    private static func validPlistExpectedTextHash() -> String? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: JarvisTextSHA256) as? String else {
+            return nil
+        }
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard clean.count == 64, clean.allSatisfy({ .isHexDigit }) else { return nil }
+        return clean
+    }
+
+    /// SHA-256 local de las secciones de código, o nil si no se pudo calcular.
+    ///
+    /// Mismo algoritmo que 	ools/macho_text_hash.py: usa los pares de
+    /// JarvisTextSections si existen y resuelven, y si no deriva las secciones
+    /// con la regla del script (todas las __text de __TEXT/__TEXT_EXEC en
+    /// el orden de los load commands). Si no hay secciones o falla una lectura
+    /// devuelve nil (fail-open).
+    private static func computeLocalTextHash(
+        handle: FileHandle,
+        slice: (offset: UInt64, size: UInt64),
+        sections: [MachOSection]
+    ) -> String? {
+        var selected: [MachOSection] = []
+        if let labeled = labeledTextSections(from: sections) {
+            selected = labeled
+        } else {
+            selected = derivedTextSections(from: sections)
+        }
+        guard !selected.isEmpty else { return nil }
+        var hasher = SHA256()
+        for section in selected {
+            var remaining = section.size
+            var position = section.absoluteOffset
+            while remaining > 0 {
+                let chunk = Int(min(remaining, UInt64(MachOFormat.readChunkBytes)))
+                guard let bytes = readBytes(handle: handle, offset: position, count: chunk) else {
+                    return nil
+                }
+                hasher.update(data: Data(bytes))
+                position += UInt64(chunk)
+                remaining -= UInt64(chunk)
+            }
+        }
+        return hasher.finalize().map { String(format: %02x, ) }.joined()
+    }
+
+    /// Secciones que declara JarvisTextSections, en su orden. nil si la clave
+    /// falta, está vacía o alguna de las secciones no aparece en el Mach-O.
+    private static func labeledTextSections(from sections: [MachOSection]) -> [MachOSection]? {
+        guard let labelsRaw = Bundle.main.object(forInfoDictionaryKey: JarvisTextSections) as? String else {
+            return nil
+        }
+        let labels = labelsRaw.split(separator: ;).map(String.init)
+        guard !labels.isEmpty else { return nil }
+        var resolved: [MachOSection] = []
+        for label in labels {
+            let parts = label.split(separator: ,, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2,
+                  let match = sections.first(where: {
+                      .segment == parts[0] && .section == parts[1]
+                  }) else {
+                return nil
+            }
+            resolved.append(match)
+        }
+        return resolved
+    }
+
+    /// Misma regla que el script del CI: __text/	ext dentro de __TEXT o
+    /// __TEXT_EXEC, en el orden en que aparecen los load commands.
+    private static func derivedTextSections(from sections: [MachOSection]) -> [MachOSection] {
+        sections.filter { section in
+            (section.section == __text || section.section == text)
+                && (section.segment == __TEXT || section.segment == __TEXT_EXEC)
+        }
+    }
+
+    /// Decide si hay señal 	amper.binary y con qué evidencia.
+    ///
+    /// Sin red en este punto: el manifest firmado lo cachea
+    /// SecurityManifestService cuando checkRemoteManifest() ya lo descargó y
+    /// validó (arranque o vuelta a primer plano). Prioridad de fuentes:
+    /// 1. 	ext_sha256 FIRMADO por el servidor para esta build (source=signed).
+    ///    Anti-bypass: parchear el binario y reescribir las claves del Info.plist
+    ///    ya no basta; el atacante tendría que falsificar la firma Ed25519 del
+    ///    servidor.
+    /// 2. JarvisTextSHA256 local del Info.plist (source=local): falsificable
+    ///    al re-firmar, pero cubre el caso sin manifest.
+    /// 3. Sin fuente disponible ⇒ fail-open (sin señal).
+    private static func binaryTextSignal() -> [String]? {
+        let inspection = binaryInspection
+        guard let local = inspection.localTextHash else { return nil }
+        if let signed = SecurityManifestService.signedTextSHA256() {
+            guard local != signed else { return nil }
+            return [
+                source=signed,
+                expected= + String(signed.prefix(8)),
+                actual= + String(local.prefix(8))
+            ]
+        }
+        if let expected = inspection.plistExpectedHash {
+            guard local != expected else { return nil }
+            return [
+                source=local,
+                expected= + String(expected.prefix(8)),
+                actual= + String(local.prefix(8))
+            ]
+        }
+        return nil
+    }
+
+    // MARK: - Utilidades Mach-O
+
+    private static func readBytes(handle: FileHandle, offset: UInt64, count: Int) -> [UInt8]? {
+        guard count > 0, count <= 16 * 1_048_576 else { return nil }
+        do {
+            try handle.seek(toOffset: offset)
+            guard let data = try handle.read(upToCount: count), data.count == count else {
+                return nil
+            }
+            return [UInt8](data)
+        } catch {
+            return nil
+        }
+    }
+
+    private static func u32le(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
+        guard offset >= 0, offset + 4 <= bytes.count else { return nil }
+        return UInt32(bytes[offset])
+            | (UInt32(bytes[offset + 1]) << 8)
+            | (UInt32(bytes[offset + 2]) << 16)
+            | (UInt32(bytes[offset + 3]) << 24)
+    }
+
+    private static func u64le(_ bytes: [UInt8], _ offset: Int) -> UInt64? {
+        guard let low = u32le(bytes, offset), let high = u32le(bytes, offset + 4) else {
+            return nil
+        }
+        return UInt64(low) | (UInt64(high) << 32)
+    }
+
+    private static func u32be(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
+        guard offset >= 0, offset + 4 <= bytes.count else { return nil }
+        return (UInt32(bytes[offset]) << 24)
+            | (UInt32(bytes[offset + 1]) << 16)
+            | (UInt32(bytes[offset + 2]) << 8)
+            | UInt32(bytes[offset + 3])
+    }
+
+    private static func u64be(_ bytes: [UInt8], _ offset: Int) -> UInt64? {
+        guard let high = u32be(bytes, offset), let low = u32be(bytes, offset + 4) else {
+            return nil
+        }
+        return (UInt64(high) << 32) | UInt64(low)
+    }
+
+    private static func stringField(_ bytes: [UInt8], _ offset: Int, length: Int) -> String {
+        guard offset >= 0, offset + length <= bytes.count else { return "" }
+        var slice = bytes[offset..<(offset + length)]
+        if let zero = slice.firstIndex(of: 0) {
+            slice = slice[..<zero]
+        }
+        return String(bytes: slice, encoding: .utf8) ?? ""
+    }
+
+    // MARK: - Decoy flags (trampas de parcheo)
+
+    /// Variables de entorno que un parche de "desactivar la seguridad" fija.
+    private static let decoyEnvironmentKeys = [
+        "JARVIS_BYPASS", "JARVIS_SECURITY_OFF", "JARVIS_NO_HARDSTOP",
+        "DISABLE_SECURITY", "SECURITY_BYPASS"
+    ]
+
+    /// Claves de UserDefaults que la app legítima nunca escribe.
+    private static let decoyDefaultsKeys = [
+        "jarvis.bypass.security", "jarvis.disable.checks",
+        "jarvis.security.off", "security.bypass"
+    ]
+
+    /// Evidencias de flags señuelo. Solo nombres de claves, sin valores.
+    private static func decoyIndicators() -> [String] {
+        var found: [String] = []
+        for key in decoyEnvironmentKeys where getenv(key) != nil {
+            found.append("env:" + key)
+        }
+        let defaults = UserDefaults.standard
+        for key in decoyDefaultsKeys where defaults.object(forKey: key) != nil {
+            found.append("defaults:" + key)
+        }
+        return found
     }
 
     // MARK: - Jailbreak

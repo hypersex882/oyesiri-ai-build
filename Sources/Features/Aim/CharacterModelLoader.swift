@@ -13,12 +13,18 @@ private struct CharacterGroup {
 
 enum CharacterModelLoader {
 
-    static func load() -> SCNNode? {
-        guard let objURL = bundleURL("character", "obj") else { return nil }
+    static func load(
+        resourceName: String = "character",
+        subdirectory: String = "Character"
+    ) -> SCNNode? {
+        guard let objURL = bundleURL(resourceName, "obj", subdirectory: subdirectory) else { return nil }
         guard let objText = try? String(contentsOf: objURL, encoding: .utf8) else { return nil }
         let textureDirectory = objURL.deletingLastPathComponent()
 
-        let materialTextures = loadMaterialTextures()
+        let materialTextures = loadMaterialTextures(
+            resourceName: resourceName,
+            subdirectory: subdirectory
+        )
 
         var positions: [SCNVector3] = []
         var texcoords: [CGPoint] = []
@@ -101,7 +107,11 @@ enum CharacterModelLoader {
             material.specular.contents = UIColor(white: 0.22, alpha: 1)
             material.shininess = 0.12
             if let textureName = materialTextures[name],
-               let image = loadImage(textureName, in: textureDirectory) {
+               let image = loadImage(
+                    textureName,
+                    in: textureDirectory,
+                    subdirectory: subdirectory
+               ) {
                 material.diffuse.contents = image
                 material.diffuse.wrapS = .repeat
                 material.diffuse.wrapT = .repeat
@@ -142,13 +152,20 @@ enum CharacterModelLoader {
         }
     }
 
-    private static func bundleURL(_ name: String, _ ext: String) -> URL? {
-        Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Character")
+    private static func bundleURL(
+        _ name: String,
+        _ ext: String,
+        subdirectory: String = "Character"
+    ) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: ext, subdirectory: subdirectory)
             ?? Bundle.main.url(forResource: name, withExtension: ext)
     }
 
-    private static func loadMaterialTextures() -> [String: String] {
-        guard let mtlURL = bundleURL("character", "mtl"),
+    private static func loadMaterialTextures(
+        resourceName: String,
+        subdirectory: String
+    ) -> [String: String] {
+        guard let mtlURL = bundleURL(resourceName, "mtl", subdirectory: subdirectory),
               let text = try? String(contentsOf: mtlURL, encoding: .utf8) else {
             return [:]
         }
@@ -165,14 +182,18 @@ enum CharacterModelLoader {
         return map
     }
 
-    private static func loadImage(_ fileName: String, in directory: URL) -> UIImage? {
+    private static func loadImage(
+        _ fileName: String,
+        in directory: URL,
+        subdirectory: String = "Character"
+    ) -> UIImage? {
         let direct = directory.appendingPathComponent(fileName)
         if let image = UIImage(contentsOfFile: direct.path) {
             return image
         }
         let base = (fileName as NSString).deletingPathExtension
         let ext = (fileName as NSString).pathExtension
-        if let url = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: "Character")
+        if let url = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: subdirectory)
             ?? Bundle.main.url(forResource: base, withExtension: ext) {
             return UIImage(contentsOfFile: url.path)
         }

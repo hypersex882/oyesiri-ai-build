@@ -1,18 +1,22 @@
 import SwiftUI
 
 /// Estudio de Skins · réplica funcional del tab de la app original:
-/// preview 3D, catálogo por categorías, selección persistente y generación.
+/// preview 3D, catálogo por categorías, texturas reales y generación.
 struct SkinsView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selection: [String: Int] = SkinSelectionStore.load()
+    @State private var modelKind: SkinModelKind = .rouk
     @State private var engineReady = false
+    @State private var modelLoaded = true
     @State private var isInjecting = false
     @State private var progress: Double = 0
     @State private var message: String?
     @State private var messageOK = true
     @State private var showFullPreview = false
+    @State private var textureDetail: SkinTexture?
+    @AppStorage("jarvis.skin.texture.v1") private var selectedTextureID = ""
 
     private let categoryIcons: [String: String] = [
         "hair": "scissors",
@@ -24,6 +28,10 @@ struct SkinsView: View {
         "action": "sparkles"
     ]
 
+    private var selectedTexture: SkinTexture? {
+        SkinTextureCatalog.all.first { $0.id == selectedTextureID }
+    }
+
     var body: some View {
         ZStack {
             AppBackground()
@@ -32,6 +40,7 @@ struct SkinsView: View {
                     header
                     previewCard
                     pickerCard
+                    textureSection
                     actionButton
                     if let message {
                         statusBanner(message, ok: messageOK)
@@ -52,8 +61,25 @@ struct SkinsView: View {
             SkinSelectionStore.save(newValue)
         }
         .fullScreenCover(isPresented: $showFullPreview) {
-            SkinFullPreview(selection: selection)
-                .environmentObject(state)
+            SkinFullPreview(
+                selection: selection,
+                modelKind: modelKind,
+                texture: selectedTexture
+            )
+            .environmentObject(state)
+        }
+        .sheet(item: $textureDetail) { texture in
+            SkinTextureDetailView(
+                texture: texture,
+                isSelected: selectedTextureID == texture.id
+            ) {
+                selectedTextureID = texture.id
+                message = "Textura \(texture.title) seleccionada y renderizada en el preview."
+                messageOK = true
+                textureDetail = nil
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .tint(Tokens.accent)
     }
@@ -109,38 +135,64 @@ struct SkinsView: View {
         ZStack(alignment: .bottomLeading) {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Tokens.bgElevated)
+
+            if let selectedTexture {
+                SkinTextureImageView(texture: selectedTexture)
+                    .scaledToFill()
+                    .blur(radius: 24)
+                    .opacity(0.16)
+            }
+
             RadialGradient(
-                colors: [Tokens.accent.opacity(0.18), Color.clear],
+                colors: [Tokens.accent.opacity(0.16), Color.clear],
                 center: .top,
                 startRadius: 4,
                 endRadius: 280
             )
             LinearGradient(
-                colors: [Color.black.opacity(0.02), Color.black.opacity(0.06), Color.black.opacity(0.82)],
+                colors: [Color.black.opacity(0.02), Color.black.opacity(0.05), Color.black.opacity(0.86)],
                 startPoint: .top,
                 endPoint: .bottom
             )
 
-            SkinCharacterPreview()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
+            SkinCharacterPreview(model: modelKind) { loaded in
+                modelLoaded = loaded
+            }
+            .id(modelKind)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
 
-            HStack {
+            HStack(spacing: 7) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(Tokens.success)
+                        .fill(modelLoaded ? Tokens.success : Tokens.warning)
                         .frame(width: 5, height: 5)
-                    Text("3D · LIVE PREVIEW")
+                    Text(modelLoaded ? "3D · \(modelKind.title)" : "3D · FALLBACK")
                         .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                        .kerning(1.0)
+                        .kerning(0.8)
                         .foregroundStyle(Tokens.textSecondary)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
-                .background(Color.black.opacity(0.34), in: Capsule())
+                .background(Color.black.opacity(0.38), in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+
+                if let selectedTexture {
+                    Text("TEXTURE · \(selectedTexture.subtitle.replacingOccurrences(of: "TEXTURE · ", with: ""))")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                        .foregroundStyle(Tokens.accentHi)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.38), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Tokens.accent.opacity(0.30), lineWidth: 1))
+                }
+
                 Spacer()
+
+                modelMenu
+
                 Text("\(selectedChangeCount)/\(SkinCatalog.categories.count)")
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(Tokens.textTertiary)
@@ -151,15 +203,29 @@ struct SkinsView: View {
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(selectedHeadline)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Tokens.textPrimary)
-                    .lineLimit(2)
-                Text(selectedSubheadline)
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
-                    .lineLimit(2)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(selectedHeadline)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Tokens.textPrimary)
+                            .lineLimit(2)
+                        Text(selectedSubheadline)
+                            .font(Typography.caption)
+                            .foregroundStyle(Tokens.textSecondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                    if let selectedTexture {
+                        SkinTextureImageView(texture: selectedTexture)
+                            .frame(width: 42, height: 42)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Tokens.accent.opacity(0.45), lineWidth: 1)
+                            )
+                    }
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -183,6 +249,33 @@ struct SkinsView: View {
                 .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1)
         )
         .shadow(color: Tokens.accent.opacity(0.10), radius: 26, x: 0, y: 16)
+    }
+
+    private var modelMenu: some View {
+        Menu {
+            ForEach(SkinModelKind.allCases) { kind in
+                Button {
+                    modelKind = kind
+                } label: {
+                    if kind == modelKind {
+                        Label("\(kind.title) · \(kind.subtitle)", systemImage: "checkmark")
+                    } else {
+                        Text("\(kind.title) · \(kind.subtitle)")
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(modelKind.title)
+                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+            }
+            .foregroundStyle(Tokens.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.34), in: Capsule())
+        }
     }
 
     // MARK: - Picker
@@ -295,6 +388,97 @@ struct SkinsView: View {
         )
     }
 
+    // MARK: - Textures
+
+    private var textureSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("TEXTURAS")
+                        .font(Typography.micro)
+                        .kerning(1.4)
+                        .foregroundStyle(Tokens.textTertiary)
+                    Text("Previews reales incluidas en la IPA")
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+                Spacer()
+                Text("\(SkinTextureCatalog.all.count) DISPONIBLES")
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Tokens.textTertiary)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(SkinTextureCatalog.all) { texture in
+                        textureCard(texture)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(14)
+        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1)
+        )
+    }
+
+    private func textureCard(_ texture: SkinTexture) -> some View {
+        let isSelected = selectedTextureID == texture.id
+        return Button {
+            textureDetail = texture
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                SkinTextureImageView(texture: texture)
+                    .frame(width: 158, height: 196)
+                LinearGradient(
+                    colors: [Color.clear, Color.black.opacity(0.88)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(texture.subtitle)
+                        .font(.system(size: 7.5, weight: .heavy, design: .monospaced))
+                        .kerning(0.5)
+                        .foregroundStyle(Tokens.accentHi)
+                        .lineLimit(1)
+                    Text(texture.title)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                }
+                .padding(10)
+
+                if isSelected {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .frame(width: 22, height: 22)
+                                .background(Tokens.accent, in: Circle())
+                                .padding(7)
+                        }
+                        Spacer()
+                    }
+                }
+            }
+            .frame(width: 158, height: 196)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Tokens.accentHi : Tokens.stroke,
+                        lineWidth: isSelected ? 1.5 : 1
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Action
 
     private var actionButton: some View {
@@ -345,7 +529,7 @@ struct SkinsView: View {
         HStack(spacing: 7) {
             Image(systemName: "cube.transparent")
                 .font(.system(size: 11, weight: .semibold))
-            Text("Preview 3D local · Catálogo de Skins del Estudio")
+            Text("Preview 3D local · Modelos y texturas reales de la IPA")
                 .font(.system(size: 9.5, weight: .medium))
         }
         .foregroundStyle(Tokens.textTertiary)
@@ -388,14 +572,22 @@ struct SkinsView: View {
             let option = SkinCatalog.selectedOption(in: category, selection: selection)
             return option.isDefault ? nil : option.name
         }
-        return names.first ?? "Apariencia por defecto"
+        if let first = names.first { return first }
+        return selectedTexture?.title ?? "Apariencia por defecto"
     }
 
     private var selectedSubheadline: String {
         let count = SkinCatalog.categories.filter { category in
             !SkinCatalog.selectedOption(in: category, selection: selection).isDefault
         }.count
+        if count == 0, let selectedTexture {
+            return "Textura \(selectedTexture.title) · \(textureBaseMessage)"
+        }
         return count == 0 ? "Elige cabello, ropa, calzado y más." : "\(count) cambios seleccionados · listo para generar"
+    }
+
+    private var textureBaseMessage: String {
+        "preview 2D real; el modelo OBJ no usa estas capturas como atlas UV"
     }
 
     private func isFreeFire(_ container: AppContainer) -> Bool {
@@ -433,12 +625,17 @@ struct SkinsView: View {
         }
 
         do {
-            let url = try SkinSelectionExporter.export(selection: selection)
+            let url = try SkinSelectionExporter.export(
+                selection: selection,
+                model: modelKind,
+                texture: selectedTexture
+            )
             progress = 1
             try? await Task.sleep(nanoseconds: 220_000_000)
-            message = "Selección generada para \(gameName). Archivo: \(url.lastPathComponent). La inyección real requiere el motor de Skins conectado."
+            let textureSuffix = selectedTexture.map { " · textura \($0.title)" } ?? ""
+            message = "Selección generada para \(gameName)\(textureSuffix). Archivo: \(url.lastPathComponent). La inyección real requiere el motor de Skins conectado."
             messageOK = true
-            state.appendLog("Skin preparada · \(selectedHeadline) · \(gameName)", kind: .success)
+            state.appendLog("Skin preparada · \(selectedHeadline)\(textureSuffix) · \(gameName)", kind: .success)
         } catch {
             message = "No se pudo generar el archivo. Vuelve a intentarlo."
             messageOK = false
@@ -447,11 +644,105 @@ struct SkinsView: View {
     }
 }
 
+// MARK: - Texture detail
+
+private struct SkinTextureDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    let texture: SkinTexture
+    let isSelected: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(texture.subtitle)
+                                .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                .kerning(1.1)
+                                .foregroundStyle(Tokens.accentHi)
+                            Text(texture.title)
+                                .font(Typography.screenTitle)
+                                .foregroundStyle(Tokens.textPrimary)
+                        }
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Tokens.textSecondary)
+                                .frame(width: 42, height: 42)
+                                .background(Tokens.surface, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    SkinTextureImageView(texture: texture, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: 460)
+                        .background(Tokens.bgElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(Tokens.stroke, lineWidth: 1)
+                        )
+
+                    Text(texture.detail)
+                        .font(Typography.body)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !texture.targetFileName.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.badge.gearshape")
+                                .foregroundStyle(Tokens.textTertiary)
+                            Text(texture.targetFileName)
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Tokens.textTertiary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .padding(10)
+                        .background(Tokens.input, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+
+                    Button {
+                        onSelect()
+                    } label: {
+                        HStack {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "paintbrush.pointed.fill")
+                            Text(isSelected ? "TEXTURA SELECCIONADA" : "USAR ESTA TEXTURA")
+                                .font(.system(size: 12, weight: .heavy))
+                                .kerning(0.5)
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Tokens.buttonGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("La imagen se muestra tal cual viene en la IPA. El modelo OBJ usa sus propios mapas UV; esta captura no se puede aplicar como textura 3D sin el motor de wardrobe del juego.")
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+            }
+        }
+    }
+}
+
 // MARK: - Fullscreen preview
 
 private struct SkinFullPreview: View {
     @Environment(\.dismiss) private var dismiss
     let selection: [String: Int]
+    let modelKind: SkinModelKind
+    let texture: SkinTexture?
 
     var body: some View {
         ZStack {
@@ -477,17 +768,25 @@ private struct SkinFullPreview: View {
                     }
                     .buttonStyle(.plain)
                 }
-                SkinCharacterPreview(autoRotate: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        RadialGradient(colors: [Tokens.accent.opacity(0.20), Color.clear],
-                                       center: .center, startRadius: 4, endRadius: 340)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1)
-                    )
+                ZStack {
+                    if let texture {
+                        SkinTextureImageView(texture: texture)
+                            .scaledToFill()
+                            .blur(radius: 24)
+                            .opacity(0.14)
+                    }
+                    SkinCharacterPreview(model: modelKind, autoRotate: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background(
+                    RadialGradient(colors: [Tokens.accent.opacity(0.20), Color.clear],
+                                   center: .center, startRadius: 4, endRadius: 340)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1)
+                )
                 VStack(spacing: 6) {
                     ForEach(SkinCatalog.categories) { category in
                         let option = SkinCatalog.selectedOption(in: category, selection: selection)
@@ -499,6 +798,18 @@ private struct SkinFullPreview: View {
                             Text(option.name)
                                 .font(Typography.captionStrong)
                                 .foregroundStyle(Tokens.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    if let texture {
+                        HStack {
+                            Text("TEXTURA")
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Tokens.textTertiary)
+                            Spacer()
+                            Text(texture.title)
+                                .font(Typography.captionStrong)
+                                .foregroundStyle(Tokens.accentHi)
                                 .lineLimit(1)
                         }
                     }

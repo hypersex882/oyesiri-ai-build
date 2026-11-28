@@ -2,12 +2,49 @@ import SceneKit
 import SwiftUI
 import UIKit
 
-/// Preview 3D del personaje usando el mismo modelo OBJ/MTL que ya trae JARVIS.
+enum SkinModelKind: String, CaseIterable, Identifiable {
+    case rouk
+    case sakura
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .rouk: return "ROUK"
+        case .sakura: return "SAKURA"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .rouk: return "NO ATN"
+        case .sakura: return "ATN"
+        }
+    }
+
+    var resourceName: String {
+        switch self {
+        case .rouk: return "character"
+        case .sakura: return "FREE FIRE GOLDEN SAKURA BUNDEL BY FFCN"
+        }
+    }
+
+    var subdirectory: String {
+        switch self {
+        case .rouk: return "Character"
+        case .sakura: return "Character/ATN"
+        }
+    }
+}
+
+/// Preview 3D del personaje usando los modelos OBJ/MTL reales de la IPA.
 struct SkinCharacterPreview: UIViewRepresentable {
+    var model: SkinModelKind = .rouk
     var autoRotate: Bool = true
+    var onModelLoaded: ((Bool) -> Void)?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(autoRotate: autoRotate)
+        Coordinator(model: model, autoRotate: autoRotate)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -20,6 +57,8 @@ struct SkinCharacterPreview: UIViewRepresentable {
         view.autoenablesDefaultLighting = false
         view.allowsCameraControl = false
         view.rendersContinuously = true
+        let loaded = context.coordinator.didLoadModel
+        DispatchQueue.main.async { onModelLoaded?(loaded) }
         return view
     }
 
@@ -27,12 +66,13 @@ struct SkinCharacterPreview: UIViewRepresentable {
 
     final class Coordinator {
         let scene = SCNScene()
+        private(set) var didLoadModel = false
 
-        init(autoRotate: Bool) {
-            build(autoRotate: autoRotate)
+        init(model: SkinModelKind, autoRotate: Bool) {
+            build(model: model, autoRotate: autoRotate)
         }
 
-        private func build(autoRotate: Bool) {
+        private func build(model: SkinModelKind, autoRotate: Bool) {
             scene.background.contents = UIColor.clear
 
             let camera = SCNCamera()
@@ -41,67 +81,71 @@ struct SkinCharacterPreview: UIViewRepresentable {
             camera.zFar = 50
             let cameraNode = SCNNode()
             cameraNode.camera = camera
-            cameraNode.position = SCNVector3(0, 1.25, 4.05)
+            cameraNode.position = SCNVector3(0, 1.24, 4.00)
             cameraNode.look(at: SCNVector3(0, 1.04, 0))
             scene.rootNode.addChildNode(cameraNode)
 
             let ambient = SCNNode()
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
-            ambient.light?.color = UIColor(white: 0.60, alpha: 1)
-            ambient.light?.intensity = 430
+            ambient.light?.color = UIColor(white: 0.72, alpha: 1)
+            ambient.light?.intensity = 540
             scene.rootNode.addChildNode(ambient)
 
             let key = SCNNode()
             key.light = SCNLight()
             key.light?.type = .directional
             key.light?.color = UIColor(white: 1.0, alpha: 1)
-            key.light?.intensity = 920
-            key.eulerAngles = SCNVector3(-0.48, 0.45, 0)
+            key.light?.intensity = 860
+            key.eulerAngles = SCNVector3(-0.42, 0.42, 0)
             scene.rootNode.addChildNode(key)
-
-            let rim = SCNNode()
-            rim.light = SCNLight()
-            rim.light?.type = .omni
-            rim.light?.color = UIColor(red: 1.0, green: 0.18, blue: 0.28, alpha: 1)
-            rim.light?.intensity = 780
-            rim.position = SCNVector3(-1.7, 1.8, -1.25)
-            scene.rootNode.addChildNode(rim)
 
             let fill = SCNNode()
             fill.light = SCNLight()
             fill.light?.type = .omni
-            fill.light?.color = UIColor(red: 0.55, green: 0.22, blue: 1.0, alpha: 0.65)
-            fill.light?.intensity = 390
-            fill.position = SCNVector3(1.6, 1.0, 1.1)
+            fill.light?.color = UIColor(red: 0.58, green: 0.34, blue: 1.0, alpha: 0.55)
+            fill.light?.intensity = 430
+            fill.position = SCNVector3(1.7, 1.1, 1.3)
             scene.rootNode.addChildNode(fill)
+
+            let rim = SCNNode()
+            rim.light = SCNLight()
+            rim.light?.type = .omni
+            rim.light?.color = UIColor(red: 1.0, green: 0.24, blue: 0.34, alpha: 0.75)
+            rim.light?.intensity = 580
+            rim.position = SCNVector3(-1.7, 1.7, -1.25)
+            scene.rootNode.addChildNode(rim)
 
             scene.rootNode.addChildNode(makeStage())
 
             let pivot = SCNNode()
-            let character = loadCharacter() ?? makeFallbackCharacter()
-            pivot.addChildNode(character)
+            if let character = CharacterModelLoader.load(
+                resourceName: model.resourceName,
+                subdirectory: model.subdirectory
+            ) {
+                didLoadModel = true
+                let (minBox, maxBox) = character.boundingBox
+                let height = CGFloat(maxBox.y - minBox.y)
+                if height > 0.001 {
+                    let scale = 2.03 / height
+                    character.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
+                    character.position = SCNVector3(
+                        -(minBox.x + maxBox.x) / 2 * Float(scale),
+                        -minBox.y * Float(scale),
+                        -(minBox.z + maxBox.z) / 2 * Float(scale)
+                    )
+                }
+                character.eulerAngles = SCNVector3(0, 0, 0)
+                pivot.addChildNode(character)
+            } else {
+                pivot.addChildNode(makeFallbackCharacter())
+            }
+
             if autoRotate {
-                let turn = SCNAction.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 18)
+                let turn = SCNAction.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 22)
                 pivot.runAction(.repeatForever(turn))
             }
             scene.rootNode.addChildNode(pivot)
-        }
-
-        private func loadCharacter() -> SCNNode? {
-            guard let holder = CharacterModelLoader.load() else { return nil }
-            let (minBox, maxBox) = holder.boundingBox
-            let height = CGFloat(maxBox.y - minBox.y)
-            guard height > 0.001 else { return nil }
-            let scale = 2.05 / height
-            holder.scale = SCNVector3(Float(scale), Float(scale), Float(scale))
-            holder.position = SCNVector3(
-                -(minBox.x + maxBox.x) / 2 * Float(scale),
-                -minBox.y * Float(scale),
-                -(minBox.z + maxBox.z) / 2 * Float(scale)
-            )
-            holder.eulerAngles = SCNVector3(0, 0, 0)
-            return holder
         }
 
         private func makeFallbackCharacter() -> SCNNode {
@@ -125,33 +169,23 @@ struct SkinCharacterPreview: UIViewRepresentable {
 
         private func makeStage() -> SCNNode {
             let node = SCNNode()
-            let disc = SCNCylinder(radius: 0.82, height: 0.018)
+            let disc = SCNCylinder(radius: 0.82, height: 0.012)
             let discMat = SCNMaterial()
-            discMat.diffuse.contents = UIColor(red: 0.08, green: 0.025, blue: 0.04, alpha: 1)
-            discMat.emission.contents = UIColor(red: 0.20, green: 0.015, blue: 0.035, alpha: 1)
-            discMat.emission.intensity = 0.5
+            discMat.diffuse.contents = UIColor(red: 0.055, green: 0.035, blue: 0.065, alpha: 1)
+            discMat.emission.contents = UIColor(red: 0.11, green: 0.035, blue: 0.06, alpha: 1)
+            discMat.emission.intensity = 0.45
             disc.firstMaterial = discMat
             node.addChildNode(SCNNode(geometry: disc))
 
-            let ring = SCNTorus(ringRadius: 0.74, pipeRadius: 0.005)
+            let ring = SCNTorus(ringRadius: 0.74, pipeRadius: 0.004)
             let ringMat = SCNMaterial()
-            ringMat.diffuse.contents = UIColor(red: 1.0, green: 0.22, blue: 0.30, alpha: 1)
+            ringMat.diffuse.contents = UIColor(red: 1.0, green: 0.22, blue: 0.30, alpha: 0.9)
             ringMat.emission.contents = UIColor(red: 1.0, green: 0.12, blue: 0.20, alpha: 1)
-            ringMat.emission.intensity = 1.0
+            ringMat.emission.intensity = 0.8
             ring.firstMaterial = ringMat
             let ringNode = SCNNode(geometry: ring)
             ringNode.position.y = 0.02
             node.addChildNode(ringNode)
-
-            let halo = SCNTorus(ringRadius: 0.36, pipeRadius: 0.003)
-            let haloMat = SCNMaterial()
-            haloMat.diffuse.contents = UIColor(red: 1.0, green: 0.38, blue: 0.46, alpha: 0.75)
-            haloMat.emission.contents = UIColor(red: 1.0, green: 0.18, blue: 0.26, alpha: 1)
-            haloMat.emission.intensity = 0.8
-            halo.firstMaterial = haloMat
-            let haloNode = SCNNode(geometry: halo)
-            haloNode.position.y = 0.03
-            node.addChildNode(haloNode)
             return node
         }
     }

@@ -1286,7 +1286,7 @@ enum SecurityGuard {
         return
         #else
         guard !isSimulator else { return }
-        _ = ptrace(ptraceDenyAttach, 0, nil, 0)
+        _ = jarvis_ptrace(ptraceDenyAttach, 0, nil, 0)
         #endif
     }
 

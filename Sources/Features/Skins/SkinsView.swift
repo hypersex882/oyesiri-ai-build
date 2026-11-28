@@ -18,7 +18,7 @@ struct SkinsView: View {
         "hair": "scissors",
         "top": "tshirt.fill",
         "bottom": "figure.walk",
-        "shoes": "shoeprints.fill",
+        "shoes": "figure.walk",
         "mask": "theatermasks.fill",
         "face": "face.smiling.fill",
         "action": "sparkles"
@@ -141,7 +141,7 @@ struct SkinsView: View {
                 .background(Color.black.opacity(0.34), in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
                 Spacer()
-                Text("\(selectedNameCount)/\(SkinCatalog.categories.count)")
+                Text("\(selectedChangeCount)/\(SkinCatalog.categories.count)")
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(Tokens.textTertiary)
                     .padding(.horizontal, 9)
@@ -377,8 +377,10 @@ struct SkinsView: View {
 
     // MARK: - Logic
 
-    private var selectedNameCount: Int {
-        selection.values.count
+    private var selectedChangeCount: Int {
+        SkinCatalog.categories.filter { category in
+            !SkinCatalog.selectedOption(in: category, selection: selection).isDefault
+        }.count
     }
 
     private var selectedHeadline: String {
@@ -411,11 +413,8 @@ struct SkinsView: View {
             messageOK = false
             return
         }
-        guard let game = state.containers.first(where: isFreeFire) else {
-            message = "No se pudo acceder al contenedor de Free Fire. Abre el juego y vuelve a intentarlo."
-            messageOK = false
-            return
-        }
+        let game = state.containers.first(where: isFreeFire)
+        let gameName = game?.name ?? "Free Fire"
 
         isInjecting = true
         message = nil
@@ -437,9 +436,9 @@ struct SkinsView: View {
             let url = try SkinSelectionExporter.export(selection: selection)
             progress = 1
             try? await Task.sleep(nanoseconds: 220_000_000)
-            message = "Selección generada para \(game.name). Archivo: \(url.lastPathComponent). La inyección real requiere el motor de Skins conectado."
+            message = "Selección generada para \(gameName). Archivo: \(url.lastPathComponent). La inyección real requiere el motor de Skins conectado."
             messageOK = true
-            state.appendLog("Skin preparada · \(selectedHeadline) · \(game.name)", kind: .success)
+            state.appendLog("Skin preparada · \(selectedHeadline) · \(gameName)", kind: .success)
         } catch {
             message = "No se pudo generar el archivo. Vuelve a intentarlo."
             messageOK = false

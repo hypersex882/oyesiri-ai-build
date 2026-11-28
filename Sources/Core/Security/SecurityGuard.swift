@@ -136,10 +136,10 @@ enum SecurityGuard {
         var signals: [Signal] = []
         var evidence: [String: [String]] = [:]
 
-        if !identityIntact {
-            signals.append(Signal(event: .identity, detail: "bundle", deterministic: true))
-            evidence["tamper.identity"] = ["bundle"]
-        }
+        // La identidad (Bundle ID/nombre/ejecutable) NO es señal de bloqueo:
+        // ESign/GBox reescriben el Bundle ID al firmar con perfiles no wildcard y
+        // eso producía falsos SEC-1 en clientes legítimos. El tamper real se
+        // detecta por hash de binario/assets y por la política de red (abajo).
         if !assetsIntact {
             signals.append(Signal(event: .assets, detail: "assets", deterministic: true))
             evidence["tamper.assets"] = ["Assets.car"]

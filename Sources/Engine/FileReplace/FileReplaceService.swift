@@ -1073,7 +1073,7 @@ enum FileReplaceService {
                         throw FileReplaceError.unsafePath(
                             "No se pudo verificar el contenedor de \(trimmed) (permiso denegado). Reinicia el acceso del motor en Diagnóstico y vuelve a intentarlo."
                         )
-                    case .symbolicLink, .other:
+                    case .symbolicLink, .regular, .other:
                         throw FileReplaceError.unsafePath(
                             "La ruta del contenedor de \(trimmed) no es una carpeta normal."
                         )

@@ -169,7 +169,7 @@ enum SafeFileWriter {
         try data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             while offset < raw.count {
-                let written = write(descriptor, base.advanced(by: offset), raw.count - offset)
+                let written = _DarwinFoundation3.write(descriptor, base.advanced(by: offset), raw.count - offset)
                 if written < 0 {
                     if errno == EINTR { continue }
                     throw PatchEngineError.writeFailed(

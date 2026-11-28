@@ -191,6 +191,7 @@ final class AppState: ObservableObject {
         }
     }
 
+    #if DEBUG
     /// Argumentos de lanzamiento para capturas automaticas en simulador/CI.
     /// -demoSession: entra sin pasar por el login.
     /// -startTab <home|files|patches|wallpapers|settings>: pestana inicial.
@@ -261,6 +262,7 @@ final class AppState: ObservableObject {
             }
         }
     }
+    #endif
 
     // MARK: - Derivados
 

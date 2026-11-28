@@ -4,7 +4,7 @@ import Foundation
 /// No contiene secretos: solo tipo, detalle, build y, si se aporta, la
 /// telemetría de entorno/firmante (`AudienceTelemetry`).
 enum SecurityEventReporter {
-    private static let path = "/api/security/event"
+    private static let path = RemoteConfig.securityEventPath
     /// El body debe quedar por debajo de 4 KB; el servidor limpia el detalle.
     private static let maxPayloadBytes = 3_900
 

@@ -97,8 +97,8 @@ final class APIClient: NSObject, URLSessionDelegate {
         request.setValue("ios", forHTTPHeaderField: "X-Jarvis-Client")
         request.setValue(KeychainStore.deviceUUID, forHTTPHeaderField: "X-Device-Id")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "X-Request-Id")
-        request.setValue("https://estudio.hypersexresellers.com", forHTTPHeaderField: "Origin")
-        request.setValue("https://estudio.hypersexresellers.com/", forHTTPHeaderField: "Referer")
+        request.setValue(RemoteConfig.originHeader, forHTTPHeaderField: "Origin")
+        request.setValue(RemoteConfig.refererHeader, forHTTPHeaderField: "Referer")
         if body != nil {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }

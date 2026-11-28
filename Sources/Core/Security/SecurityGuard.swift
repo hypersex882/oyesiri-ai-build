@@ -1234,12 +1234,12 @@ enum SecurityGuard {
     ///
     /// Si se rotan hosts/claves, actualizar AMBOS sitios en la misma entrega.
     private enum PolicyBaseline {
-        static let studioHost = "estudio.hypersexresellers.com"
-        static let panelHost = "hypersexresellers.com"
-        static let licenseHost = "rx7licen.hypersexapp.workers.dev"
-        static let signingKey = "H3An9xd14mWs/zmhEZC1EhLW1nCTos3HeRmwL1McLIg="
-        static let manifestPath = "/api/app/manifest"
-        static let versionPath = "/api/app/version"
+        static let studioHost = Obfuscated.string("ZXN0dWRpby5oeXBlcnNleHJlc2VsbGVycy5jb20=")
+        static let panelHost = Obfuscated.string("aHlwZXJzZXhyZXNlbGxlcnMuY29t")
+        static let licenseHost = Obfuscated.string("cng3bGljZW4uaHlwZXJzZXhhcHAud29ya2Vycy5kZXY=")
+        static let signingKey = Obfuscated.string("SDNBbjl4ZDE0bVdzL3ptaEVaQzFFaExXMW5DVG9zM0hlUm13TDFNY0xJZz0=")
+        static let manifestPath = Obfuscated.string("L2FwaS9hcHAvbWFuaWZlc3Q=")
+        static let versionPath = Obfuscated.string("L2FwaS9hcHAvdmVyc2lvbg==")
     }
 
     static var policyIntact: Bool {

@@ -49,6 +49,8 @@ struct RemoteSession: Codable, Equatable {
     var studioAvailable: Bool = false
     /// UDID verificado; necesario para descifrar paquetes ligados a la sesión.
     var udid: String? = nil
+    /// La sesión del servidor está ligada a la clave Secure Enclave de esta instalación.
+    var deviceKeyBound: Bool = false
 
     var isExpired: Bool {
         expiresAt > 0 && Date(timeIntervalSince1970: expiresAt) < Date()

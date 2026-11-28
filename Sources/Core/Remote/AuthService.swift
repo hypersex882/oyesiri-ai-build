@@ -39,7 +39,8 @@ final class AuthService {
         }.value
 
         var payload: [String: Any] = [
-            "code": key, "challenge": challenge, "nonce": nonce, "totp": ""
+            "code": key, "challenge": challenge, "nonce": nonce, "totp": "",
+            "device_public_key": DeviceSigner.shared.publicKeyBase64
         ]
         if let udid, !udid.isEmpty {
             payload["udid"] = udid
@@ -61,6 +62,10 @@ final class AuthService {
             key: key,
             udid: udid
         )
+        guard session.deviceKeyBound else {
+            throw RemoteError(code: .compromised,
+                              message: "El servidor no registró la clave Secure Enclave de esta instalación.")
+        }
         SessionStore.shared.save(session)
         return session
     }
@@ -131,6 +136,10 @@ final class AuthService {
             from: json, cookies: response.cookies, key: nil,
             previous: session, udid: session.udid
         )
+        guard refreshed.deviceKeyBound else {
+            throw RemoteError(code: .unauthorized,
+                              message: "La sesión no está ligada a una clave Secure Enclave.")
+        }
         SessionStore.shared.save(refreshed)
         return refreshed
     }
@@ -185,6 +194,7 @@ final class AuthService {
             key: key,
             previous: previousLicense
         )
+        let deviceKeyBound = (json["device_key_bound"] as? Bool) ?? previous?.deviceKeyBound ?? false
         let role = (json["role"] as? String) ?? previous?.role ?? "user"
         let owner = (json["owner"] as? Bool) ?? previous?.owner ?? false
         let name = (json["name"] as? String) ?? previous?.name ?? "Cliente"
@@ -202,7 +212,8 @@ final class AuthService {
             sessionId: sessionId,
             savedAt: Date().timeIntervalSince1970,
             studioAvailable: true,
-            udid: udid ?? previous?.udid
+            udid: udid ?? previous?.udid,
+            deviceKeyBound: deviceKeyBound
         )
     }
 

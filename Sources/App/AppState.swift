@@ -176,7 +176,8 @@ final class AppState: ObservableObject {
         }
         // Las sesiones previas a la fase de binding no tienen UDID; hay que
         // volver a entrar para que el servidor pueda ligar los paquetes.
-        guard let storedUDID = stored.udid, !storedUDID.isEmpty else {
+        guard let storedUDID = stored.udid, !storedUDID.isEmpty,
+              stored.deviceKeyBound else {
             SessionStore.shared.clear()
             return
         }

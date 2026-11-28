@@ -102,6 +102,18 @@ final class APIClient: NSObject, URLSessionDelegate {
         if let csrf {
             request.setValue(csrf, forHTTPHeaderField: "x-csrf")
         }
+        // Firma P-256 por instalación (Secure Enclave) + timestamp/nonce.
+        let signedTimestamp = String(Int(Date().timeIntervalSince1970))
+        let signedNonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let bodyData = body ?? Data()
+        let bodyHash = SHA256.hash(data: bodyData).map { String(format: "%02x", $0) }.joined()
+        let canonical = "\(method.uppercased())\n\(url.path)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)"
+        if let signature = DeviceSigner.shared.signature(for: Data(canonical.utf8)) {
+            request.setValue(signature.base64EncodedString(),
+                             forHTTPHeaderField: "X-Jarvis-Signature")
+            request.setValue(signedTimestamp, forHTTPHeaderField: "X-Jarvis-Timestamp")
+            request.setValue(signedNonce, forHTTPHeaderField: "X-Jarvis-Nonce")
+        }
 
         let data: Data
         let response: URLResponse

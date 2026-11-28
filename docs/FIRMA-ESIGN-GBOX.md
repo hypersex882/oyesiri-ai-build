@@ -1,50 +1,75 @@
-# Firmar la IPA con ESign o GBox
+# Firmar la IPA de JARVIS con ESign o GBox
 
-**Requisito:** una `.ipa` **SIN FIRMAR** (la genera el workflow de GitHub Actions: `OyeSiri-<versión>-<build>-unsigned.ipa`).
-**App:** OYE SIRI · bundle `com.oyesiri.app` · iOS 17+ · P0 con datos mock.
+**Versión vigente:** 0.3.11 (build 36) · archivo `Jarvis-0.3.11-36-unsigned.ipa`
+**Identidad que NO se puede modificar al firmar:**
 
----
+- Bundle ID: `com.apple.mobile.MobileHouseArrest`
+- Nombre visible: `JARVIS`
+- Ejecutable: `OyeSiri`
+- Icono: el original (no personalizarlo)
+
+La app se distribuye **sin firmar**. Cualquier cambio de identidad, nombre o icono hace que el anti-tamper la bloquee con **SEC-1**. Es la causa más común de “JARVIS se ha bloqueado en este dispositivo por seguridad”.
+
+## Antes de firmar
+
+1. Confirma que la IPA es la oficial 0.3.11 (36) y que **no** está firmada (no debe llevar `_CodeSignature` ni `embedded.mobileprovision`).
+2. Usa un certificado (`.p12`) vigente y su perfil (`.mobileprovision`) con el **UDID del iPhone** del cliente incluido.
+3. El perfil debe permitir conservar el Bundle ID:
+   - **Recomendado:** perfil con **App ID wildcard** (`*`).
+   - Un perfil con **App ID explícito distinto** obliga a ESign/GBox a reescribir el Bundle ID; si lo reescribe, la app se bloqueará con SEC-1.
+4. Si el iPhone tiene **iOS 26.7 o superior**, el perfil debe incluir **App Groups** para que funcione el motor de contenedores (no afecta a la firma ni al login).
+5. No instales IPAs de otras apps (3106, HyperSex, etc.) como si fueran JARVIS.
 
 ## ESign
 
-1. Pasa el `.ipa` al iPhone (AirDrop, Archivos, Telegram…).
-2. Abre **ESign** → pestaña **Firmar** (o *App*).
-3. **Importar** la `.ipa`.
-4. Elige el **certificado (.p12)** y su contraseña, y el **perfil (.mobileprovision)**.
-   - Si el perfil no incluye `com.oyesiri.app`, activa la opción de **cambiar Bundle ID** (ESign lo reescribe al del perfil). En P0 no rompe nada.
-   - Asegura que el **UDID** del iPhone está en el perfil (Ad Hoc/desarrollo).
+1. Pasa la `.ipa` al iPhone (Archivos, Telegram, AirDrop…).
+2. ESign → pestaña **Firmar** → **Importar** la IPA.
+3. Selecciona el **certificado (.p12)** con su contraseña y el **perfil (.mobileprovision)**.
+4. En los campos de firma:
+   - **Bundle ID:** déjalo como `com.apple.mobile.MobileHouseArrest` (no lo edites).
+   - **App Name / nombre:** déjalo como `JARVIS` (no lo edites).
+   - **Icono:** no lo cambies.
+   - **No** actives “inject dylib”, tweaks ni parches.
+   - Si ESign avisa de que el perfil no coincide y ofrece **cambiar el Bundle ID**, **cancela**: ese perfil no sirve. Usa uno wildcard o uno dado de alta para ese App ID.
 5. Pulsa **Firmar** y luego **Instalar**.
-6. Confía en el perfil: Ajustes → General → VPN y gestión de dispositivos → Confiar.
+6. Confía el perfil: Ajustes → General → VPN y gestión de dispositivos → Confiar.
+7. Abre JARVIS e introduce la licencia y el UDID que correspondan.
 
 ## GBox
 
-1. Abre **GBox** → **Sign** / **Firma**.
-2. Importa la `.ipa` desde Archivos.
-3. Selecciona **certificado** y **perfil** (o usa la firma automática con tu cuenta de desarrollador si GBox la tiene configurada).
-4. Si el perfil no coincide con el bundle, deja que GBox lo reasigne o elige un perfil con App ID `com.oyesiri.app`.
-5. Pulsa **Sign** y **Install**.
+1. GBox → **Sign / Firmar** → importa la `.ipa`.
+2. Selecciona certificado y perfil (o la firma automática de tu cuenta si la tienes configurada).
+3. **No modifiques** Bundle ID, nombre ni icono. **No** actives inyección de dylibs/tweaks.
+4. Firma, instala y confía el perfil igual que en ESign.
 
----
+## Errores frecuentes y qué significan
 
-## Notas importantes
+| Mensaje / síntoma | Causa | Solución |
+|---|---|---|
+| **SEC-1** “JARVIS se ha bloqueado en este dispositivo por seguridad” | Se cambió el Bundle ID, el nombre, el ejecutable o el icono al firmar (o se modificaron los assets) | Borrar la app y volver a firmar **sin cambiar nada** de la identidad |
+| **SEC-2** | Entorno no confiable: jailbreak, Frida, depurador o inyección | Usar un iPhone limpio y firmar sin inyectar dylibs |
+| **SEC-9** | Bloqueo remoto temporal del servidor (kill-switch) | Esperar unos minutos; si persiste, contactar con soporte |
+| “Actualización requerida” | Build antigua (< 36) | Instalar la **0.3.11 (36)** |
+| “Clave incorrecta” / “No se pudo validar la clave” | Licencia o UDID, no es la firma | Revisar la clave y el UDID con soporte |
+| La app se cierra sola al abrir en iOS 26.5 | Build 0.3.10 antigua (crash corregido en 0.3.11) | Instalar la **0.3.11 (36)** |
 
-| Tema | Detalle |
-|---|---|
-| **App Groups (solo P1+)** | Para el motor de contenedores (`worse_query`) en iOS 26.7+/27 el perfil **debe** llevar App Groups. En P0 (mock) **no hace falta**. |
-| **Caducidad** | Un perfil Apple ID gratuito caduca en 7 días; uno de proveedor, según su fecha (el visto en tus bases caduca el 2027-08-06). |
-| **Re-firmar** | Cualquier cambio de código obliga a bajar la nueva IPA del CI y volver a firmar. |
-| **Bundle ID** | `com.oyesiri.app`. Cambiarlo al firmar no afecta a P0. En P1 debe coincidir con el App ID del perfil. |
-| **No App Store** | Esta app no va a App Store/TestFlight; solo sideloading. |
-| **Si no instala** | Revisa: UDID en el perfil, certificado vigente, que la IPA sea *unsigned*, tamaño < límite del firmador, y que el perfil no esté revocado. |
+## Si la app queda bloqueada
 
----
+1. **No pulses “Volver a comprobar” varias veces**: cada intento suma violaciones y puede cerrar la app o banear temporalmente la conexión.
+2. Borra la app.
+3. Revisa en ESign/GBox el **Bundle ID** que está firmando (debe ser exactamente `com.apple.mobile.MobileHouseArrest`).
+4. Vuelve a firmar con un perfil compatible (wildcard) y sin tocar nombre/icono.
+5. Instala de nuevo.
 
-## Verificar la IPA antes de firmar (opcional, en PC)
+Si sigue apareciendo SEC-1, envía a soporte:
 
-```powershell
-# Tamaño y SHA-256 (compáralo con IPA-SHA256.txt del workflow)
-Get-FileHash .\OyeSiri-0.1.0-1-unsigned.ipa -Algorithm SHA256
+- Captura de la pantalla de ESign/GBox donde se vea el Bundle ID y la versión.
+- Modelo de iPhone y versión de iOS.
+- Si la app se cierra sola: archivo `.ips` de Ajustes → Privacidad y seguridad → Análisis y mejoras → Datos de análisis.
 
-# Contenido (debe tener Payload/OyeSiri.app/OyeSiri y NO _CodeSignature)
-python -c "import zipfile;z=zipfile.ZipFile('OyeSiri-0.1.0-1-unsigned.ipa');print(len(z.namelist()),'entradas');print([n for n in z.namelist() if n.endswith('mobileprovision') or 'CodeResources' in n] or 'sin firma: OK')"
-```
+## Nunca
+
+- No cambies el Bundle ID, nombre visible, ejecutable ni icono.
+- No actives “inject dylib” ni tweaks.
+- No instales IPAs de otras apps ni IPAs firmadas por terceros.
+- No pulses repetidamente “Volver a comprobar” con la pantalla de bloqueo.

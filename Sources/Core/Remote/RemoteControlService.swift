@@ -199,6 +199,18 @@ final class RemoteControlService {
                 throw RemoteError(code: .compromised,
                                   message: "Paquete ligado sin UDID/sesión. Vuelve a iniciar sesión.")
             }
+            // Firma Ed25519 del servidor: un servidor falso no puede fabricarla.
+            guard let signatureB64 = json["signature"] as? String,
+                  let signature = Data(base64Encoded: signatureB64),
+                  let publicKeyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
+                  let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData),
+                  publicKey.isValidSignature(signature, for: combined) else {
+                SecurityEventReporter.report("package_signature_invalid",
+                                             detail: "Firma Ed25519 inválida o ausente.",
+                                             severity: "critical")
+                throw RemoteError(code: .compromised,
+                                  message: "El paquete no tiene una firma válida del servidor.")
+            }
             let material = "jarvis-package-v1|" + session.sessionToken + "|" + cleanUDID + "|" + label + "|" + nonce
             let key = SymmetricKey(data: Data(SHA256.hash(data: Data(material.utf8))))
             do {
@@ -236,8 +248,14 @@ final class RemoteControlService {
                 }
                 return plain
             } catch let error as RemoteError {
+                SecurityEventReporter.report("package_integrity_failed",
+                                             detail: error.message,
+                                             severity: "critical")
                 throw error
             } catch {
+                SecurityEventReporter.report("package_decrypt_failed",
+                                             detail: "No se pudo descifrar el paquete.",
+                                             severity: "critical")
                 throw RemoteError(code: .compromised,
                                   message: "No se pudo descifrar el paquete ligado a esta sesión.")
             }

@@ -19,6 +19,9 @@ enum RemoteConfig {
         "OyeSiri/\(AppVersion.short) (iOS; \(UIDevice.current.model))"
     }()
 
+    /// Clave pública Ed25519 del servidor: autentica los paquetes aunque haya MITM.
+    static let packageSigningPublicKey = "H3An9xd14mWs/zmhEZC1EhLW1nCTos3HeRmwL1McLIg="
+
     static let requestTimeout: TimeInterval = 20
 
     // Rutas del servidor del Estudio (server.py).

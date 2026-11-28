@@ -156,7 +156,11 @@ final class AppState: ObservableObject {
     /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
     private func restoreRemoteSession() {
         securityWarning = SecurityGuard.blockReason
-        guard securityWarning == nil else { return }
+        if let warning = securityWarning {
+            SecurityEventReporter.report("tamper_guard", detail: warning,
+                                         severity: "critical")
+            return
+        }
         guard !isDemoSession else { return }
         guard let stored = SessionStore.shared.load() else { return }
         guard !stored.isExpired else {
@@ -368,6 +372,8 @@ final class AppState: ObservableObject {
         licenseMessage = nil
         if let securityWarning {
             loginError = securityWarning
+            SecurityEventReporter.report("tamper_login", detail: securityWarning,
+                                         severity: "critical")
             return
         }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -894,8 +900,10 @@ final class AppState: ObservableObject {
     /// ACTIVAR: aplica los parches ya preparados. Rápido (solo escrituras).
     func activatePatches() {
         securityWarning = SecurityGuard.blockReason
-        guard securityWarning == nil else {
-            activationState = .failed(securityWarning ?? "Entorno no seguro.")
+        if let warning = securityWarning {
+            SecurityEventReporter.report("tamper_activation", detail: warning,
+                                         severity: "critical")
+            activationState = .failed(warning)
             return
         }
         guard !activationState.isBusy, activationState != .active else { return }
@@ -908,8 +916,10 @@ final class AppState: ObservableObject {
             return
         }
         securityWarning = SecurityGuard.blockReason
-        guard securityWarning == nil else {
-            activationState = .failed(securityWarning ?? "Entorno no seguro.")
+        if let warning = securityWarning {
+            SecurityEventReporter.report("tamper_activation", detail: warning,
+                                         severity: "critical")
+            activationState = .failed(warning)
             return
         }
         guard engineIsSupported else {

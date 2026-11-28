@@ -169,6 +169,13 @@ final class AppState: ObservableObject {
             SessionStore.shared.clear()
             return
         }
+        // Las sesiones previas a la fase de binding no tienen UDID; hay que
+        // volver a entrar para que el servidor pueda ligar los paquetes.
+        guard let storedUDID = stored.udid, !storedUDID.isEmpty else {
+            SessionStore.shared.clear()
+            return
+        }
+        verifiedUDID = storedUDID
         remoteSession = stored
         studioSessionAvailable = stored.studioAvailable
         isLoggedIn = true
@@ -799,7 +806,8 @@ final class AppState: ObservableObject {
                 aimPackage = try await RemoteControlService.shared.prepareAim(
                     aim: selectedAim.rawValue,
                     game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
-                    session: session
+                    session: session,
+                    udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
                 )
             } else {
                 aimPackage = nil
@@ -809,7 +817,8 @@ final class AppState: ObservableObject {
                 holoPackage = try await RemoteControlService.shared.prepareHolo(
                     art: selectedHoloArt,
                     game: selectedHoloGame,
-                    session: session
+                    session: session,
+                    udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
                 )
             } else {
                 holoPackage = nil

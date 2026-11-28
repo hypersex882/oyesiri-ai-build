@@ -83,7 +83,8 @@ final class RemoteControlService {
     }
 
     /// Genera el paquete AIM y lo devuelve en memoria (sin escribir en disco).
-    func prepareAim(aim: String, game requestedGame: String? = nil, session: RemoteSession) async throws -> RemotePreparedPackage {
+    func prepareAim(aim: String, game requestedGame: String? = nil,
+                    session: RemoteSession, udid: String) async throws -> RemotePreparedPackage {
         let game: String
         if let requestedGame {
             game = requestedGame
@@ -113,7 +114,8 @@ final class RemoteControlService {
         let data = try await packageData(
             from: json,
             session: session,
-            label: "AIM"
+            label: "AIM",
+            udid: udid
         )
         return RemotePreparedPackage(
             label: label,
@@ -140,7 +142,8 @@ final class RemoteControlService {
     }
 
     /// Genera el paquete Holo Arma y lo descarga SOLO en memoria.
-    func prepareHolo(art: HoloArt, game: HoloGame, session: RemoteSession) async throws -> RemotePreparedPackage {
+    func prepareHolo(art: HoloArt, game: HoloGame,
+                     session: RemoteSession, udid: String) async throws -> RemotePreparedPackage {
         let payload: [String: Any] = [
             "game": holoGameToken(for: game),
             "art": art.remoteToken,
@@ -167,7 +170,8 @@ final class RemoteControlService {
         let data = try await packageData(
             from: json,
             session: session,
-            label: "HOLO"
+            label: "HOLO",
+            udid: udid
         )
         return RemotePreparedPackage(
             label: label,
@@ -181,8 +185,49 @@ final class RemoteControlService {
     private func packageData(
         from json: [String: Any],
         session: RemoteSession,
-        label: String
+        label: String,
+        udid: String
     ) async throws -> Data {
+        // Paquete ligado a esta sesión/UDID: AES-GCM + AES-GCM del servidor.
+        if let sealedB64 = json["sealed_data_b64"] as? String,
+           let combined = Data(base64Encoded: sealedB64),
+           let binding = json["binding"] as? [String: Any],
+           let nonce = binding["nonce"] as? String,
+           let watermark = binding["watermark"] as? [String: Any] {
+            let cleanUDID = udid.uppercased().filter { $0.isHexDigit }
+            guard !cleanUDID.isEmpty, !session.sessionToken.isEmpty else {
+                throw RemoteError(code: .compromised,
+                                  message: "Paquete ligado sin UDID/sesión. Vuelve a iniciar sesión.")
+            }
+            let material = "jarvis-package-v1|" + session.sessionToken + "|" + cleanUDID + "|" + label + "|" + nonce
+            let key = SymmetricKey(data: Data(SHA256.hash(data: Data(material.utf8))))
+            do {
+                let box = try AES.GCM.SealedBox(combined: combined)
+                let plain = try AES.GCM.open(box, using: key)
+                let expected = String(Self.sha256(Data(cleanUDID.utf8)).prefix(32))
+                let actual = (watermark["udid_hash"] as? String) ?? ""
+                guard actual == expected else {
+                    throw RemoteError(code: .compromised,
+                                      message: "La marca de agua no corresponde a este UDID.")
+                }
+                // Verificación de sesión: impide usar un paquete de otra sesión
+                // incluso si el archivo se filtra.
+                if let sessionHash = watermark["session_hash"] as? String,
+                   !sessionHash.isEmpty {
+                    let expectedSession = String(Self.sha256(Data(session.sessionToken.utf8)).prefix(12))
+                    guard sessionHash == expectedSession else {
+                        throw RemoteError(code: .compromised,
+                                          message: "El paquete pertenece a otra sesión.")
+                    }
+                }
+                return plain
+            } catch let error as RemoteError {
+                throw error
+            } catch {
+                throw RemoteError(code: .compromised,
+                                  message: "No se pudo descifrar el paquete ligado a esta sesión.")
+            }
+        }
         if let base64 = json["data_b64"] as? String,
            let data = Data(base64Encoded: base64), !data.isEmpty {
             return data

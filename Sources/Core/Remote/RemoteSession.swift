@@ -47,6 +47,8 @@ struct RemoteSession: Codable, Equatable {
     var sessionId: String
     var savedAt: TimeInterval
     var studioAvailable: Bool = false
+    /// UDID verificado; necesario para descifrar paquetes ligados a la sesión.
+    var udid: String? = nil
 
     var isExpired: Bool {
         expiresAt > 0 && Date(timeIntervalSince1970: expiresAt) < Date()

@@ -58,7 +58,8 @@ final class AuthService {
         let session = try makeSession(
             from: authJSON,
             cookies: authResponse.cookies,
-            key: key
+            key: key,
+            udid: udid
         )
         SessionStore.shared.save(session)
         return session
@@ -126,7 +127,10 @@ final class AuthService {
         guard json["ok"] as? Bool == true else {
             throw RemoteError(code: .unauthorized, message: "La sesión ya no es válida. Vuelve a entrar.")
         }
-        let refreshed = try makeSession(from: json, cookies: response.cookies, key: nil, previous: session)
+        let refreshed = try makeSession(
+            from: json, cookies: response.cookies, key: nil,
+            previous: session, udid: session.udid
+        )
         SessionStore.shared.save(refreshed)
         return refreshed
     }
@@ -157,7 +161,8 @@ final class AuthService {
         from json: [String: Any],
         cookies: [String: String],
         key: String?,
-        previous: RemoteSession? = nil
+        previous: RemoteSession? = nil,
+        udid: String? = nil
     ) throws -> RemoteSession {
         let sessionToken = cookies["__Host-ipa_session"]
             ?? cookies["ipa_session"]
@@ -196,7 +201,8 @@ final class AuthService {
             expiresAt: expiresIn > 0 ? Date().addingTimeInterval(expiresIn).timeIntervalSince1970 : (previous?.expiresAt ?? 0),
             sessionId: sessionId,
             savedAt: Date().timeIntervalSince1970,
-            studioAvailable: true
+            studioAvailable: true,
+            udid: udid ?? previous?.udid
         )
     }
 

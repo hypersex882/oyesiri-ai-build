@@ -40,8 +40,12 @@ enum RemoteConfig {
     static let appVersionPath = "/api/app/version"
     static let securityManifestPath = "/api/app/manifest"
 
-    /// Formato de licencia que entrega el panel: Hyp-XXXXXXXXXXXXXXXX.
+    /// Formato interno de la licencia (NO mostrar al usuario: sin longitud ni
+    /// prefijo en textos/placeholders de la interfaz).
     static let licenseKeyRegex = "^Hyp-[A-Za-z0-9]{8,32}$"
+
+    /// Máscara fija para la clave: NO revela prefijo ni longitud real.
+    static let maskedLicensePlaceholder = "••••••••"
 
     /// SPKI SHA-256 (base64) de los certificados de los hosts.
     /// Vacío = confianza TLS del sistema (pinning activable sin tocar código).
@@ -71,12 +75,25 @@ enum RemoteConfig {
         key.range(of: licenseKeyRegex, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// Enmascara la clave para poder mostrarla en la interfaz sin guardarla.
+    /// Enmascara la clave para mostrarla en la interfaz sin guardarla.
+    ///
+    /// Formato deliberadamente opaco: ocho puntos fijos (no reflejan la longitud
+    /// real) y, si la clave es suficientemente larga, sus últimos 4 caracteres.
+    /// Nunca incluye el prefijo de la clave.
     static func maskLicenseKey(_ key: String) -> String {
         let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard clean.count > 8 else { return "Hyp-••••••••" }
-        let prefix = clean.uppercased().hasPrefix("HYP-") ? "Hyp-" : ""
-        let tail = clean.suffix(4)
-        return "\(prefix)••••••••\(tail)"
+        guard clean.count > 8 else { return maskedLicensePlaceholder }
+        return maskedLicensePlaceholder + String(clean.suffix(4))
+    }
+
+    /// Normaliza máscaras guardadas por versiones anteriores que filtraban el
+    /// prefijo de la clave (p. ej. «Hyp-••••••••C63A» → «••••••••C63A»).
+    static func sanitizedLicenseMask(_ mask: String) -> String {
+        var clean = mask.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.lowercased().hasPrefix("hyp-") {
+            clean = String(clean.dropFirst(4))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return clean.isEmpty ? maskedLicensePlaceholder : clean
     }
 }

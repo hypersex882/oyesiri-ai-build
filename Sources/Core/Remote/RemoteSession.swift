@@ -64,7 +64,16 @@ final class SessionStore {
 
     func load() -> RemoteSession? {
         guard let data = KeychainStore.data(for: storageKey) else { return nil }
-        return try? JSONDecoder().decode(RemoteSession.self, from: data)
+        guard var session = try? JSONDecoder().decode(RemoteSession.self, from: data) else {
+            return nil
+        }
+        // Sesiones guardadas por versiones anteriores podían llevar una máscara
+        // con el prefijo de la clave en claro: se normaliza antes de mostrarla.
+        if var license = session.license {
+            license.keyMasked = RemoteConfig.sanitizedLicenseMask(license.keyMasked)
+            session.license = license
+        }
+        return session
     }
 
     func save(_ session: RemoteSession) {

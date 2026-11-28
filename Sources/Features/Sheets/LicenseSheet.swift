@@ -5,7 +5,8 @@ struct LicenseSheet: View {
     @EnvironmentObject private var state: AppState
 
     private var maskedKey: String {
-        "OYE-••••-••••-••••"
+        let stored = state.remoteSession?.license?.keyMasked ?? ""
+        return RemoteConfig.sanitizedLicenseMask(stored)
     }
 
     var body: some View {

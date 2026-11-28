@@ -14,9 +14,10 @@ final class AuthService {
     func login(key rawKey: String, udid: String? = nil) async throws -> RemoteSession {
         let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard RemoteConfig.isValidLicenseFormat(trimmed) else {
+            // Mensaje genérico: nunca revelar prefijo, longitud ni estructura.
             throw RemoteError(
                 code: .invalidKey,
-                message: "La clave no tiene el formato correcto. Debe ser Hyp- seguido de 16 caracteres."
+                message: "Clave incorrecta. Revísala en el panel."
             )
         }
         let key = trimmed.uppercased()
@@ -227,7 +228,9 @@ final class AuthService {
         if let key {
             masked = RemoteConfig.maskLicenseKey(key)
         } else {
-            masked = previous?.keyMasked ?? "Hyp-••••••••"
+            // Máscaras antiguas guardadas en la sesión podían incluir el
+            // prefijo de la clave: se normalizan al leerlas.
+            masked = RemoteConfig.sanitizedLicenseMask(previous?.keyMasked ?? "")
         }
         return RemoteLicense(
             plan: plan,

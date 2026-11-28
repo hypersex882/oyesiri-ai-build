@@ -40,7 +40,7 @@ final class LicenseValidator {
         case udidRequired
         case udidInvalid
         case ipaMismatch
-        case rateLimited
+        case rateLimited(Int)
         case notFound
         case server(String)
         case network
@@ -48,7 +48,7 @@ final class LicenseValidator {
         var errorDescription: String? {
             switch self {
             case .invalidKey, .notFound:
-                return "La licencia no existe o no está activa. Revisa la clave en el panel."
+                return "Clave incorrecta. Revísala en el panel."
             case .expired:
                 return "La licencia ha caducado. Renueva tu clave en el panel."
             case .revoked:
@@ -67,10 +67,12 @@ final class LicenseValidator {
                 return "El identificador del dispositivo no es válido para la licencia."
             case .ipaMismatch:
                 return "La licencia pertenece a otra compilación. Usa la clave correcta."
-            case .rateLimited:
+            case .rateLimited(_):
                 return "Demasiados intentos. Espera unos minutos y vuelve a probar."
-            case .server(let message):
-                return message
+            case .server(_):
+                // Los mensajes del servidor no se muestran crudos: podrían
+                // revelar detalles del formato o de la clave.
+                return "No se pudo validar la clave. Inténtalo de nuevo."
             case .network:
                 return "No se pudo conectar con el servidor de licencias. Revisa tu conexión."
             }
@@ -121,11 +123,11 @@ final class LicenseValidator {
             case "udid_required": throw Failure.udidRequired
             case "udid_invalid": throw Failure.udidInvalid
             case "ipa_mismatch": throw Failure.ipaMismatch
-            case "rate_limited": throw Failure.rateLimited
+            case "rate_limited": throw Failure.rateLimited(retrySeconds(from: json))
             case "not_found": throw Failure.notFound
             default:
                 if http.statusCode == 404 { throw Failure.notFound }
-                if http.statusCode == 429 { throw Failure.rateLimited }
+                if http.statusCode == 429 { throw Failure.rateLimited(retrySeconds(from: json)) }
                 throw Failure.server(
                     (json["message"] as? String) ?? "El servidor de licencias rechazó la clave."
                 )
@@ -158,6 +160,15 @@ final class LicenseValidator {
             ?? UUID().uuidString.lowercased()
         _ = KeychainStore.setString(newValue, for: "license.device.udid")
         return newValue
+    }
+
+    /// Segundos que pide esperar el servidor en un `rate_limited` (0 = sin dato).
+    private func retrySeconds(from json: [String: Any]) -> Int {
+        if let value = json["retry"] as? Int { return max(0, value) }
+        if let value = json["retry"] as? Double { return max(0, Int(value)) }
+        if let value = json["retry_after"] as? Int { return max(0, value) }
+        if let value = json["retry_after"] as? Double { return max(0, Int(value)) }
+        return 0
     }
 
     private func timeInterval(from value: Any?) -> TimeInterval {

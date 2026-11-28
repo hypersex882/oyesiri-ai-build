@@ -125,7 +125,7 @@ struct LoginView: View {
             PrimaryButton(t("Continuar"), systemImage: "arrow.right") {
                 state.submitLicense()
             }
-            .disabled(state.licenseStep == .verifying)
+            .disabled(state.licenseStep == .verifying || state.isLicenseLockedOut)
 
             buyButton
 
@@ -267,7 +267,11 @@ struct LoginView: View {
             PrimaryButton(t("Verificar y entrar"), systemImage: "checkmark.shield.fill") {
                 state.submitUDID()
             }
-            .disabled(state.udidBusy || state.udidInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(
+                state.udidBusy
+                    || state.isLicenseLockedOut
+                    || state.udidInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
 
             HStack(spacing: 10) {
                 Button {
@@ -446,7 +450,13 @@ struct LoginView: View {
 
     @ViewBuilder
     private var statusBanner: some View {
-        if let warning = state.securityWarning {
+        if state.isLicenseLockedOut {
+            InlineBanner(
+                kind: .warn,
+                title: t("DEMASIADOS INTENTOS"),
+                message: state.licenseLockoutMessage
+            )
+        } else if let warning = state.securityWarning {
             InlineBanner(kind: .error, title: t("DISPOSITIVO NO SEGURO"), message: warning)
         } else if let loginError = state.loginError {
             InlineBanner(kind: .error, title: t("NO SE PUDO VALIDAR"), message: loginError)
@@ -488,7 +498,7 @@ struct LoginView: View {
             Image(systemName: "key.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Tokens.accentHi)
-            TextField("Hyp-XXXXXXXXXXXXXXXX", text: Binding(
+            TextField(t("Escribe tu clave de acceso"), text: Binding(
                 get: { state.licenseKey },
                 set: { state.updateLicenseKey($0) }
             ))
@@ -499,7 +509,7 @@ struct LoginView: View {
             .focused($keyFocused)
             .submitLabel(.go)
             .onSubmit { state.submitLicense() }
-            .disabled(state.licenseStep == .verifying)
+            .disabled(state.licenseStep == .verifying || state.isLicenseLockedOut)
 
             Button {
                 pasteKey()

@@ -20,6 +20,11 @@ final class AppState: ObservableObject {
     @Published var licenseStep: LicenseStep = .idle
     @Published var licenseKey: String = ""
     @Published var licenseMessage: String?
+    /// Bloqueo temporal de licencia (persistente en Keychain): fin del bloqueo
+    /// y segundos restantes para la cuenta atrás de la interfaz.
+    @Published private(set) var licenseLockoutUntil: Date?
+    @Published private(set) var licenseLockoutRemaining: Int = 0
+    private var licenseLockoutTimer: Task<Void, Never>?
     @Published var remoteSession: RemoteSession?
     @Published var studioSessionAvailable: Bool = false
     @Published var loginError: String?
@@ -176,10 +181,12 @@ final class AppState: ObservableObject {
         // comando externo de Siri/Atajos puede ejecutarse con seguridad.
         JarvisCommandCenter.shared.attach(self)
         installHeartbeatObservers()
+        refreshLicenseLockout()
     }
 
     deinit {
         killSwitchHeartbeatTask?.cancel()
+        licenseLockoutTimer?.cancel()
         for observer in heartbeatObservers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -254,7 +261,7 @@ final class AppState: ObservableObject {
                 owner: false, name: "Cliente Estudio IPA",
                 license: RemoteLicense(
                     plan: "Private External", note: "Cliente Estudio IPA",
-                    expiresAt: now + 30 * 86400, keyMasked: "Hyp-••••••••C63A"
+                    expiresAt: now + 30 * 86400, keyMasked: "••••••••C63A"
                 ),
                 expiresAt: now + 7 * 86400, sessionId: "qa",
                 savedAt: now, studioAvailable: false
@@ -397,19 +404,112 @@ final class AppState: ObservableObject {
         licenseKey = value
     }
 
+    // MARK: - Bloqueo temporal de licencia
+
+    var isLicenseLockedOut: Bool {
+        licenseLockoutRemaining > 0
+    }
+
+    var licenseLockoutMessage: String {
+        LicenseLockout.message(remaining: TimeInterval(max(0, licenseLockoutRemaining)))
+    }
+
+    /// Relee el bloqueo persistido en Keychain y arranca o para la cuenta atrás.
+    func refreshLicenseLockout() {
+        if let status = LicenseLockout.current() {
+            licenseLockoutUntil = status.until
+            licenseLockoutRemaining = max(1, Int(status.remaining.rounded(.up)))
+            startLicenseLockoutCountdown()
+        } else {
+            licenseLockoutUntil = nil
+            licenseLockoutRemaining = 0
+            stopLicenseLockoutCountdown()
+        }
+    }
+
+    private func startLicenseLockoutCountdown() {
+        guard licenseLockoutTimer == nil else { return }
+        licenseLockoutTimer = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled else { break }
+                guard let self else { return }
+                if let status = LicenseLockout.current() {
+                    self.licenseLockoutUntil = status.until
+                    self.licenseLockoutRemaining = max(1, Int(status.remaining.rounded(.up)))
+                } else {
+                    self.licenseLockoutUntil = nil
+                    self.licenseLockoutRemaining = 0
+                    self.licenseLockoutTimer = nil
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopLicenseLockoutCountdown() {
+        licenseLockoutTimer?.cancel()
+        licenseLockoutTimer = nil
+    }
+
+    /// Registra un intento fallido definitivo y aplica el bloqueo (20 min o el
+    /// `retry` del servidor si es mayor). Persistente en Keychain; reporta
+    /// `license.fail` sin datos sensibles.
+    private func registerLicenseLockout(reason: String, minimum: TimeInterval = LicenseLockout.duration) {
+        let status = LicenseLockout.registerFailure(reason: reason, minimum: minimum)
+        licenseLockoutUntil = status.until
+        licenseLockoutRemaining = max(1, Int(status.remaining.rounded(.up)))
+        startLicenseLockoutCountdown()
+        SecurityEventReporter.report(
+            "license.fail",
+            detail: "attempt=\(status.failures);reason=\(status.reason);build=\(AppVersion.build)",
+            severity: "warning"
+        )
+    }
+
+    /// Error genérico de credenciales: nunca revela formato ni estructura.
+    private var genericLicenseError: String {
+        "Clave incorrecta. Revísala en el panel."
+    }
+
+    /// Normaliza errores de red/credenciales para que un mensaje crudo del
+    /// servidor no pueda revelar detalles del formato de la licencia.
+    private func safeLoginError(_ error: Error) -> String {
+        if let remote = error as? RemoteError {
+            switch remote.code {
+            case .invalidKey:
+                return genericLicenseError
+            case .rateLimited(_):
+                return "Demasiados intentos. Espera unos minutos."
+            case .server, .badResponse, .unknown:
+                return "No se pudo validar la clave. Inténtalo de nuevo."
+            default:
+                break
+            }
+        }
+        return (error as? LocalizedError)?.errorDescription
+            ?? "No se pudo validar la clave. Inténtalo de nuevo."
+    }
+
     func submitLicense() {
         guard licenseStep != .verifying else { return }
         loginError = nil
         licenseMessage = nil
+        refreshLicenseLockout()
+        guard !isLicenseLockedOut else { return }
         guard enforceSecurityGate(action: "login", countsAttempt: true) else { return }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else {
+            // Un campo vacío NO cuenta como intento ni activa el bloqueo.
             loginError = "Escribe tu clave de licencia."
             return
         }
         guard RemoteConfig.isValidLicenseFormat(key) else {
+            // Intento fallido definitivo: no se llama a la red y se aplica el
+            // bloqueo de 20 minutos (el mensaje no revela el formato).
             licenseStep = .invalid
-            loginError = "Formato de clave no válido. Debe ser Hyp- seguido de 16 caracteres."
+            loginError = genericLicenseError
+            registerLicenseLockout(reason: "format")
             return
         }
         licenseStep = .verifying
@@ -417,6 +517,9 @@ final class AppState: ObservableObject {
             guard let self else { return }
             do {
                 let verified = try await LicenseValidator.shared.validate(key: key)
+                // Validación correcta: se limpia cualquier bloqueo/contador.
+                LicenseLockout.clear()
+                self.refreshLicenseLockout()
                 self.verifiedLicensePlan = verified.plan
                 self.licenseStep = .idle
                 self.licenseMessage = "Licencia verificada · paso 2: UDID"
@@ -426,6 +529,19 @@ final class AppState: ObservableObject {
                 self.showToast("Licencia verificada · ahora el UDID", style: .success)
             } catch let failure as LicenseValidator.Failure {
                 self.applyLicenseFailure(failure)
+                switch failure {
+                case .invalidKey, .notFound:
+                    self.registerLicenseLockout(reason: "rejected")
+                case .rateLimited(let retry):
+                    self.registerLicenseLockout(
+                        reason: "rate_limited",
+                        minimum: TimeInterval(max(Int(LicenseLockout.duration), retry))
+                    )
+                default:
+                    // Red, mantenimiento, caducada, otro dispositivo, etc.: no
+                    // cuentan como intento de clave y no bloquean.
+                    break
+                }
             } catch {
                 self.licenseStep = .offline
                 self.loginError = "No se pudo validar la licencia. Revisa tu conexión."
@@ -438,12 +554,15 @@ final class AppState: ObservableObject {
     func submitUDID() {
         guard !udidBusy else { return }
         loginError = nil
+        refreshLicenseLockout()
+        guard !isLicenseLockedOut else { return }
         guard enforceSecurityGate(action: "login", countsAttempt: true) else { return }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let udid = Self.normalizeUDID(udidInput)
         guard RemoteConfig.isValidLicenseFormat(key) else {
             loginStage = .license
-            loginError = "Vuelve a validar tu licencia."
+            loginError = genericLicenseError
+            registerLicenseLockout(reason: "format")
             return
         }
         guard !udid.isEmpty else {
@@ -482,8 +601,20 @@ final class AppState: ObservableObject {
             let studio = try await AuthService.shared.login(key: key, udid: udid)
             installStudioSession(studio, udid: udid)
         } catch {
-            let detail = (error as? LocalizedError)?.errorDescription
-                ?? error.localizedDescription
+            if let remote = error as? RemoteError {
+                switch remote.code {
+                case .invalidKey:
+                    registerLicenseLockout(reason: "rejected")
+                case .rateLimited(let retry):
+                    registerLicenseLockout(
+                        reason: "rate_limited",
+                        minimum: TimeInterval(max(Int(LicenseLockout.duration), retry))
+                    )
+                default:
+                    break
+                }
+            }
+            let detail = safeLoginError(error)
             loginError = detail
             appendLog("UDID/Estudio: \(detail)", kind: .warning)
             udidBusy = false
@@ -507,6 +638,9 @@ final class AppState: ObservableObject {
         studioSessionAvailable = true
         verifiedUDID = udid
         studioAccessError = nil
+        // Login completado con licencia válida: no debe quedar bloqueo alguno.
+        LicenseLockout.clear()
+        refreshLicenseLockout()
         loginStage = .license
         udidInput = ""
         licenseStep = .success
@@ -583,7 +717,7 @@ final class AppState: ObservableObject {
             licenseStep = .invalid
         case .expired, .revoked, .paused, .banned:
             licenseStep = .expired
-        case .network, .rateLimited, .maintenance, .udidRequired, .server:
+        case .network, .rateLimited(_), .maintenance, .udidRequired, .server(_):
             licenseStep = .offline
         }
         appendLog("Validación rechazada", kind: .warning)
@@ -597,6 +731,8 @@ final class AppState: ObservableObject {
         licenseStep = .idle
         licenseMessage = nil
         loginError = nil
+        LicenseLockout.clear()
+        refreshLicenseLockout()
         selectedTab = .aim
         preferences.demoSession = false
         appendLog("Acceso concedido · servidor verificado", kind: .success)
@@ -1137,6 +1273,11 @@ final class AppState: ObservableObject {
     /// intento falló o si el servidor estaba ocupado.
     private func ensureStudioSession() async {
         guard !studioSessionAvailable else { return }
+        refreshLicenseLockout()
+        guard !isLicenseLockedOut else {
+            studioAccessError = licenseLockoutMessage
+            return
+        }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard RemoteConfig.isValidLicenseFormat(key) else {
             studioAccessError = studioAccessError ?? "Vuelve a entrar con tu licencia."
@@ -1157,9 +1298,22 @@ final class AppState: ObservableObject {
             SessionStore.shared.save(merged)
             appendLog("Sesión del Estudio restablecida", kind: .success)
         } catch {
-            studioAccessError = (error as? LocalizedError)?.errorDescription
-                ?? error.localizedDescription
-            appendLog("Sesión del Estudio: \(studioAccessError ?? "error")", kind: .warning)
+            if let remote = error as? RemoteError {
+                switch remote.code {
+                case .invalidKey:
+                    registerLicenseLockout(reason: "rejected")
+                case .rateLimited(let retry):
+                    registerLicenseLockout(
+                        reason: "rate_limited",
+                        minimum: TimeInterval(max(Int(LicenseLockout.duration), retry))
+                    )
+                default:
+                    break
+                }
+            }
+            let detail = safeLoginError(error)
+            studioAccessError = detail
+            appendLog("Sesión del Estudio: \(detail)", kind: .warning)
         }
     }
 
@@ -1440,6 +1594,7 @@ final class AppState: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             self?.stopKillSwitchHeartbeat()
+            self?.stopLicenseLockoutCountdown()
         })
         heartbeatObservers.append(center.addObserver(
             forName: UIApplication.willEnterForegroundNotification,
@@ -1447,6 +1602,7 @@ final class AppState: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             self?.resumeKillSwitchHeartbeatIfNeeded()
+            self?.refreshLicenseLockout()
         })
     }
 

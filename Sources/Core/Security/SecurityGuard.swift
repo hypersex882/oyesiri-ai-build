@@ -907,23 +907,23 @@ enum SecurityGuard {
         return LoadCommandScan(sections: sections, suspiciousDylibs: Array(unique.prefix(6)))
     }
 
-    /// Hash esperado que el CI inyectó en JarvisTextSHA256 (nil si falta o
-    /// está corrupto). Es la fuente local del check, falsificable por quien
+    /// Hash esperado que el CI inyectó en `JarvisTextSHA256` (nil si falta o
+    /// está corrupto). Es la fuente "local" del check, falsificable por quien
     /// re-firma la app: solo se usa cuando no hay manifest firmado disponible.
     private static func validPlistExpectedTextHash() -> String? {
-        guard let raw = Bundle.main.object(forInfoDictionaryKey: JarvisTextSHA256) as? String else {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "JarvisTextSHA256") as? String else {
             return nil
         }
         let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard clean.count == 64, clean.allSatisfy({ .isHexDigit }) else { return nil }
+        guard clean.count == 64, clean.allSatisfy({ $0.isHexDigit }) else { return nil }
         return clean
     }
 
     /// SHA-256 local de las secciones de código, o nil si no se pudo calcular.
     ///
-    /// Mismo algoritmo que 	ools/macho_text_hash.py: usa los pares de
-    /// JarvisTextSections si existen y resuelven, y si no deriva las secciones
-    /// con la regla del script (todas las __text de __TEXT/__TEXT_EXEC en
+    /// Mismo algoritmo que `tools/macho_text_hash.py`: usa los pares de
+    /// `JarvisTextSections` si existen y resuelven, y si no deriva las secciones
+    /// con la regla del script (todas las `__text` de `__TEXT`/`__TEXT_EXEC` en
     /// el orden de los load commands). Si no hay secciones o falla una lectura
     /// devuelve nil (fail-open).
     private static func computeLocalTextHash(
@@ -952,23 +952,23 @@ enum SecurityGuard {
                 remaining -= UInt64(chunk)
             }
         }
-        return hasher.finalize().map { String(format: %02x, ) }.joined()
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Secciones que declara JarvisTextSections, en su orden. nil si la clave
+    /// Secciones que declara `JarvisTextSections`, en su orden. nil si la clave
     /// falta, está vacía o alguna de las secciones no aparece en el Mach-O.
     private static func labeledTextSections(from sections: [MachOSection]) -> [MachOSection]? {
-        guard let labelsRaw = Bundle.main.object(forInfoDictionaryKey: JarvisTextSections) as? String else {
+        guard let labelsRaw = Bundle.main.object(forInfoDictionaryKey: "JarvisTextSections") as? String else {
             return nil
         }
-        let labels = labelsRaw.split(separator: ;).map(String.init)
+        let labels = labelsRaw.split(separator: ";").map(String.init)
         guard !labels.isEmpty else { return nil }
         var resolved: [MachOSection] = []
         for label in labels {
-            let parts = label.split(separator: ,, omittingEmptySubsequences: false).map(String.init)
+            let parts = label.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
             guard parts.count == 2,
                   let match = sections.first(where: {
-                      .segment == parts[0] && .section == parts[1]
+                      $0.segment == parts[0] && $0.section == parts[1]
                   }) else {
                 return nil
             }
@@ -977,25 +977,25 @@ enum SecurityGuard {
         return resolved
     }
 
-    /// Misma regla que el script del CI: __text/	ext dentro de __TEXT o
-    /// __TEXT_EXEC, en el orden en que aparecen los load commands.
+    /// Misma regla que el script del CI: `__text`/`text` dentro de `__TEXT` o
+    /// `__TEXT_EXEC`, en el orden en que aparecen los load commands.
     private static func derivedTextSections(from sections: [MachOSection]) -> [MachOSection] {
         sections.filter { section in
-            (section.section == __text || section.section == text)
-                && (section.segment == __TEXT || section.segment == __TEXT_EXEC)
+            (section.section == "__text" || section.section == "text")
+                && (section.segment == "__TEXT" || section.segment == "__TEXT_EXEC")
         }
     }
 
-    /// Decide si hay señal 	amper.binary y con qué evidencia.
+    /// Decide si hay señal `tamper.binary` y con qué evidencia.
     ///
     /// Sin red en este punto: el manifest firmado lo cachea
-    /// SecurityManifestService cuando checkRemoteManifest() ya lo descargó y
+    /// `SecurityManifestService` cuando `checkRemoteManifest()` ya lo descargó y
     /// validó (arranque o vuelta a primer plano). Prioridad de fuentes:
-    /// 1. 	ext_sha256 FIRMADO por el servidor para esta build (source=signed).
+    /// 1. `text_sha256` FIRMADO por el servidor para esta build ("source=signed").
     ///    Anti-bypass: parchear el binario y reescribir las claves del Info.plist
     ///    ya no basta; el atacante tendría que falsificar la firma Ed25519 del
     ///    servidor.
-    /// 2. JarvisTextSHA256 local del Info.plist (source=local): falsificable
+    /// 2. `JarvisTextSHA256` local del Info.plist ("source=local"): falsificable
     ///    al re-firmar, pero cubre el caso sin manifest.
     /// 3. Sin fuente disponible ⇒ fail-open (sin señal).
     private static func binaryTextSignal() -> [String]? {
@@ -1004,17 +1004,17 @@ enum SecurityGuard {
         if let signed = SecurityManifestService.signedTextSHA256() {
             guard local != signed else { return nil }
             return [
-                source=signed,
-                expected= + String(signed.prefix(8)),
-                actual= + String(local.prefix(8))
+                "source=signed",
+                "expected=" + String(signed.prefix(8)),
+                "actual=" + String(local.prefix(8))
             ]
         }
         if let expected = inspection.plistExpectedHash {
             guard local != expected else { return nil }
             return [
-                source=local,
-                expected= + String(expected.prefix(8)),
-                actual= + String(local.prefix(8))
+                "source=local",
+                "expected=" + String(expected.prefix(8)),
+                "actual=" + String(local.prefix(8))
             ]
         }
         return nil

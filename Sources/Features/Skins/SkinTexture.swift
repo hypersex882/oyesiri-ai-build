@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 
 /// Texturas reales que trae la IPA original (TexturePreviews).

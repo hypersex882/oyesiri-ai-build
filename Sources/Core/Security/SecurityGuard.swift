@@ -4,23 +4,33 @@ import Foundation
 import MachO
 import ObjectiveC
 
+/// `ptrace` no está expuesto por el SDK de iOS a Swift; se declara el símbolo
+/// C de libSystem directamente (`int ptrace(int, pid_t, caddr_t, int)`).
+@_silgen_name("ptrace")
+private func jarvis_ptrace(
+    _ request: Int32,
+    _ pid: Int32,
+    _ address: UnsafeMutableRawPointer?,
+    _ data: Int32
+) -> Int32
+
 /// Comprobaciones de integridad del entorno y respuesta anti-tamper.
 ///
 /// Reglas de producto (importantes para evitar falsos positivos):
 /// - La app se distribuye como IPA SIN FIRMAR y se re-firma en el iPhone con
-///   ESign/GBox. Por eso aquí NO se valida la firma de código, ni el
-///   mobileprovision, ni los entitlements: en esa instalación cambiarían
-///   siempre y bloquearían a clientes legítimos.
-/// - Lo que sí se comprueba es lo que un atacante manipula para saltarse el
+///   ESign/GBox. Por eso aquÃ­ NO se valida la firma de cÃ³digo, ni el
+///   mobileprovision, ni los entitlements: en esa instalaciÃ³n cambiarÃ­an
+///   siempre y bloquearÃ­an a clientes legÃ­timos.
+/// - Lo que sÃ­ se comprueba es lo que un atacante manipula para saltarse el
 ///   producto: assets del bundle, identidad, binarios embebidos, hooks,
-///   depurador, jailbreak, reloj y las constantes críticas de la política.
-/// - El bloqueo enseña un mensaje genérico con un código corto; el detalle
-///   técnico (sin rutas ni secretos) va solo al servidor.
+///   depurador, jailbreak, reloj y las constantes crÃ­ticas de la polÃ­tica.
+/// - El bloqueo enseÃ±a un mensaje genÃ©rico con un cÃ³digo corto; el detalle
+///   tÃ©cnico (sin rutas ni secretos) va solo al servidor.
 enum SecurityGuard {
 
-    // MARK: - Modelo de señales
+    // MARK: - Modelo de seÃ±ales
 
-    /// Una evidencia independiente de manipulación.
+    /// Una evidencia independiente de manipulaciÃ³n.
     struct Signal: Equatable {
         enum Event: String {
             case identity = "tamper.identity"
@@ -38,14 +48,14 @@ enum SecurityGuard {
         let event: Event
         /// Detalle interno apto para el servidor: NO incluye rutas ni secretos.
         let detail: String
-        /// Una integridad determinista (assets/identidad) pesa más que un indicio.
+        /// Una integridad determinista (assets/identidad) pesa mÃ¡s que un indicio.
         let deterministic: Bool
     }
 
-    /// Resultado de una evaluación completa.
+    /// Resultado de una evaluaciÃ³n completa.
     struct Assessment {
         let signals: [Signal]
-        /// Evidencias por categoría: SOLO nombres y marcadores del sistema,
+        /// Evidencias por categorÃ­a: SOLO nombres y marcadores del sistema,
         /// nunca rutas del usuario ni contenido de archivos.
         let evidence: [String: [String]]
 
@@ -56,20 +66,20 @@ enum SecurityGuard {
 
         var isClean: Bool { signals.isEmpty }
         var events: [String] { Array(Set(signals.map { $0.event.rawValue })).sorted() }
-        /// Número de categorías independientes disparadas.
+        /// NÃºmero de categorÃ­as independientes disparadas.
         var independentSignals: Int { Set(signals.map { $0.event.rawValue }).count }
-        /// Cruce de >= 2 señales independientes: condición para tratar el
+        /// Cruce de >= 2 seÃ±ales independientes: condiciÃ³n para tratar el
         /// tamper como confirmado (nunca una sola variable).
         var isConfirmed: Bool { independentSignals >= 2 }
-        /// Manipulación del propio contenido de la app (assets/identidad).
+        /// ManipulaciÃ³n del propio contenido de la app (assets/identidad).
         var hasIntegrityViolation: Bool { signals.contains { $0.deterministic } }
         /// Resumen sin datos sensibles para el reporte.
         var summary: String { events.joined(separator: ",") }
-        /// Código corto mostrado al usuario y enviado en la telemetría.
+        /// CÃ³digo corto mostrado al usuario y enviado en la telemetrÃ­a.
         var blockCode: String { hasIntegrityViolation ? "SEC-1" : "SEC-2" }
     }
 
-    // MARK: - API pública usada por la app
+    // MARK: - API pÃºblica usada por la app
 
     static var isSimulator: Bool {
         #if targetEnvironment(simulator)
@@ -79,41 +89,41 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Mensaje genérico de bloqueo (no revela qué comprobación falló).
+    /// Mensaje genÃ©rico de bloqueo (no revela quÃ© comprobaciÃ³n fallÃ³).
     static var blockReason: String? {
         let assessment = evaluate()
         guard !assessment.isClean else { return nil }
         return blockMessage(for: assessment)
     }
 
-    /// Código corto para soporte: distingue "manipulación de integridad" de
-    /// "entorno no confiable" sin decir qué check concreto saltó.
+    /// CÃ³digo corto para soporte: distingue "manipulaciÃ³n de integridad" de
+    /// "entorno no confiable" sin decir quÃ© check concreto saltÃ³.
     static func blockMessage(for assessment: Assessment) -> String {
         genericBlockMessage(code: blockCode(for: assessment))
     }
 
-    /// Código SEC-1 (integridad) / SEC-2 (entorno) del assessment actual.
+    /// CÃ³digo SEC-1 (integridad) / SEC-2 (entorno) del assessment actual.
     static func blockCode(for assessment: Assessment) -> String {
         assessment.blockCode
     }
 
     static func genericBlockMessage(code: String = "SEC-2") -> String {
         "JARVIS se ha bloqueado en este dispositivo por seguridad (\(code)). "
-            + "Reinstala la versión oficial desde el canal de siempre."
+            + "Reinstala la versiÃ³n oficial desde el canal de siempre."
     }
 
     static func killSwitchMessage() -> String {
-        "JARVIS está desactivado temporalmente por seguridad (SEC-9). Inténtalo más tarde."
+        "JARVIS estÃ¡ desactivado temporalmente por seguridad (SEC-9). IntÃ©ntalo mÃ¡s tarde."
     }
 
-    // MARK: - Evaluación (con caché corta para la UI)
+    // MARK: - EvaluaciÃ³n (con cachÃ© corta para la UI)
 
     private static let evaluateLock = NSLock()
     private static var cachedAssessment: (value: Assessment, at: Date)?
     private static let cacheTTL: TimeInterval = 2.5
 
-    /// Evalúa todas las señales. `force` re-ejecuta los checks (usar antes de
-    /// cada operación sensible); sin `force` reutiliza un resultado de hace
+    /// EvalÃºa todas las seÃ±ales. `force` re-ejecuta los checks (usar antes de
+    /// cada operaciÃ³n sensible); sin `force` reutiliza un resultado de hace
     /// menos de 2,5 s para no castigar refrescos de UI.
     static func evaluate(force: Bool = false) -> Assessment {
         evaluateLock.lock()
@@ -139,20 +149,20 @@ enum SecurityGuard {
         hookEvidence.append(contentsOf: hookedImageNames())
         hookEvidence.append(contentsOf: hookSymbolNames())
         // Load commands del propio Mach-O que cargan dylibs con nombre de
-        // herramienta (frida/objection/…) → misma categoría hook.dynamic.
+        // herramienta (frida/objection/â€¦) â†’ misma categorÃ­a hook.dynamic.
         hookEvidence.append(contentsOf: binaryInspection.suspiciousDylibs)
-        // Métodos de clases ObjC de la app cuyo IMP vive fuera de su __TEXT
-        // (swizzling/hook genérico detectado por dirección, sin allowlist).
+        // MÃ©todos de clases ObjC de la app cuyo IMP vive fuera de su __TEXT
+        // (swizzling/hook genÃ©rico detectado por direcciÃ³n, sin allowlist).
         hookEvidence.append(contentsOf: swizzleEvidence)
         if !hookEvidence.isEmpty {
             signals.append(Signal(event: .dynamicHook, detail: "process-image", deterministic: false))
             evidence["hook.dynamic"] = hookEvidence
         }
         if let binaryEvidence = binaryTextSignal() {
-            // Secciones de código distintas del hash FIRMADO por el servidor o,
-            // si no hay manifest, del que inyectó el CI. Si el atacante parchea
+            // Secciones de cÃ³digo distintas del hash FIRMADO por el servidor o,
+            // si no hay manifest, del que inyectÃ³ el CI. Si el atacante parchea
             // el binario y reescribe las claves del Info.plist, el valor firmado
-            // sigue delatándolo (no puede falsificar la firma Ed25519).
+            // sigue delatÃ¡ndolo (no puede falsificar la firma Ed25519).
             // deterministic=false: hardstop solo con la regla existente.
             signals.append(Signal(event: .binary, detail: "text-hash", deterministic: false))
             evidence["tamper.binary"] = binaryEvidence
@@ -195,7 +205,7 @@ enum SecurityGuard {
         return assessment
     }
 
-    /// Fuerza una evaluación nueva (para operaciones sensibles).
+    /// Fuerza una evaluaciÃ³n nueva (para operaciones sensibles).
     static func freshAssessment() -> Assessment {
         evaluate(force: true)
     }
@@ -211,7 +221,7 @@ enum SecurityGuard {
 
     /// Cuenta un intento bloqueado. Devuelve el total acumulado (1 = primer
     /// bloqueo con pantalla; >= 2 habilita la parada dura si el cruce de
-    /// señales lo confirma).
+    /// seÃ±ales lo confirma).
     @discardableResult
     static func registerViolation() -> Int {
         violationLock.lock()
@@ -227,7 +237,7 @@ enum SecurityGuard {
         return next
     }
 
-    /// Total de intentos bloqueados registrados (0 si no hay o caducó).
+    /// Total de intentos bloqueados registrados (0 si no hay o caducÃ³).
     static var violationCount: Int {
         violationLock.lock()
         defer { violationLock.unlock() }
@@ -240,11 +250,11 @@ enum SecurityGuard {
     /// Decide si un intento bloqueado escala a parada dura.
     ///
     /// Nunca depende de una sola variable: exige el contador persistido >= 2
-    /// (segunda vez) y, además, o bien el cruce de >= 2 señales independientes,
-    /// o bien una violación de integridad determinista (assets/identidad) con
+    /// (segunda vez) y, ademÃ¡s, o bien el cruce de >= 2 seÃ±ales independientes,
+    /// o bien una violaciÃ³n de integridad determinista (assets/identidad) con
     /// el contador ya acumulado.
     /// - `requireConfirmed`: true en el arranque, para no dejar la app
-    ///   inarrancable con un único falso positivo.
+    ///   inarrancable con un Ãºnico falso positivo.
     static func shouldHardStop(
         assessment: Assessment,
         violations: Int,
@@ -262,7 +272,7 @@ enum SecurityGuard {
     private static var hardStopStarted = false
 
     /// Reporta al servidor ANTES de detenerse y, solo en Release y con
-    /// manipulación re-confirmada, termina el proceso.
+    /// manipulaciÃ³n re-confirmada, termina el proceso.
     ///
     /// En DEBUG no detiene nada: la app solo queda bloqueada en pantalla.
     /// Debe llamarse desde una cola de fondo (bloquea hasta ~1,6 s).
@@ -296,7 +306,7 @@ enum SecurityGuard {
             evidence: assessment.evidence
         )
         // 1) El evento sale antes de parar (espera acotada, nunca bloquea main).
-        //    En la parada dura la telemetría viaja en el mismo POST y se espera
+        //    En la parada dura la telemetrÃ­a viaja en el mismo POST y se espera
         //    hasta 1,2 s para que llegue al Estudio antes del abort().
         SecurityEventReporter.reportBlocking(
             "tamper.hardstop",
@@ -305,9 +315,9 @@ enum SecurityGuard {
             timeout: 1.2,
             telemetry: telemetryPayload
         )
-        // 2) Margen para que la petición termine de salir (250-500 ms).
+        // 2) Margen para que la peticiÃ³n termine de salir (250-500 ms).
         usleep(350_000)
-        // 3) Re-confirmación independiente en el momento exacto de parar.
+        // 3) Re-confirmaciÃ³n independiente en el momento exacto de parar.
         let fallback = evaluate(force: true)
         let confirmedNow = fallback.isConfirmed
             || (fallback.hasIntegrityViolation && violationCount >= 2)
@@ -328,9 +338,9 @@ enum SecurityGuard {
     private static var reportedEvents: [String: Date] = [:]
     private static let reportInterval: TimeInterval = 60
 
-    /// Envía un evento por cada categoría disparada (máximo 1 vez por minuto y
-    /// categoría) con un detalle sin rutas ni secretos. Incluye la telemetría
-    /// de entorno/firmante para que el dueño pueda correlacionar el ataque.
+    /// EnvÃ­a un evento por cada categorÃ­a disparada (mÃ¡ximo 1 vez por minuto y
+    /// categorÃ­a) con un detalle sin rutas ni secretos. Incluye la telemetrÃ­a
+    /// de entorno/firmante para que el dueÃ±o pueda correlacionar el ataque.
     static func report(
         assessment: Assessment,
         action: String,
@@ -383,10 +393,10 @@ enum SecurityGuard {
     // MARK: - Identidad y assets
 
     /// Bloquea si cambiaron el nombre/bundle o el ejecutable. El hash de
-    /// Assets.car lo inyecta el CI después de compilar.
+    /// Assets.car lo inyecta el CI despuÃ©s de compilar.
     ///
     /// No se comprueba la ruta instalada (el .app puede renombrarlo un firmador
-    /// legítimo) ni la firma de código: ESign/GBox re-firman siempre.
+    /// legÃ­timo) ni la firma de cÃ³digo: ESign/GBox re-firman siempre.
     static var identityIntact: Bool {
         guard let bundleID = Bundle.main.bundleIdentifier,
               bundleID == "com.apple.mobile.MobileHouseArrest",
@@ -407,10 +417,10 @@ enum SecurityGuard {
         #if DEBUG
         return true
         #else
-        // El hash lo inyecta el CI (Codemagic) después de compilar. Si falta,
-        // se trata como pipeline sin inyección, NO como tamper: bloquear aquí
-        // dejaría inarrancable cualquier build de otra vía (p. ej. GitHub
-        // Actions), y un atacante podría quitarla igualmente del binario.
+        // El hash lo inyecta el CI (Codemagic) despuÃ©s de compilar. Si falta,
+        // se trata como pipeline sin inyecciÃ³n, NO como tamper: bloquear aquÃ­
+        // dejarÃ­a inarrancable cualquier build de otra vÃ­a (p. ej. GitHub
+        // Actions), y un atacante podrÃ­a quitarla igualmente del binario.
         guard let expected = Bundle.main.object(forInfoDictionaryKey: "JarvisAssetsSHA256") as? String,
               !expected.isEmpty else {
             return true
@@ -427,11 +437,11 @@ enum SecurityGuard {
 
     /// Nombres permitidos dentro de Frameworks/ y PlugIns/.
     ///
-    /// Hoy el proyecto no embebe ningún framework ni app extension (el IPA
+    /// Hoy el proyecto no embebe ningÃºn framework ni app extension (el IPA
     /// publicado no tiene `Frameworks/` ni `PlugIns/`). Si en el futuro se
-    /// añade uno de forma legítima, hay que listarlo aquí en la MISMA entrega
+    /// aÃ±ade uno de forma legÃ­tima, hay que listarlo aquÃ­ en la MISMA entrega
     /// para no bloquear a los clientes. Ojo: un firmador que inyecte tweaks
-    /// (ESign con «inject dylib» activado) también aparecerá aquí; eso es una
+    /// (ESign con Â«inject dylibÂ» activado) tambiÃ©n aparecerÃ¡ aquÃ­; eso es una
     /// app modificada y el bloqueo es intencionado.
     private static let allowedEmbeddedNames: Set<String> = []
 
@@ -464,7 +474,7 @@ enum SecurityGuard {
                 }
             }
         }
-        // Un dylib suelto en la raíz del .app también es inyección.
+        // Un dylib suelto en la raÃ­z del .app tambiÃ©n es inyecciÃ³n.
         if let rootEntries = try? fileManager.contentsOfDirectory(atPath: bundleURL.path) {
             for name in rootEntries where name.lowercased().hasSuffix(".dylib") {
                 found.append(name)
@@ -474,7 +484,7 @@ enum SecurityGuard {
         #endif
     }
 
-    // MARK: - Hooks / instrumentación
+    // MARK: - Hooks / instrumentaciÃ³n
 
     static var isDebuggerAttached: Bool {
         #if DEBUG
@@ -491,7 +501,7 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Variables de entorno que delatan depuración/instrumentación. En DEBUG
+    /// Variables de entorno que delatan depuraciÃ³n/instrumentaciÃ³n. En DEBUG
     /// se ignora todo (Xcode las define y no es un ataque).
     private static var isDebugEnvironment: Bool {
         !debugEnvironmentKeys().isEmpty
@@ -520,14 +530,14 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Marcadores de depuración activos: "ptrace" + variables de entorno.
+    /// Marcadores de depuraciÃ³n activos: "ptrace" + variables de entorno.
     private static func debuggerIndicators() -> [String] {
         var found: [String] = []
         if isDebuggerAttached { found.append("ptrace") }
         return found
     }
 
-    /// Símbolos que solo exportan inyectores conocidos (Substrate/Frida).
+    /// SÃ­mbolos que solo exportan inyectores conocidos (Substrate/Frida).
     private static func hookSymbolNames() -> [String] {
         #if DEBUG
         return []
@@ -542,10 +552,10 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Nombres de las imágenes cargadas sospechosas (solo el nombre del
-    /// archivo, nunca la ruta completa del contenedor). Incluye tweaks clásicos
-    /// y herramientas de volcado/análisis (dumpdecrypted, fridump, objection,
-    /// class-dump, SSLKillSwitch, Flex, Columba…).
+    /// Nombres de las imÃ¡genes cargadas sospechosas (solo el nombre del
+    /// archivo, nunca la ruta completa del contenedor). Incluye tweaks clÃ¡sicos
+    /// y herramientas de volcado/anÃ¡lisis (dumpdecrypted, fridump, objection,
+    /// class-dump, SSLKillSwitch, Flex, Columbaâ€¦).
     private static func hookedImageNames() -> [String] {
         #if DEBUG
         return []
@@ -555,7 +565,7 @@ enum SecurityGuard {
                          "librocketbootstrap", "mobilesubstrate",
                          "dumpdecrypted", "fridump", "objection", "frida-trace",
                          "class-dump", "sslkillswitch", "columba"]
-        // "flex" es demasiado genérico ("FlexibleDisplay"): solo cuenta como
+        // "flex" es demasiado genÃ©rico ("FlexibleDisplay"): solo cuenta como
         // token de framework/dylib (p. ej. Flex.dylib / Flex.framework).
         let tokenNeedles = ["flex"]
         var found: [String] = []
@@ -575,7 +585,7 @@ enum SecurityGuard {
     }
 
     /// true si `name` contiene `token` delimitado por algo que no sea letra o
-    /// número (p. ej. "flex.dylib", "libflex-frida.dylib") — evita falsos
+    /// nÃºmero (p. ej. "flex.dylib", "libflex-frida.dylib") â€” evita falsos
     /// positivos con palabras que empiezan por el token ("FlexibleDisplay").
     private static func hasDelimitedToken(_ name: String, tokens: [String]) -> Bool {
         for token in tokens {
@@ -594,7 +604,7 @@ enum SecurityGuard {
         return false
     }
 
-    /// Compatibilidad: indica si hay instrumentación dinámica.
+    /// Compatibilidad: indica si hay instrumentaciÃ³n dinÃ¡mica.
     static var isHookedDynamic: Bool {
         !hookedImageNames().isEmpty
     }
@@ -618,7 +628,7 @@ enum SecurityGuard {
         !fridaIndicators().isEmpty
     }
 
-    /// Compatibilidad: rutas, variables y símbolos de instrumentación conocidos.
+    /// Compatibilidad: rutas, variables y sÃ­mbolos de instrumentaciÃ³n conocidos.
     private static func injectedIndicators() -> [String] {
         #if DEBUG
         return []
@@ -642,7 +652,7 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Compatibilidad: hay marcas de inyección en rutas/entorno.
+    /// Compatibilidad: hay marcas de inyecciÃ³n en rutas/entorno.
     static var isInjected: Bool {
         !injectedIndicators().isEmpty
     }
@@ -657,7 +667,7 @@ enum SecurityGuard {
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
         let size = socklen_t(MemoryLayout<sockaddr_in>.size)
         // Loopback: un puerto cerrado devuelve ECONNREFUSED de inmediato; si
-        // frida-server escucha, connect() tiene éxito y devuelve 0.
+        // frida-server escucha, connect() tiene Ã©xito y devuelve 0.
         let result = withUnsafePointer(to: &address) { pointer -> Int32 in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
                 connect(descriptor, socketAddress, size)
@@ -668,28 +678,28 @@ enum SecurityGuard {
 
     // MARK: - Integridad del binario (Mach-O __TEXT + load commands)
 
-    /// Resultado cacheado del análisis del propio ejecutable.
+    /// Resultado cacheado del anÃ¡lisis del propio ejecutable.
     ///
     /// Se calcula UNA sola vez por proceso (el binario no cambia en caliente) y
     /// es 100% fail-open: cualquier fallo de lectura/parseo del Mach-O deja la
-    /// parte de integridad en "sin señal" para no bloquear builds sin las
+    /// parte de integridad en "sin seÃ±al" para no bloquear builds sin las
     /// claves del CI ni dispositivos con un Mach-O que no sepamos interpretar.
     struct BinaryInspection {
-        /// SHA-256 de las secciones de código calculado en local. nil = fail-open.
+        /// SHA-256 de las secciones de cÃ³digo calculado en local. nil = fail-open.
         let localTextHash: String?
-        /// Hash que el CI inyectó en `JarvisTextSHA256`. nil si falta/corrupto.
+        /// Hash que el CI inyectÃ³ en `JarvisTextSHA256`. nil si falta/corrupto.
         let plistExpectedHash: String?
         /// Nombres (basename) de dylibs cargadas con pinta de herramienta.
         let suspiciousDylibs: [String]
-        /// Segmentos de código (`__TEXT`, `__TEXT_EXEC`) del propio binario:
-        /// (vmaddr, vmsize). Sirven para el check genérico de IMPs. Vacío si el
-        /// parseo falla ⇒ ese check queda fail-open.
+        /// Segmentos de cÃ³digo (`__TEXT`, `__TEXT_EXEC`) del propio binario:
+        /// (vmaddr, vmsize). Sirven para el check genÃ©rico de IMPs. VacÃ­o si el
+        /// parseo falla â‡’ ese check queda fail-open.
         let mainCodeSegments: [(vmaddr: UInt64, vmsize: UInt64)]
     }
 
     private static let binaryInspection: BinaryInspection = inspectBinary()
 
-    /// Integridad de las secciones de código. Fail-open: true si no hay ninguna
+    /// Integridad de las secciones de cÃ³digo. Fail-open: true si no hay ninguna
     /// fuente de hash disponible o el parseo no es concluyente.
     static var machoTextIntact: Bool {
         binaryTextSignal() == nil
@@ -759,7 +769,7 @@ enum SecurityGuard {
         }
 
         // El hash solo se calcula en Release y fuera del simulador: en DEBUG el
-        // binario cambia con cada compilación y el CI no inyecta las claves.
+        // binario cambia con cada compilaciÃ³n y el CI no inyecta las claves.
         #if DEBUG
         let hashEnabled = false
         #elseif targetEnvironment(simulator)
@@ -868,9 +878,9 @@ enum SecurityGuard {
 
             if cmd == MachOFormat.lcSegment64 && commandSize >= 72 {
                 let segment = stringField(commands, cursor + 8, length: 16)
-                // Segmentos de código de la imagen principal: su vmaddr/vmsize
-                // + slide permiten comprobar si cada IMP cae dentro del código
-                // legítimo (check genérico de swizzling).
+                // Segmentos de cÃ³digo de la imagen principal: su vmaddr/vmsize
+                // + slide permiten comprobar si cada IMP cae dentro del cÃ³digo
+                // legÃ­timo (check genÃ©rico de swizzling).
                 if segment == "__TEXT" || segment == "__TEXT_EXEC" {
                     let vmaddr = u64le(commands, cursor + 24) ?? 0
                     let vmsize = u64le(commands, cursor + 32) ?? 0
@@ -933,8 +943,8 @@ enum SecurityGuard {
         )
     }
 
-    /// Hash esperado que el CI inyectó en `JarvisTextSHA256` (nil si falta o
-    /// está corrupto). Es la fuente "local" del check, falsificable por quien
+    /// Hash esperado que el CI inyectÃ³ en `JarvisTextSHA256` (nil si falta o
+    /// estÃ¡ corrupto). Es la fuente "local" del check, falsificable por quien
     /// re-firma la app: solo se usa cuando no hay manifest firmado disponible.
     private static func validPlistExpectedTextHash() -> String? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "JarvisTextSHA256") as? String else {
@@ -945,7 +955,7 @@ enum SecurityGuard {
         return clean
     }
 
-    /// SHA-256 local de las secciones de código, o nil si no se pudo calcular.
+    /// SHA-256 local de las secciones de cÃ³digo, o nil si no se pudo calcular.
     ///
     /// Mismo algoritmo que `tools/macho_text_hash.py`: usa los pares de
     /// `JarvisTextSections` si existen y resuelven, y si no deriva las secciones
@@ -982,7 +992,7 @@ enum SecurityGuard {
     }
 
     /// Secciones que declara `JarvisTextSections`, en su orden. nil si la clave
-    /// falta, está vacía o alguna de las secciones no aparece en el Mach-O.
+    /// falta, estÃ¡ vacÃ­a o alguna de las secciones no aparece en el Mach-O.
     private static func labeledTextSections(from sections: [MachOSection]) -> [MachOSection]? {
         guard let labelsRaw = Bundle.main.object(forInfoDictionaryKey: "JarvisTextSections") as? String else {
             return nil
@@ -1012,18 +1022,18 @@ enum SecurityGuard {
         }
     }
 
-    /// Decide si hay señal `tamper.binary` y con qué evidencia.
+    /// Decide si hay seÃ±al `tamper.binary` y con quÃ© evidencia.
     ///
     /// Sin red en este punto: el manifest firmado lo cachea
-    /// `SecurityManifestService` cuando `checkRemoteManifest()` ya lo descargó y
-    /// validó (arranque o vuelta a primer plano). Prioridad de fuentes:
+    /// `SecurityManifestService` cuando `checkRemoteManifest()` ya lo descargÃ³ y
+    /// validÃ³ (arranque o vuelta a primer plano). Prioridad de fuentes:
     /// 1. `text_sha256` FIRMADO por el servidor para esta build ("source=signed").
     ///    Anti-bypass: parchear el binario y reescribir las claves del Info.plist
-    ///    ya no basta; el atacante tendría que falsificar la firma Ed25519 del
+    ///    ya no basta; el atacante tendrÃ­a que falsificar la firma Ed25519 del
     ///    servidor.
     /// 2. `JarvisTextSHA256` local del Info.plist ("source=local"): falsificable
     ///    al re-firmar, pero cubre el caso sin manifest.
-    /// 3. Sin fuente disponible ⇒ fail-open (sin señal).
+    /// 3. Sin fuente disponible â‡’ fail-open (sin seÃ±al).
     private static func binaryTextSignal() -> [String]? {
         let inspection = binaryInspection
         guard let local = inspection.localTextHash else { return nil }
@@ -1108,13 +1118,13 @@ enum SecurityGuard {
         "DISABLE_SECURITY", "SECURITY_BYPASS"
     ]
 
-    /// Claves de UserDefaults que la app legítima nunca escribe.
+    /// Claves de UserDefaults que la app legÃ­tima nunca escribe.
     private static let decoyDefaultsKeys = [
         "jarvis.bypass.security", "jarvis.disable.checks",
         "jarvis.security.off", "security.bypass"
     ]
 
-    /// Evidencias de flags señuelo. Solo nombres de claves, sin valores.
+    /// Evidencias de flags seÃ±uelo. Solo nombres de claves, sin valores.
     private static func decoyIndicators() -> [String] {
         var found: [String] = []
         for key in decoyEnvironmentKeys where getenv(key) != nil {
@@ -1129,12 +1139,12 @@ enum SecurityGuard {
 
     // MARK: - Jailbreak
 
-    /// Rutas y señales habituales de jailbreak/rootless.
+    /// Rutas y seÃ±ales habituales de jailbreak/rootless.
     ///
     /// No se usa la vieja sonda de escritura en `/private`: en iOS 17/18 el
-    /// backend kernel de la app escapa del sandbox a propósito y esa escritura
-    /// pasaría a tener éxito, marcando como "jailbreak" un dispositivo limpio
-    /// justo después de DESBLOQUEAR. Se detecta por rutas/entorno, que no
+    /// backend kernel de la app escapa del sandbox a propÃ³sito y esa escritura
+    /// pasarÃ­a a tener Ã©xito, marcando como "jailbreak" un dispositivo limpio
+    /// justo despuÃ©s de DESBLOQUEAR. Se detecta por rutas/entorno, que no
     /// cambian al ejecutar nuestra propia cadena.
     static var isJailbroken: Bool {
         !jailbreakIndicators().isEmpty
@@ -1173,19 +1183,19 @@ enum SecurityGuard {
 
     private static let clockLock = NSLock()
 
-    /// Detección de manipulación del reloj (para no extender una licencia
-    /// caducada poniendo la hora atrás).
+    /// DetecciÃ³n de manipulaciÃ³n del reloj (para no extender una licencia
+    /// caducada poniendo la hora atrÃ¡s).
     ///
-    /// Se compara contra dos máximos persistidos: el reloj de pared visto y el
+    /// Se compara contra dos mÃ¡ximos persistidos: el reloj de pared visto y el
     /// `kern.boottime` de cada arranque. No se usa `systemUptime` porque no
-    /// cuenta bien el sueño del dispositivo y daría falsos positivos tras
+    /// cuenta bien el sueÃ±o del dispositivo y darÃ­a falsos positivos tras
     /// reiniciar un iPhone que estuvo horas en reposo.
     static var clockTampered: Bool {
         clockLock.lock()
         defer { clockLock.unlock() }
         let now = Date().timeIntervalSince1970
 
-        // 1) Retroceso del reloj en caliente contra el máximo ya visto.
+        // 1) Retroceso del reloj en caliente contra el mÃ¡ximo ya visto.
         let wallKey = "guard.wallclock.max.v1"
         let lastWall = TimeInterval(KeychainStore.string(for: wallKey) ?? "") ?? 0
         if lastWall > 0, now < lastWall - 300 { return true }
@@ -1216,11 +1226,11 @@ enum SecurityGuard {
         return Int(value.tv_sec)
     }
 
-    // MARK: - Integridad de la política (constantes críticas duplicadas)
+    // MARK: - Integridad de la polÃ­tica (constantes crÃ­ticas duplicadas)
 
-    /// Lista literal e independiente de las constantes críticas. Un atacante
-    /// que parchee RemoteConfig en el binario tiene que parchear también esta
-    /// lista, y aun así el resto de comprobaciones siguen en pie.
+    /// Lista literal e independiente de las constantes crÃ­ticas. Un atacante
+    /// que parchee RemoteConfig en el binario tiene que parchear tambiÃ©n esta
+    /// lista, y aun asÃ­ el resto de comprobaciones siguen en pie.
     ///
     /// Si se rotan hosts/claves, actualizar AMBOS sitios en la misma entrega.
     private enum PolicyBaseline {
@@ -1236,7 +1246,7 @@ enum SecurityGuard {
         policyMismatchFields().isEmpty
     }
 
-    /// Nombres de los campos críticos que no coinciden con la lista literal
+    /// Nombres de los campos crÃ­ticos que no coinciden con la lista literal
     /// duplicada (nunca valores: solo el nombre del campo, p. ej. "signingKey").
     private static func policyMismatchFields() -> [String] {
         var mismatched: [String] = []
@@ -1252,7 +1262,7 @@ enum SecurityGuard {
         if RemoteConfig.panelBase.scheme?.lowercased() != "https" { mismatched.append("panelScheme") }
         if RemoteConfig.licenseBase.scheme?.lowercased() != "https" { mismatched.append("licenseScheme") }
         // La allowlist debe seguir siendo exactamente los tres hosts oficiales:
-        // si alguien añade uno, la app deja de hablar solo con el Estudio.
+        // si alguien aÃ±ade uno, la app deja de hablar solo con el Estudio.
         let expectedHosts: Set<String> = [
             PolicyBaseline.studioHost, PolicyBaseline.panelHost, PolicyBaseline.licenseHost
         ]
@@ -1270,14 +1280,14 @@ enum SecurityGuard {
         return mismatched
     }
 
-    // MARK: - Anti-depuración activa
+    // MARK: - Anti-depuraciÃ³n activa
 
     /// `PT_DENY_ATTACH` de `<sys/ptrace.h>` (Swift no siempre importa la macro,
-    /// así que se define a mano).
+    /// asÃ­ que se define a mano).
     private static let ptraceDenyAttach: Int32 = 31
 
     /// Pide al kernel que mate el proceso si un depurador intenta engancharse
-    /// con ptrace. Es una capa MÁS, no una garantía: depuradores con kernel
+    /// con ptrace. Es una capa MÃS, no una garantÃ­a: depuradores con kernel
     /// parcheado o hardware dedicado pueden eludirla. Se llama lo antes posible
     /// (init de la app, antes de crear la UI). Solo Release y fuera del
     /// simulador; el resultado se ignora (best-effort).
@@ -1290,12 +1300,12 @@ enum SecurityGuard {
         #endif
     }
 
-    // MARK: - Swizzling: IMPs fuera del código de la imagen principal
+    // MARK: - Swizzling: IMPs fuera del cÃ³digo de la imagen principal
 
-    /// Evidencias de métodos cuyo IMP vive fuera de `__TEXT`/`__TEXT_EXEC` de
-    /// la app (hook/swizzling genérico, sin allowlist de nombres). Una pasada
+    /// Evidencias de mÃ©todos cuyo IMP vive fuera de `__TEXT`/`__TEXT_EXEC` de
+    /// la app (hook/swizzling genÃ©rico, sin allowlist de nombres). Una pasada
     /// por proceso. Fail-open: si no se puede parsear el Mach-O o enumerar
-    /// clases ⇒ vacío y no hay señal.
+    /// clases â‡’ vacÃ­o y no hay seÃ±al.
     private static let swizzleEvidence: [String] = detectSwizzledMethods()
 
     private static let maxClassesToScan = 4_000
@@ -1303,11 +1313,11 @@ enum SecurityGuard {
     private static let maxTotalMethodsToScan = 50_000
     private static let maxSwizzleEvidence = 6
 
-    /// Compara la dirección de cada IMP visible de clases ObjC DEFINIDAS en la
-    /// imagen principal contra los segmentos de código de la propia app.
+    /// Compara la direcciÃ³n de cada IMP visible de clases ObjC DEFINIDAS en la
+    /// imagen principal contra los segmentos de cÃ³digo de la propia app.
     /// Solo marca si `dladdr` atribuye el IMP a algo que no es ni la app ni el
     /// sistema: dylib inyectada (`/var/jb/...`, Frameworks ajenos) o memoria
-    /// anónima (trampolín sin imagen).
+    /// anÃ³nima (trampolÃ­n sin imagen).
     private static func detectSwizzledMethods() -> [String] {
         #if DEBUG
         return []
@@ -1329,7 +1339,7 @@ enum SecurityGuard {
         scanLoop: while classIndex < classLimit {
             let cls: AnyClass = classes[classIndex]
             classIndex += 1
-            // Solo clases definidas en la imagen principal (las dinámicas tipo
+            // Solo clases definidas en la imagen principal (las dinÃ¡micas tipo
             // NSKVONotifying_* no tienen imagen y se omiten).
             guard let imageName = class_getImageName(cls) else { continue }
             guard normalizedImagePath(String(cString: imageName))
@@ -1344,7 +1354,7 @@ enum SecurityGuard {
             )
             if evidence.count >= maxSwizzleEvidence { break scanLoop }
             if methodsScanned >= maxTotalMethodsToScan { break scanLoop }
-            // Métodos de clase (metaclass).
+            // MÃ©todos de clase (metaclass).
             if let metaClass = object_getClass(cls) {
                 methodsScanned += scanSwizzledMethods(
                     of: metaClass,
@@ -1365,7 +1375,7 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Inspecciona los métodos de una clase/metaclase. Devuelve cuántos métodos
+    /// Inspecciona los mÃ©todos de una clase/metaclase. Devuelve cuÃ¡ntos mÃ©todos
     /// ha mirado (para el tope global de trabajo).
     private static func scanSwizzledMethods(
         of target: AnyClass,
@@ -1410,7 +1420,7 @@ enum SecurityGuard {
         return scanned
     }
 
-    /// true si la dirección cae dentro de un segmento de código de la app
+    /// true si la direcciÃ³n cae dentro de un segmento de cÃ³digo de la app
     /// (aplicando el slide de dyld de la imagen principal).
     private static func isInMainCodeSegment(
         _ address: UInt,
@@ -1427,9 +1437,9 @@ enum SecurityGuard {
         return false
     }
 
-    /// Clasifica un IMP que no cae en el código de la app: nil = legítimo
+    /// Clasifica un IMP que no cae en el cÃ³digo de la app: nil = legÃ­timo
     /// (imagen del sistema o de la propia app); String = imagen sospechosa, o
-    /// "anon" si `dladdr` no la atribuye a ninguna imagen (trampolín/hook).
+    /// "anon" si `dladdr` no la atribuye a ninguna imagen (trampolÃ­n/hook).
     private static func suspiciousIMPImage(_ address: UInt, mainImagePath: String) -> String? {
         var info = Dl_info()
         let found = dladdr(UnsafeRawPointer(bitPattern: address), &info)
@@ -1438,7 +1448,7 @@ enum SecurityGuard {
         }
         let path = String(cString: rawName)
         if normalizedImagePath(path) == normalizedImagePath(mainImagePath) { return nil }
-        // Imágenes del sistema (incluye caché dyld y cryptex de WebKit).
+        // ImÃ¡genes del sistema (incluye cachÃ© dyld y cryptex de WebKit).
         if path.hasPrefix("/System/") || path.hasPrefix("/usr/lib/")
             || path.contains("/System/Library/") || path.contains("/usr/lib/")
             || path.contains("/private/preboot/") {
@@ -1447,7 +1457,7 @@ enum SecurityGuard {
         return path
     }
 
-    /// Normaliza `/private/var/...` ↔ `/var/...` (dyld y el runtime pueden
+    /// Normaliza `/private/var/...` â†” `/var/...` (dyld y el runtime pueden
     /// devolver la misma imagen con o sin el prefijo `/private`).
     private static func normalizedImagePath(_ path: String) -> String {
         if path.hasPrefix("/private/") {
@@ -1457,7 +1467,7 @@ enum SecurityGuard {
     }
 
     /// En iOS el espacio de usuario es de 47 bits; en arm64e los punteros
-    /// pueden venir firmados (PAC), así que se enmascaran antes de comparar.
+    /// pueden venir firmados (PAC), asÃ­ que se enmascaran antes de comparar.
     private static func canonicalCodeAddress(_ address: UInt) -> UInt {
         address & 0x0000_7FFF_FFFF_FFFF
     }
@@ -1468,12 +1478,12 @@ enum SecurityGuard {
     private static var lastKillSwitchProbe: Date = .distantPast
     private static let killSwitchProbeInterval: TimeInterval = 300
 
-    /// Pregunta al Estudio si el bloqueo total (panic) está activo.
+    /// Pregunta al Estudio si el bloqueo total (panic) estÃ¡ activo.
     ///
     /// No se inventan endpoints: se usa la ruta de opciones de AIM que ya
     /// existe; con el bloqueo activo el servidor responde 503
     /// `{ "error": "panic", "panic": { "active": true } }` (server.py), mientras
-    /// que sin sesión responde 401 y sin bloqueo cualquier otra respuesta.
+    /// que sin sesiÃ³n responde 401 y sin bloqueo cualquier otra respuesta.
     /// Cualquier fallo de red se trata como "sin bloqueo": la app nunca se
     /// bloquea por no poder preguntar.
     /// - Parameter force: salta el throttle de 5 min (lo usa el heartbeat de

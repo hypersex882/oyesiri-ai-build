@@ -71,6 +71,18 @@ final class AppState: ObservableObject {
     private var prepareQueued = false
     private var prepareBlockedUntil: Date = .distantPast
 
+    // MARK: - Seguridad (anti-tamper)
+
+    /// La parada dura solo se programa una vez por proceso.
+    private var hardStopScheduled = false
+    /// Enfriamiento por acción: un bucle de UI no debe inflar el contador de
+    /// intentos ni escalar a parada dura; un atacante que reintenta, sí.
+    private var lastViolationAttempt: [String: Date] = [:]
+    /// Un fallo del manifest firmado mantiene la app bloqueada hasta verificarse.
+    private var manifestSecurityBlock = false
+    /// El bloqueo remoto (kill-switch) ya se atendió en este proceso.
+    private var killSwitchHandled = false
+
     // MARK: - Navegación y avisos
 
     @Published var selectedTab: AppTab = .aim
@@ -146,6 +158,7 @@ final class AppState: ObservableObject {
         #if DEBUG
         applyLaunchArgumentsForPreviews()
         #endif
+        enforceLaunchSecurity()
         restoreRemoteSession()
         refreshKernelState()
         if !isDemoSession {
@@ -161,12 +174,9 @@ final class AppState: ObservableObject {
 
     /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
     private func restoreRemoteSession() {
-        securityWarning = SecurityGuard.blockReason
-        if let warning = securityWarning {
-            SecurityEventReporter.report("tamper_guard", detail: warning,
-                                         severity: "critical")
-            return
-        }
+        // El bloqueo de arranque ya se decidió en enforceLaunchSecurity(); si
+        // hay bloqueo no se restaura sesión ni se toca la red.
+        if securityWarning != nil { return }
         guard !isDemoSession else { return }
         guard let stored = SessionStore.shared.load() else { return }
         guard !stored.isExpired else {
@@ -377,12 +387,7 @@ final class AppState: ObservableObject {
         guard licenseStep != .verifying else { return }
         loginError = nil
         licenseMessage = nil
-        if let securityWarning {
-            loginError = securityWarning
-            SecurityEventReporter.report("tamper_login", detail: securityWarning,
-                                         severity: "critical")
-            return
-        }
+        guard enforceSecurityGate(action: "login", countsAttempt: true) else { return }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else {
             loginError = "Escribe tu clave de licencia."
@@ -419,6 +424,7 @@ final class AppState: ObservableObject {
     func submitUDID() {
         guard !udidBusy else { return }
         loginError = nil
+        guard enforceSecurityGate(action: "login", countsAttempt: true) else { return }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let udid = Self.normalizeUDID(udidInput)
         guard RemoteConfig.isValidLicenseFormat(key) else {
@@ -745,6 +751,12 @@ final class AppState: ObservableObject {
             return
         }
         guard !isDemoSession, remoteSession != nil else { return }
+        // Preparar es una acción automática de fondo: se bloquea si hay tamper
+        // pero NO cuenta como intento del usuario.
+        guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
+            activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
+            return
+        }
         guard activationState != .active, !activationState.isBusy else { return }
         guard engineIsSupported else {
             activationState = .unsupported(engineUnavailableMessage)
@@ -785,6 +797,10 @@ final class AppState: ObservableObject {
                 prepareQueued = false
                 scheduleActivationPrepare()
             }
+        }
+        guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
+            activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
+            return
         }
         if !studioSessionAvailable {
             await ensureStudioSession()
@@ -907,11 +923,8 @@ final class AppState: ObservableObject {
 
     /// ACTIVAR: aplica los parches ya preparados. Rápido (solo escrituras).
     func activatePatches() {
-        securityWarning = SecurityGuard.blockReason
-        if let warning = securityWarning {
-            SecurityEventReporter.report("tamper_activation", detail: warning,
-                                         severity: "critical")
-            activationState = .failed(warning)
+        guard enforceSecurityGate(action: "activate", countsAttempt: true) else {
+            activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
             return
         }
         guard !activationState.isBusy, activationState != .active else { return }
@@ -921,13 +934,6 @@ final class AppState: ObservableObject {
         }
         guard hasActivationSelection else {
             activationState = .failed("Selecciona al menos un Aim o un Holo antes de activar.")
-            return
-        }
-        securityWarning = SecurityGuard.blockReason
-        if let warning = securityWarning {
-            SecurityEventReporter.report("tamper_activation", detail: warning,
-                                         severity: "critical")
-            activationState = .failed(warning)
             return
         }
         guard engineIsSupported else {
@@ -1031,6 +1037,7 @@ final class AppState: ObservableObject {
     func unlockKernel() {
         guard ExploitSupport.backend == .kernel else { return }
         guard !kernelUnlockRunning else { return }
+        guard enforceSecurityGate(action: "kernel", countsAttempt: true) else { return }
         if let reason = KernelSupport.blockedReason {
             kernelUnlockError = reason
             kernelUnlockMessage = reason
@@ -1153,22 +1160,43 @@ final class AppState: ObservableObject {
     /// Verifica el manifest firmado de assets. Un fallo de red no bloquea;
     /// una firma o hash inválidos sí.
     func checkRemoteManifest() async {
+        // Reintento desde la pantalla de bloqueo (botón «Volver a comprobar») o
+        // al volver a primer plano con el bloqueo activo: cuenta como intento
+        // del usuario. La primera comprobación automática del arranque no
+        // cuenta (manifestChecked == false) para no escalar en el primer aviso.
+        if securityWarning != nil, manifestChecked, !manifestSecurityBlock {
+            _ = enforceSecurityGate(action: "retry", countsAttempt: true)
+        }
         do {
             try await SecurityManifestService.verifyInstalledAssets()
+            let assessment = SecurityGuard.freshAssessment()
             await MainActor.run {
                 self.manifestChecked = true
-                if let warning = self.securityWarning,
-                   warning.localizedCaseInsensitiveContains("manifest") {
+                // Solo se retira el bloqueo si venía del manifest y el entorno
+                // local vuelve a estar limpio (nunca se pisa un tamper real).
+                if self.manifestSecurityBlock, assessment.isClean {
+                    self.manifestSecurityBlock = false
                     self.securityWarning = nil
                 }
             }
         } catch let error as SecurityManifestError {
-            let message = error.errorDescription ?? "Manifest de seguridad inválido."
-            SecurityEventReporter.report("remote_manifest_failed", detail: message,
+            let detail = error.errorDescription ?? "manifest"
+            SecurityEventReporter.report("remote_manifest_failed", detail: detail,
                                          severity: "critical")
             await MainActor.run {
-                self.securityWarning = message
                 self.manifestChecked = true
+                switch error {
+                case .assetsMismatch:
+                    // Los assets locales no coinciden con el manifest firmado:
+                    // es manipulación del bundle, se gestiona como tamper real.
+                    _ = self.enforceSecurityGate(action: "manifest", countsAttempt: true)
+                case .invalidSignature, .badResponse:
+                    // Fallo remoto/de red: bloqueo suave sin contar intentos.
+                    self.manifestSecurityBlock = true
+                    if self.securityWarning == nil {
+                        self.securityWarning = SecurityGuard.genericBlockMessage(code: "SEC-3")
+                    }
+                }
             }
         } catch {
             // Sin red o servidor caído: se mantiene la comprobación local.
@@ -1202,6 +1230,16 @@ final class AppState: ObservableObject {
                 self.appendLog("No se pudo comprobar actualización", kind: .info)
             }
         }
+        // Kill-switch remoto: el Estudio puede bloquear la app (flag panic del
+        // servidor). Si no se puede preguntar, no se bloquea nada.
+        if !isDemoSession {
+            let killSwitchMessage = await SecurityGuard.probeRemoteKillSwitch()
+            if let killSwitchMessage {
+                await MainActor.run {
+                    self.applyKillSwitch(killSwitchMessage)
+                }
+            }
+        }
     }
 
     func dismissAvailableUpdate() {
@@ -1209,6 +1247,127 @@ final class AppState: ObservableObject {
             dismissedUpdateBuild = update.latestBuild
         }
         availableUpdate = nil
+    }
+
+    // MARK: - Seguridad (anti-tamper)
+
+    /// Decide si una operación sensible puede continuar.
+    ///
+    /// Si hay tamper: bloquea la UI con mensaje genérico, reporta al Estudio y,
+    /// cuando toca (2º+ intento y cruce de señales), programa la parada dura.
+    /// `countsAttempt` solo se activa con acciones del usuario (login, activar,
+    /// desbloquear kernel, manifest): los reintentos automáticos de fondo no
+    /// inflan el contador.
+    private func enforceSecurityGate(action: String, countsAttempt: Bool) -> Bool {
+        let assessment = SecurityGuard.freshAssessment()
+        guard !assessment.isClean else {
+            if manifestSecurityBlock {
+                manifestSecurityBlock = false
+                securityWarning = nil
+            }
+            return true
+        }
+        let message = SecurityGuard.blockMessage(for: assessment)
+        securityWarning = message
+        if action == "login" { loginError = message }
+        var violations = SecurityGuard.violationCount
+        if countsAttempt, shouldCountAttempt(action: action) {
+            violations = SecurityGuard.registerViolation()
+        }
+        SecurityGuard.report(assessment: assessment, action: action)
+        if countsAttempt {
+            SecurityEventReporter.report(
+                "tamper.attempt",
+                detail: SecurityGuard.reportDetail(
+                    assessment: assessment, action: action, violations: violations
+                ),
+                severity: "critical"
+            )
+        }
+        if countsAttempt,
+           SecurityGuard.shouldHardStop(
+               assessment: assessment, violations: violations, requireConfirmed: false
+           ) {
+            scheduleHardStop(action: action)
+        }
+        return false
+    }
+
+    /// Cada acción cuenta como mucho una vez cada 15 s: un bucle de UI no
+    /// escala a parada dura, pero un atacante que reintenta sí.
+    private func shouldCountAttempt(action: String) -> Bool {
+        let now = Date()
+        if let last = lastViolationAttempt[action],
+           now.timeIntervalSince(last) < 15 {
+            return false
+        }
+        lastViolationAttempt[action] = now
+        return true
+    }
+
+    /// Programa la parada dura (reporte ya hecho; termina el proceso en Release
+    /// con tamper re-confirmado, en DEBUG solo deja la pantalla bloqueada).
+    private func scheduleHardStop(action: String) {
+        guard !hardStopScheduled else { return }
+        hardStopScheduled = true
+        let assessment = SecurityGuard.freshAssessment()
+        let detail = SecurityGuard.reportDetail(
+            assessment: assessment, action: action, violations: SecurityGuard.violationCount
+        )
+        SecurityEventReporter.report("tamper.hardstop", detail: detail, severity: "critical")
+        Task.detached(priority: .userInitiated) {
+            SecurityGuard.hardStop(action: action, assessment: assessment)
+        }
+    }
+
+    /// Bloqueo de arranque: se decide una sola vez, antes de tocar la red.
+    private func enforceLaunchSecurity() {
+        let assessment = SecurityGuard.freshAssessment()
+        guard !assessment.isClean else {
+            securityWarning = nil
+            return
+        }
+        let violations = SecurityGuard.registerViolation()
+        securityWarning = SecurityGuard.blockMessage(for: assessment)
+        SecurityGuard.report(assessment: assessment, action: "launch")
+        SecurityEventReporter.report(
+            "tamper.attempt",
+            detail: SecurityGuard.reportDetail(
+                assessment: assessment, action: "launch", violations: violations
+            ),
+            severity: "critical"
+        )
+        // Arranque: 1ª vez pantalla bloqueada; 2ª+ y cruce CONFIRMADO (>=2
+        // señales independientes), parada dura. Nunca con una sola señal para
+        // no dejar la app inarrancable por un único falso positivo.
+        if violations >= 2,
+           SecurityGuard.shouldHardStop(
+               assessment: assessment, violations: violations, requireConfirmed: true
+           ) {
+            scheduleHardStop(action: "launch")
+        }
+    }
+
+    /// Kill-switch remoto (`panic` del Estudio): cierra sesión y bloquea de
+    /// forma suave (sin crash).
+    private func applyKillSwitch(_ message: String) {
+        guard !killSwitchHandled else { return }
+        killSwitchHandled = true
+        SecurityEventReporter.report(
+            "killswitch",
+            detail: "build=\(AppVersion.build);ver=\(AppVersion.short)",
+            severity: "critical"
+        )
+        let cleanMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanMessage.isEmpty {
+            appendLog("Bloqueo remoto del Estudio activo", kind: .warning)
+        }
+        if isLoggedIn || remoteSession != nil {
+            signOut()
+        }
+        requiredUpdate = nil
+        availableUpdate = nil
+        securityWarning = SecurityGuard.killSwitchMessage()
     }
 
     // MARK: - Comandos de voz

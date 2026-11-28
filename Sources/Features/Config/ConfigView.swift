@@ -1,12 +1,22 @@
 import SwiftUI
 import UIKit
+import Foundation
 
-/// Enlaces reales de la app de referencia (mismos que Configuración).
+/// Enlaces de contacto del negocio. Van codificados para que las URLs no
+/// aparezcan en claro al hacer `strings` sobre el binario de la build pública.
 enum ConfigLinks {
-    static let discord = URL(string: "https://discord.gg/7gVfW48G4j")!
-    static let instagram = URL(string: "https://instagram.com/hyperss.studio")!
-    static let tiktok = URL(string: "https://tiktok.com/@hyperlfnm2022")!
-    static let whatsapp = URL(string: "https://wa.me/584221790574")!
+    private static func decode(_ value: String) -> URL {
+        let fallback = URL(string: "https://example.invalid")!
+        guard let data = Data(base64Encoded: value),
+              let text = String(data: data, encoding: .utf8),
+              let url = URL(string: text) else { return fallback }
+        return url
+    }
+
+    static let discord = decode("aHR0cHM6Ly9kaXNjb3JkLmdnLzdnVmZXNDhHNGo=")
+    static let instagram = decode("aHR0cHM6Ly9pbnN0YWdyYW0uY29tL2h5cGVyc3Muc3R1ZGlv")
+    static let tiktok = decode("aHR0cHM6Ly90aWt0b2suY29tL0BoeXBlcmxmbm0yMDIy")
+    static let whatsapp = decode("aHR0cHM6Ly93YS5tZS81ODQyMjE3OTA1NzQ=")
 }
 
 /// Pestaña Configuración replicada de la app de referencia:

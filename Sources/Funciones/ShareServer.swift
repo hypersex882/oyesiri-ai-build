@@ -98,13 +98,14 @@ final class ShareServer {
         var pointer = first
         while true {
             let interface = pointer.pointee
-            if interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) {
+            if let addressPointer = interface.ifa_addr,
+               addressPointer.pointee.sa_family == UInt8(AF_INET) {
                 let name = String(cString: interface.ifa_name)
                 if name == "en0" || name == "en1" {
                     var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                     let result = getnameinfo(
-                        interface.ifa_addr,
-                        socklen_t(interface.ifa_addr.pointee.sa_len),
+                        addressPointer,
+                        socklen_t(addressPointer.pointee.sa_len),
                         &hostname,
                         socklen_t(hostname.count),
                         nil,

@@ -2,8 +2,18 @@ import SceneKit
 import SwiftUI
 import UIKit
 
+/// Paleta enterprise del preview AIM.
+enum AimEnterprisePalette {
+    static let emerald = UIColor(red: 0.20, green: 0.86, blue: 0.64, alpha: 1)
+    static let emeraldHi = UIColor(red: 0.48, green: 1.0, blue: 0.80, alpha: 1)
+    static let teal = UIColor(red: 0.16, green: 0.64, blue: 0.73, alpha: 1)
+    static let mint = UIColor(red: 0.70, green: 1.0, blue: 0.88, alpha: 1)
+    static let deep = UIColor(red: 0.025, green: 0.075, blue: 0.065, alpha: 1)
+}
+
 /// Preview 3D del menú: carga el personaje real de la app (OBJ+MTL+texturas),
-/// de frente, levitando, con partículas y una mira que apunta a la zona AIM.
+/// de frente, con escaneo/datos discretos y una mira industrial que apunta a la
+/// zona AIM. Lenguaje visual enterprise: verde esmeralda, teal y sin chispas.
 struct AimPreview3DView: UIViewRepresentable {
     var aim: AimType
     var tracker: AimZoneTracker?
@@ -72,25 +82,41 @@ struct AimPreview3DView: UIViewRepresentable {
             let ambient = SCNNode()
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
-            ambient.light?.color = UIColor(white: 0.62, alpha: 1)
-            ambient.light?.intensity = 420
+            ambient.light?.color = UIColor(white: 0.72, alpha: 1)
+            ambient.light?.intensity = 500
             scene.rootNode.addChildNode(ambient)
 
             let key = SCNNode()
             key.light = SCNLight()
             key.light?.type = .directional
             key.light?.color = UIColor(white: 1.0, alpha: 1)
-            key.light?.intensity = 780
+            key.light?.intensity = 820
             key.eulerAngles = SCNVector3(-0.55, 0.5, 0)
             scene.rootNode.addChildNode(key)
+
+            let fill = SCNNode()
+            fill.light = SCNLight()
+            fill.light?.type = .omni
+            fill.light?.color = AimEnterprisePalette.teal.withAlphaComponent(0.72)
+            fill.light?.intensity = 460
+            fill.position = SCNVector3(1.65, 1.15, 1.3)
+            scene.rootNode.addChildNode(fill)
 
             let rim = SCNNode()
             rim.light = SCNLight()
             rim.light?.type = .omni
-            rim.light?.color = UIColor(red: 1.0, green: 0.28, blue: 0.34, alpha: 1)
-            rim.light?.intensity = 720
-            rim.position = SCNVector3(-1.8, 1.6, -1.4)
+            rim.light?.color = AimEnterprisePalette.emeraldHi.withAlphaComponent(0.82)
+            rim.light?.intensity = 620
+            rim.position = SCNVector3(-1.8, 1.7, -1.25)
             scene.rootNode.addChildNode(rim)
+
+            let back = SCNNode()
+            back.light = SCNLight()
+            back.light?.type = .omni
+            back.light?.color = AimEnterprisePalette.emerald.withAlphaComponent(0.55)
+            back.light?.intensity = 250
+            back.position = SCNVector3(0, 2.15, -1.35)
+            scene.rootNode.addChildNode(back)
 
             scene.rootNode.addChildNode(makeStage())
 
@@ -135,9 +161,9 @@ struct AimPreview3DView: UIViewRepresentable {
         private func makeFallbackCharacter() -> SCNNode {
             let node = SCNNode()
             let body = SCNMaterial()
-            body.diffuse.contents = UIColor(red: 0.65, green: 0.12, blue: 0.16, alpha: 1)
-            body.emission.contents = UIColor(red: 0.45, green: 0.04, blue: 0.07, alpha: 1)
-            body.emission.intensity = 0.4
+            body.diffuse.contents = AimEnterprisePalette.deep
+            body.emission.contents = AimEnterprisePalette.emerald.withAlphaComponent(0.42)
+            body.emission.intensity = 0.5
 
             let torso = SCNCapsule(capRadius: 0.20, height: 0.72)
             torso.firstMaterial = body
@@ -158,69 +184,126 @@ struct AimPreview3DView: UIViewRepresentable {
         private func makeStage() -> SCNNode {
             let node = SCNNode()
             let disc = SCNCylinder(radius: 0.85, height: 0.02)
-            disc.firstMaterial = accentMaterial(UIColor(red: 0.26, green: 0.03, blue: 0.06, alpha: 1), intensity: 0.5)
+            disc.firstMaterial = accentMaterial(
+                AimEnterprisePalette.deep,
+                intensity: 0.28
+            )
             let discNode = SCNNode(geometry: disc)
             node.addChildNode(discNode)
 
-            let ring = SCNTorus(ringRadius: 0.74, pipeRadius: 0.005)
-            ring.firstMaterial = accentMaterial(UIColor(red: 1.0, green: 0.26, blue: 0.33, alpha: 1), intensity: 1.0)
-            let ringNode = SCNNode(geometry: ring)
-            ringNode.position = SCNVector3(0, 0.015, 0)
-            node.addChildNode(ringNode)
+            let outer = SCNTorus(ringRadius: 0.78, pipeRadius: 0.0032)
+            outer.firstMaterial = accentMaterial(
+                AimEnterprisePalette.emerald.withAlphaComponent(0.9),
+                intensity: 1.0
+            )
+            let outerNode = SCNNode(geometry: outer)
+            outerNode.position = SCNVector3(0, 0.016, 0)
+            node.addChildNode(outerNode)
 
-            let halo = SCNTorus(ringRadius: 0.38, pipeRadius: 0.003)
-            halo.firstMaterial = accentMaterial(UIColor(red: 1.0, green: 0.35, blue: 0.42, alpha: 0.7), intensity: 0.8)
-            let haloNode = SCNNode(geometry: halo)
-            haloNode.position = SCNVector3(0, 0.02, 0)
-            node.addChildNode(haloNode)
+            let inner = SCNTorus(ringRadius: 0.64, pipeRadius: 0.0018)
+            inner.firstMaterial = accentMaterial(
+                AimEnterprisePalette.mint.withAlphaComponent(0.55),
+                intensity: 0.7
+            )
+            let innerNode = SCNNode(geometry: inner)
+            innerNode.position = SCNVector3(0, 0.018, 0)
+            node.addChildNode(innerNode)
+
+            let ticks = SCNNode()
+            for index in 0..<24 {
+                let angle = Float(index) / 24 * (Float.pi * 2)
+                let tick = SCNBox(width: 0.010, height: 0.0025, length: 0.026, chamferRadius: 0)
+                tick.firstMaterial = accentMaterial(
+                    AimEnterprisePalette.emeraldHi.withAlphaComponent(index % 3 == 0 ? 0.9 : 0.35),
+                    intensity: index % 3 == 0 ? 1.0 : 0.6
+                )
+                let tickNode = SCNNode(geometry: tick)
+                tickNode.position = SCNVector3(
+                    cos(angle) * 0.80,
+                    0.022,
+                    sin(angle) * 0.80
+                )
+                tickNode.eulerAngles = SCNVector3(0, angle, 0)
+                ticks.addChildNode(tickNode)
+            }
+            node.addChildNode(ticks)
             return node
         }
 
         private func makeParticles() -> SCNNode {
             let node = SCNNode()
 
-            let sparks = SCNParticleSystem()
-            sparks.birthRate = 45
-            sparks.particleLifeSpan = 1.8
-            sparks.particleLifeSpanVariation = 1.0
-            sparks.particleSize = 0.014
-            sparks.particleSizeVariation = 0.010
-            sparks.particleColor = UIColor(red: 1.0, green: 0.45, blue: 0.50, alpha: 0.85)
-            sparks.particleColorVariation = SCNVector4(0.12, 0.05, 0.08, 0.35)
-            sparks.particleVelocity = 0.28
-            sparks.particleVelocityVariation = 0.18
-            sparks.spreadingAngle = 38
-            sparks.emittingDirection = SCNVector3(0, 1, 0)
-            sparks.emitterShape = SCNBox(width: 1.0, height: 1.7, length: 0.7, chamferRadius: 0)
-            sparks.birthLocation = .volume
-            sparks.blendMode = .additive
-            sparks.isAffectedByGravity = false
-            sparks.particleImage = softParticleImage()
-            node.addParticleSystem(sparks)
+            // Motas de datos: partículas pequeñas, lentas y de baja densidad.
+            let motes = SCNParticleSystem()
+            motes.birthRate = 9
+            motes.particleLifeSpan = 5.2
+            motes.particleLifeSpanVariation = 1.4
+            motes.particleSize = 0.010
+            motes.particleSizeVariation = 0.006
+            motes.particleColor = AimEnterprisePalette.emerald.withAlphaComponent(0.52)
+            motes.particleColorVariation = SCNVector4(0.04, 0.08, 0.05, 0.18)
+            motes.particleVelocity = 0.045
+            motes.particleVelocityVariation = 0.025
+            motes.spreadingAngle = 16
+            motes.emittingDirection = SCNVector3(0, 1, 0)
+            motes.emitterShape = SCNBox(width: 1.05, height: 1.75, length: 0.65, chamferRadius: 0.15)
+            motes.birthLocation = .volume
+            motes.blendMode = .additive
+            motes.isAffectedByGravity = false
+            motes.particleImage = softParticleImage()
+            let motesNode = SCNNode()
+            motesNode.position = SCNVector3(0, 1.0, 0)
+            motesNode.addParticleSystem(motes)
+            node.addChildNode(motesNode)
 
-            let glow = SCNParticleSystem()
-            glow.birthRate = 14
-            glow.particleLifeSpan = 2.8
-            glow.particleLifeSpanVariation = 1.2
-            glow.particleSize = 0.032
-            glow.particleSizeVariation = 0.020
-            glow.particleColor = UIColor(red: 1.0, green: 0.10, blue: 0.18, alpha: 0.30)
-            glow.particleColorVariation = SCNVector4(0.08, 0.03, 0.05, 0.18)
-            glow.particleVelocity = 0.10
-            glow.particleVelocityVariation = 0.06
-            glow.spreadingAngle = 90
-            glow.emittingDirection = SCNVector3(0, 1, 0)
-            glow.emitterShape = SCNCylinder(radius: 0.8, height: 0.1)
-            glow.birthLocation = .surface
-            glow.blendMode = .additive
-            glow.isAffectedByGravity = false
-            glow.particleImage = softParticleImage()
-            let glowNode = SCNNode()
-            glowNode.position = SCNVector3(0, 0.05, 0)
-            glowNode.addParticleSystem(glow)
-            scene.rootNode.addChildNode(glowNode)
+            // Líneas verticales de telemetría, muy finas y espaciadas.
+            let streaks = SCNParticleSystem()
+            streaks.birthRate = 4
+            streaks.particleLifeSpan = 3.0
+            streaks.particleLifeSpanVariation = 0.8
+            streaks.particleSize = 0.12
+            streaks.particleSizeVariation = 0.05
+            streaks.particleColor = AimEnterprisePalette.mint.withAlphaComponent(0.23)
+            streaks.particleColorVariation = SCNVector4(0.03, 0.04, 0.03, 0.10)
+            streaks.particleVelocity = 0.055
+            streaks.particleVelocityVariation = 0.02
+            streaks.spreadingAngle = 2
+            streaks.emittingDirection = SCNVector3(0, 1, 0)
+            streaks.emitterShape = SCNCylinder(radius: 0.58, height: 0.02)
+            streaks.birthLocation = .surface
+            streaks.blendMode = .additive
+            streaks.isAffectedByGravity = false
+            streaks.particleImage = streakParticleImage()
+            let streaksNode = SCNNode()
+            streaksNode.position = SCNVector3(0, 0.25, 0)
+            streaksNode.addParticleSystem(streaks)
+            node.addChildNode(streaksNode)
 
-            node.position = SCNVector3(0, 1.0, 0)
+            // Barrido vertical quirúrgico, sin partículas ruidosas.
+            let scan = SCNNode()
+            let scanRing = SCNTorus(ringRadius: 0.70, pipeRadius: 0.0016)
+            scanRing.firstMaterial = accentMaterial(
+                AimEnterprisePalette.emeraldHi.withAlphaComponent(0.85),
+                intensity: 1.3
+            )
+            scan.addChildNode(SCNNode(geometry: scanRing))
+            scan.position = SCNVector3(0, 0.03, 0)
+            scan.opacity = 0
+
+            let reset = SCNAction.run { n in
+                n.position.y = 0.03
+                n.opacity = 0
+            }
+            let move = SCNAction.move(to: SCNVector3(0, 1.95, 0), duration: 3.8)
+            move.timingMode = .easeInEaseOut
+            let scanSequence = SCNAction.sequence([
+                .fadeOpacity(to: 0.34, duration: 0.45),
+                .group([move, .sequence([.wait(duration: 2.7), .fadeOut(duration: 1.1)])]),
+                reset
+            ])
+            scan.runAction(.repeatForever(scanSequence))
+            node.addChildNode(scan)
+
             return node
         }
 
@@ -250,10 +333,34 @@ struct AimPreview3DView: UIViewRepresentable {
             }
         }
 
+        private func streakParticleImage() -> UIImage {
+            let size = CGSize(width: 8, height: 64)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            return renderer.image { context in
+                let colors = [
+                    UIColor.white.withAlphaComponent(0).cgColor,
+                    UIColor.white.withAlphaComponent(0.65).cgColor,
+                    UIColor.white.withAlphaComponent(0.65).cgColor,
+                    UIColor.white.withAlphaComponent(0).cgColor
+                ]
+                guard let gradient = CGGradient(
+                    colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                    colors: colors as CFArray,
+                    locations: [0.0, 0.35, 0.7, 1.0]
+                ) else { return }
+                context.cgContext.drawLinearGradient(
+                    gradient,
+                    start: CGPoint(x: size.width / 2, y: 0),
+                    end: CGPoint(x: size.width / 2, y: size.height),
+                    options: []
+                )
+            }
+        }
+
         private func levitateAction() -> SCNAction {
-            let up = SCNAction.moveBy(x: 0, y: 0.075, z: 0, duration: 2.0)
+            let up = SCNAction.moveBy(x: 0, y: 0.035, z: 0, duration: 2.8)
             up.timingMode = .easeInEaseOut
-            let down = SCNAction.moveBy(x: 0, y: -0.075, z: 0, duration: 2.0)
+            let down = SCNAction.moveBy(x: 0, y: -0.035, z: 0, duration: 2.8)
             down.timingMode = .easeInEaseOut
             return .repeatForever(.sequence([up, down]))
         }
@@ -272,16 +379,16 @@ struct AimPreview3DView: UIViewRepresentable {
         private func makeCrosshair() -> SCNNode {
             let container = crosshair
             let content = crosshairContent
-            let accent = UIColor(red: 1.0, green: 0.28, blue: 0.34, alpha: 1)
+            let accent = AimEnterprisePalette.emerald
 
             let ring = SCNTorus(ringRadius: 0.060, pipeRadius: 0.0042)
-            ring.firstMaterial = accentMaterial(accent, intensity: 1.4)
+            ring.firstMaterial = accentMaterial(accent, intensity: 1.35)
             let ringNode = SCNNode(geometry: ring)
             ringNode.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
             content.addChildNode(ringNode)
 
             let dot = SCNSphere(radius: 0.009)
-            dot.firstMaterial = accentMaterial(UIColor.white, intensity: 1.8)
+            dot.firstMaterial = accentMaterial(AimEnterprisePalette.mint, intensity: 1.6)
             content.addChildNode(SCNNode(geometry: dot))
 
             for (dx, dy, rotation) in [
@@ -291,7 +398,7 @@ struct AimPreview3DView: UIViewRepresentable {
                 (0.0, -0.088, Double.pi / 2)
             ] {
                 let tick = SCNBox(width: 0.036, height: 0.0055, length: 0.0055, chamferRadius: 0.002)
-                tick.firstMaterial = accentMaterial(accent, intensity: 1.1)
+                tick.firstMaterial = accentMaterial(AimEnterprisePalette.emeraldHi, intensity: 1.0)
                 let tickNode = SCNNode(geometry: tick)
                 tickNode.position = SCNVector3(Float(dx), Float(dy), 0)
                 tickNode.eulerAngles = SCNVector3(0, 0, Float(rotation))
@@ -303,21 +410,21 @@ struct AimPreview3DView: UIViewRepresentable {
             container.constraints = [billboard]
 
             let pulse = SCNAction.sequence([
-                .scale(to: 1.08, duration: 1.2),
-                .scale(to: 1.0, duration: 1.2)
+                .scale(to: 1.045, duration: 1.5),
+                .scale(to: 1.0, duration: 1.5)
             ])
             content.runAction(.repeatForever(pulse))
             container.addChildNode(content)
 
             let flashGeometry = SCNSphere(radius: 0.020)
-            flashGeometry.firstMaterial = accentMaterial(UIColor.white, intensity: 5.0)
+            flashGeometry.firstMaterial = accentMaterial(AimEnterprisePalette.mint, intensity: 4.0)
             shotFlash.geometry = flashGeometry
             shotFlash.opacity = 0
             container.addChildNode(shotFlash)
 
             for ringShot in [shotRingA, shotRingB] {
                 let shotRingGeometry = SCNTorus(ringRadius: 0.062, pipeRadius: 0.0034)
-                shotRingGeometry.firstMaterial = accentMaterial(UIColor.white, intensity: 3.0)
+                shotRingGeometry.firstMaterial = accentMaterial(AimEnterprisePalette.emeraldHi, intensity: 2.6)
                 ringShot.geometry = shotRingGeometry
                 ringShot.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
                 ringShot.opacity = 0

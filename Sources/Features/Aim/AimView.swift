@@ -78,6 +78,22 @@ final class AimZoneTracker: ObservableObject {
     @Published var positions: [AimType: CGPoint] = [:]
 }
 
+/// Acentos enterprise de la pestaña AIM: esmeralda + teal sobre el rojo de marca.
+private enum AimEnterprise {
+    static let green = Color(red: 0.22, green: 0.88, blue: 0.65)
+    static let greenHi = Color(red: 0.52, green: 1.0, blue: 0.82)
+    static let teal = Color(red: 0.18, green: 0.70, blue: 0.80)
+    static let greenSoft = green.opacity(0.12)
+
+    static var borderGradient: LinearGradient {
+        LinearGradient(
+            colors: [green.opacity(0.62), teal.opacity(0.28), Tokens.stroke],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
 /// Versión real del dispositivo (no mock).
 enum RealDevice {
     static var modelLabel: String {
@@ -173,18 +189,18 @@ struct AimView: View {
     private var livePill: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(Tokens.success)
+                .fill(AimEnterprise.green)
                 .frame(width: 7, height: 7)
-                .shadow(color: Tokens.success.opacity(0.9), radius: 5)
+                .shadow(color: AimEnterprise.green.opacity(0.9), radius: 5)
             Text("LIVE")
                 .font(.system(size: 10, weight: .heavy))
                 .kerning(1.6)
-                .foregroundStyle(Tokens.success)
+                .foregroundStyle(AimEnterprise.green)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Tokens.success.opacity(0.10), in: Capsule())
-        .overlay(Capsule().strokeBorder(Tokens.success.opacity(0.35), lineWidth: 1))
+        .background(AimEnterprise.green.opacity(0.10), in: Capsule())
+        .overlay(Capsule().strokeBorder(AimEnterprise.green.opacity(0.35), lineWidth: 1))
         .accessibilityLabel("Estado LIVE")
     }
 
@@ -197,7 +213,11 @@ struct AimView: View {
                     .fill(Tokens.bgElevated.opacity(0.62))
 
                 RadialGradient(
-                    colors: [Tokens.accent.opacity(0.20), Color.clear],
+                    colors: [
+                        AimEnterprise.green.opacity(0.20),
+                        Tokens.accent.opacity(0.08),
+                        Color.clear
+                    ],
                     center: .bottom,
                     startRadius: 20,
                     endRadius: max(240, geometry.size.height * 0.75)
@@ -215,17 +235,17 @@ struct AimView: View {
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1.2)
+                    .strokeBorder(AimEnterprise.borderGradient, lineWidth: 1.2)
             )
-            .shadow(color: Tokens.accent.opacity(0.24), radius: 26, x: 0, y: 16)
+            .shadow(color: AimEnterprise.green.opacity(0.18), radius: 26, x: 0, y: 16)
         }
     }
 
     private var badges: some View {
         HStack {
-            badge("3D LIVE", icon: "cube", tint: Tokens.accentHi)
+            badge("3D LIVE", icon: "cube", tint: AimEnterprise.greenHi)
             Spacer()
-            badge("CHARACTER", icon: "person.fill", tint: Tokens.textSecondary)
+            badge("ENTERPRISE", icon: "building.2.fill", tint: AimEnterprise.green)
         }
     }
 
@@ -283,9 +303,9 @@ struct AimView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color(red: 0.28, green: 0.45, blue: 0.95).opacity(0.55), lineWidth: 1)
+                    .strokeBorder(AimEnterprise.green.opacity(0.55), lineWidth: 1)
             )
-            .shadow(color: Color(red: 0.20, green: 0.38, blue: 0.95).opacity(0.35), radius: 8, x: 0, y: 3)
+            .shadow(color: AimEnterprise.green.opacity(0.22), radius: 8, x: 0, y: 3)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Crear accesos de AssistiveTouch")
@@ -310,7 +330,7 @@ struct AimView: View {
             path.addLine(to: end)
         }
         .stroke(
-            selected ? Tokens.accentHi.opacity(0.85) : Tokens.textTertiary.opacity(0.35),
+            selected ? AimEnterprise.green.opacity(0.90) : Tokens.textTertiary.opacity(0.35),
             style: StrokeStyle(lineWidth: selected ? 1.2 : 0.9, dash: selected ? [] : [3, 3])
         )
         .frame(width: size.width, height: size.height)
@@ -330,13 +350,13 @@ struct AimView: View {
             HStack(spacing: 6) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(selected ? Tokens.accentHi : Color.clear)
+                        .fill(selected ? AimEnterprise.green : Color.clear)
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(selected ? Tokens.accentHi : Tokens.textTertiary.opacity(0.6), lineWidth: 1.3)
+                        .strokeBorder(selected ? AimEnterprise.green : Tokens.textTertiary.opacity(0.6), lineWidth: 1.3)
                     if selected {
                         Image(systemName: "checkmark")
                             .font(.system(size: 7.5, weight: .black))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(AimEnterprise.greenHi)
                     }
                 }
                 .frame(width: 14, height: 14)
@@ -349,12 +369,12 @@ struct AimView: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 7)
             .background(
-                (selected ? Tokens.accentSoft : Tokens.bg.opacity(0.55)),
+                (selected ? AimEnterprise.greenSoft : Tokens.bg.opacity(0.55)),
                 in: Capsule()
             )
             .overlay(
                 Capsule().strokeBorder(
-                    selected ? Tokens.accent.opacity(0.55) : Tokens.stroke,
+                    selected ? AimEnterprise.green.opacity(0.55) : Tokens.stroke,
                     lineWidth: 1
                 )
             )

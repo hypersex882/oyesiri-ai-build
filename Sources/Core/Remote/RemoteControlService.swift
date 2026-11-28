@@ -226,7 +226,7 @@ final class RemoteControlService {
                     if let decoded = try? PatchPackageCodec.decode(plain, password: nil) {
                         return decoded.watermark
                     }
-                    return (try? PatchPackageCodec.inspect(plain)).watermark
+                    return (try? PatchPackageCodec.inspect(plain))?.watermark
                 }()
                 guard let innerWatermark,
                       innerWatermark["udid_hash"] == expected,

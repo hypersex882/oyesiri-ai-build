@@ -23,14 +23,14 @@ enum PatchPackageCodec {
         let keyFingerprint: Data
         let encryptedPayload: Data
         /// Marca de agua emitida por el servidor para esta sesión/licencia.
-        let watermark: [String: String]? = nil
+        var watermark: [String: String]? = nil
     }
 
     private struct Payload: Codable {
         let project: EnginePatchProject
         let replacementDigests: [String: Data]
         /// Marca interna (viaja dentro del payload cifrado del .3106).
-        let watermark: [String: String]? = nil
+        var watermark: [String: String]? = nil
     }
 
     static func encodeNew(

@@ -1,27 +1,31 @@
 # Pestaña «Funciones» · herramientas reales sobre el motor
 
-Build **0.2.0 (22)** · 2026-11-28 · Sustituye el placeholder de la antigua pestaña *Holo PJ*.
+Build **0.2.2 (24)** · 2026-11-28 · Sustituye el placeholder de la antigua pestaña *Holo PJ*.
 
 > Análisis de origen: `C:\Users\andres\Documents\deepseek-harness\default-workspace\afs-analisis\00-README.md`
 > (la IPA del amigo es 3106 3.2.8 build 33, GPL-3.0, la misma del motor de JARVIS).
 
 ## 1 · Qué es
 
-La pestaña central **Funciones** reúne las herramientas que la app de referencia
-(3106 3.2.8) ofrece, implementadas sobre el motor real de JARVIS y con el diseño
-de JARVIS. Tab bar: **Aim · Holo Arma · Funciones · Skins · Config**.
+La pestaña central **Funciones** reúne las herramientas del motor de JARVIS con
+el diseño de JARVIS. Tab bar: **Aim · Holo Arma · Funciones · Skins · Config**.
+
+En la **0.2.2** se retiraron de la pestaña **Archivos, Copias, Wi-Fi, Registro y
+Créditos**: la pestaña queda solo con lo que se usa de verdad y sin pantallas de
+soporte que añadían ruido. Las atribuciones GPL del motor siguen en
+`THIRD-PARTY-NOTICES.md` (repo) y en la documentación del proyecto.
 
 | Herramienta | Archivos | Qué hace de verdad |
 |---|---|---|
-| **Dispositivo** | `Features` → `Funciones/DispositivoView.swift` | Modelo/chip/iOS/build reales, matriz de compatibilidad por versión y build, estado del App Group, MobileGestalt de solo lectura (región, modelo, clase, build), licencia/UDID enmascarados. Copia de informe. |
-| **Archivos** | `Funciones/ArchivosView.swift`, `Funciones/InspectorArchivoView.swift` | Catálogo real de contenedores (mapa de worse_query → MCM → metadata), navegación de carpetas con tamaños/fechas/permisos, medición con presupuesto, inspector texto/hex/plist/imagen, exportar, renombrar, chmod, crear carpeta y borrar con confirmación. |
-| **Copias** | `Funciones/BackupCenterView.swift` | Snapshots reales de `Documents`, `Library/Preferences` y `Library/Application Support` de las apps elegidas, con manifiesto y restauración (copia automática previa). Límite 350 MB, omite archivos > 100 MB. |
-| **Paquetes .3106** | `Funciones/PaquetesView.swift` | Importación de `.3106`/`.3105`, inspección por el códec del motor, aplicación con backup+journal+SHA-256 y restauración de originales. |
-| **Limpiador** | `Funciones/LimpiadorView.swift` | Escaneo real de `Library/Caches` y `tmp` de los contenedores con presupuesto, y liberación solo de caché/temporales (nunca datos de usuario). |
-| **Wi-Fi** | `Funciones/WiFiView.swift`, `Funciones/ShareServer.swift` | Servidor HTTP local con PIN (puertos 8080–8099): lista y descarga desde el navegador del ordenador, y subida con `curl -T`. |
+| **Dispositivo** | `Funciones/DispositivoView.swift` | Modelo/chip/iOS/build reales, matriz de compatibilidad por versión y build, estado del App Group, MobileGestalt de solo lectura (región, modelo, clase, build), licencia/UDID enmascarados. Copia de informe. |
 | **Diagnóstico** | `Funciones/DiagnosticoView.swift` | Sonda de acceso real, mapa de contenedores, estado del journal y del blindaje, notas de reparación, «Reiniciar caché de acceso» (swap de worse_query), copia del informe. |
-| **Registro** | `Funciones/RegistroView.swift` | Log real de la app (`state.logs`) con copiar/borrar. |
-| **Créditos** | `Funciones/CreditosView.swift` | Atribuciones GPL del motor y aviso de licencia (cumplimiento GPLv3). |
+| **Limpiador** | `Funciones/LimpiadorView.swift` | Escaneo real de `Library/Caches` y `tmp` de los contenedores con presupuesto; selección por grupo (Todos/Ninguno) y liberación solo de lo marcado (nunca datos de usuario ni el juego). |
+| **Paquetes .3106** | `Funciones/PaquetesView.swift` | Importación de `.3106`/`.3105`, inspección por el códec del motor, aplicación con backup+journal+SHA-256 y restauración de originales. |
+
+El hub muestra el estado del motor (compatibilidad, backend, App Group, sesión de
+parches, contenedores y paquetes importados) y avisa de que **nada se escribe en
+el juego desde esta pestaña**: la escritura solo ocurre al pulsar ACTIVAR en
+Aim/Holo, con preparación previa y copia de originales.
 
 ## 2 · Motor: delta 3.2.8
 

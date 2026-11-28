@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Pestaña «Funciones»: hub de herramientas reales construidas sobre el motor
-/// de JARVIS (acceso a contenedores, paquetes .3106, copias, Wi-Fi y
-/// diagnóstico). Sustituye al antiguo placeholder de Holo PJ.
+/// Pestaña «Funciones»: herramientas reales sobre el motor de JARVIS.
+/// Se ha dejado solo lo útil y seguro: estado del dispositivo, diagnóstico del
+/// motor, limpiador de caché y paquetes `.3106`.
 struct FuncionesHubView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
@@ -17,17 +17,12 @@ struct FuncionesHubView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 statusCard
-                Group {
-                    SectionLabel(text: "SISTEMA")
-                    gridSystem
-                    SectionLabel(text: "ARCHIVOS Y DATOS")
-                    gridData
-                    SectionLabel(text: "MANTENIMIENTO")
-                    gridMaintenance
-                    SectionLabel(text: "INFORMACIÓN")
-                    gridInfo
-                    footer
-                }
+                SectionLabel(text: "SISTEMA")
+                gridSystem
+                SectionLabel(text: "HERRAMIENTAS")
+                gridTools
+                noteCard
+                footer
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -48,7 +43,7 @@ struct FuncionesHubView: View {
         ScreenHeader(
             eyebrow: "FUNCIONES",
             title: "Funciones",
-            subtitle: "Herramientas del dispositivo con el motor de JARVIS."
+            subtitle: "El motor de JARVIS y sus herramientas."
         ) {
             Button {
                 engine.refreshAll()
@@ -95,23 +90,10 @@ struct FuncionesHubView: View {
                 title: "CONTENEDORES",
                 value: engine.isLoadingContainers ? "buscando…" : "\(engine.containers.count) detectados"
             )
-            NavigationLink {
-                DiagnosticoView()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "stethoscope")
-                    Text("Abrir diagnóstico del motor")
-                        .font(Typography.captionStrong)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                .foregroundStyle(Tokens.accentHi)
-                .padding(.vertical, 10)
-                .padding(.horizontal, 12)
-                .background(Tokens.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
+            statusRow(
+                title: "PAQUETES",
+                value: engine.packages.isEmpty ? "ninguno importado" : "\(engine.packages.count) importados"
+            )
         }
         .padding(16)
         .background(Tokens.surface, in: RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous))
@@ -149,11 +131,11 @@ struct FuncionesHubView: View {
                     tint: Tokens.accentHi
                 )
             }
-            NavigationLink { ArchivosView() } label: {
+            NavigationLink { DiagnosticoView() } label: {
                 FuncionesTile(
-                    icon: "folder.fill",
-                    title: "Archivos",
-                    subtitle: "Navega los contenedores",
+                    icon: "stethoscope",
+                    title: "Diagnóstico",
+                    subtitle: "Acceso, journal y reparación",
                     tint: Tokens.warning
                 )
             }
@@ -161,29 +143,7 @@ struct FuncionesHubView: View {
         .buttonStyle(.plain)
     }
 
-    private var gridData: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            NavigationLink { BackupCenterView() } label: {
-                FuncionesTile(
-                    icon: "externaldrive.fill",
-                    title: "Copias",
-                    subtitle: "Guarda y restaura datos",
-                    tint: Tokens.success
-                )
-            }
-            NavigationLink { PaquetesView() } label: {
-                FuncionesTile(
-                    icon: "shippingbox.fill",
-                    title: "Paquetes .3106",
-                    subtitle: "Importa y aplica",
-                    tint: Tokens.accentHi
-                )
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var gridMaintenance: some View {
+    private var gridTools: some View {
         LazyVGrid(columns: columns, spacing: 12) {
             NavigationLink { LimpiadorView() } label: {
                 FuncionesTile(
@@ -193,38 +153,38 @@ struct FuncionesHubView: View {
                     tint: Tokens.success
                 )
             }
-            NavigationLink { WiFiView() } label: {
+            NavigationLink { PaquetesView() } label: {
                 FuncionesTile(
-                    icon: "wifi",
-                    title: "Wi-Fi",
-                    subtitle: "Transfiere por navegador",
-                    tint: Tokens.warning
+                    icon: "shippingbox.fill",
+                    title: "Paquetes .3106",
+                    subtitle: "Importa, aplica y restaura",
+                    tint: Tokens.accentHi
                 )
             }
         }
         .buttonStyle(.plain)
     }
 
-    private var gridInfo: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            NavigationLink { RegistroView() } label: {
-                FuncionesTile(
-                    icon: "list.bullet.rectangle",
-                    title: "Registro",
-                    subtitle: "Eventos de la app",
-                    tint: Tokens.textSecondary
-                )
-            }
-            NavigationLink { CreditosView() } label: {
-                FuncionesTile(
-                    icon: "doc.text.fill",
-                    title: "Créditos",
-                    subtitle: "GPL y atribuciones",
-                    tint: Tokens.textSecondary
-                )
-            }
+    // MARK: - Nota y pie
+
+    private var noteCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Tokens.success)
+            Text("Nada se escribe en el juego desde esta pestaña. La escritura solo ocurre al pulsar ACTIVAR en Aim o Holo, con preparación previa y copia de los originales.")
+                .font(Typography.caption)
+                .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tokens.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Tokens.success.opacity(0.22), lineWidth: 1)
+        )
     }
 
     private var footer: some View {

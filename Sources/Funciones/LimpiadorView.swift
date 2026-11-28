@@ -10,18 +10,31 @@ struct LimpiadorView: View {
     @State private var confirmarLimpieza = false
     @State private var trabajando = false
     @State private var valorBarra: Double = 0.12
+    @State private var seleccion: Set<String> = []
 
     /// Cualquier operación del limpiador en curso (incluida la re-medición).
     private var ocupado: Bool {
         trabajando || engine.isScanningCache || engine.isCleaningCache
     }
 
+    private var seleccionados: [CacheItem] {
+        engine.cacheItems.filter { seleccion.contains($0.id) }
+    }
+
+    private var bytesSeleccionados: Int64 {
+        seleccionados.reduce(Int64(0)) { $0 + $1.bytes }
+    }
+
+    private var todosSeleccionados: Bool {
+        !engine.cacheItems.isEmpty && seleccion.count == engine.cacheItems.count
+    }
+
     private var puedeLimpiar: Bool {
-        engine.totalCacheBytes > 0 && !ocupado
+        !seleccionados.isEmpty && !ocupado
     }
 
     private var appsAfectadas: Int {
-        Set(engine.cacheItems.map(\.containerID)).count
+        Set(seleccionados.map(\.containerID)).count
     }
 
     private var pildora: (texto: String, kind: PillKind) {
@@ -46,6 +59,7 @@ struct LimpiadorView: View {
                     text: "Solo se borra Library/Caches y tmp de las apps listadas; nunca datos de usuario ni el juego."
                 )
                 SectionLabel(text: "GRUPOS DE CACHÉ")
+                selectorRapido
                 contenidoLista
                 pie
             }
@@ -68,8 +82,8 @@ struct LimpiadorView: View {
             }
         } message: {
             Text(
-                "Se borrará el contenido de \(engine.cacheItems.count) grupos de caché " +
-                "(\(Formatting.bytes(engine.totalCacheBytes))) en \(appsAfectadas) apps. " +
+                "Se borrará el contenido de \(seleccionados.count) grupos de caché " +
+                "(\(Formatting.bytes(bytesSeleccionados))) en \(appsAfectadas) apps. " +
                 "No se tocan datos de usuario ni del juego."
             )
         }
@@ -92,7 +106,7 @@ struct LimpiadorView: View {
                         Text(Formatting.bytes(engine.totalCacheBytes))
                             .font(Typography.numberLarge)
                             .foregroundStyle(Tokens.textPrimary)
-                        Text("\(engine.cacheItems.count) grupos medidos")
+                        Text("\(engine.cacheItems.count) grupos · \(seleccionados.count) seleccionados")
                             .font(Typography.caption)
                             .foregroundStyle(Tokens.textSecondary)
                     }
@@ -139,7 +153,9 @@ struct LimpiadorView: View {
             .opacity(ocupado ? 0.5 : 1)
 
             PrimaryButton(
-                engine.isCleaningCache ? "Liberando…" : "Liberar espacio",
+                engine.isCleaningCache
+                    ? "Liberando…"
+                    : (seleccionados.isEmpty ? "Liberar espacio" : "Liberar \(Formatting.bytes(bytesSeleccionados))"),
                 systemImage: "trash"
             ) {
                 confirmarLimpieza = true
@@ -150,6 +166,51 @@ struct LimpiadorView: View {
     }
 
     // MARK: - Lista
+
+    private var selectorRapido: some View {
+        HStack(spacing: 8) {
+            Button {
+                guard !ocupado else { return }
+                seleccion = Set(engine.cacheItems.map(\.id))
+            } label: {
+                Text("Todos")
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(0.9)
+                    .foregroundStyle(todosSeleccionados ? Tokens.textTertiary : Tokens.accentHi)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 30)
+                    .background(Tokens.surface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(engine.cacheItems.isEmpty || ocupado)
+
+            Button {
+                guard !ocupado else { return }
+                seleccion.removeAll()
+            } label: {
+                Text("Ninguno")
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(0.9)
+                    .foregroundStyle(seleccion.isEmpty ? Tokens.textTertiary : Tokens.accentHi)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 30)
+                    .background(Tokens.surface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(seleccion.isEmpty || ocupado)
+
+            Spacer(minLength: 6)
+            if !seleccionados.isEmpty {
+                Text("\(seleccionados.count) de \(engine.cacheItems.count) · \(Formatting.bytes(bytesSeleccionados))")
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+    }
 
     @ViewBuilder
     private var contenidoLista: some View {
@@ -177,35 +238,60 @@ struct LimpiadorView: View {
     }
 
     private func filaCache(_ item: CacheItem) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(nombreApp(item))
-                    .font(Typography.rowTitle)
-                    .foregroundStyle(Tokens.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(Formatting.bytes(item.bytes))
-                    .font(Typography.captionStrong)
-                    .foregroundStyle(Tokens.textPrimary)
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                toggle(item)
+            } label: {
+                Image(systemName: seleccion.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(seleccion.contains(item.id) ? Tokens.accentHi : Tokens.textTertiary)
+                    .padding(.top, 1)
             }
-            HStack(spacing: 8) {
-                Text(item.title)
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
-                if item.safe {
-                    StatusPill(text: "SEGURO", kind: .ok)
+            .buttonStyle(.plain)
+            .disabled(ocupado)
+            .accessibilityLabel(seleccion.contains(item.id) ? "Quitar de la limpieza" : "Añadir a la limpieza")
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(nombreApp(item))
+                        .font(Typography.rowTitle)
+                        .foregroundStyle(Tokens.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(Formatting.bytes(item.bytes))
+                        .font(Typography.captionStrong)
+                        .foregroundStyle(Tokens.textPrimary)
                 }
-                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    Text(item.title)
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                    if item.safe {
+                        StatusPill(text: "SEGURO", kind: .ok)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text(item.path)
+                    .font(Typography.mono)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            Text(item.path)
-                .font(Typography.mono)
-                .foregroundStyle(Tokens.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCardBackground(cornerRadius: 14)
+        .contentShape(Rectangle())
+        .onTapGesture { toggle(item) }
+    }
+
+    private func toggle(_ item: CacheItem) {
+        guard !ocupado else { return }
+        if seleccion.contains(item.id) {
+            seleccion.remove(item.id)
+        } else {
+            seleccion.insert(item.id)
+        }
     }
 
     private var pie: some View {
@@ -228,6 +314,7 @@ struct LimpiadorView: View {
         trabajando = true
         Task {
             await engine.scanCaches()
+            seleccion = Set(engine.cacheItems.map(\.id))
             trabajando = false
             let resumen = engine.cacheItems.isEmpty
                 ? "No hay caché que liberar"
@@ -239,17 +326,19 @@ struct LimpiadorView: View {
 
     private func liberar() {
         guard puedeLimpiar else { return }
+        let objetivos = seleccionados
         trabajando = true
         Task {
-            let freed = await engine.cleanCaches()
+            let freed = await engine.cleanCaches(only: objetivos)
+            seleccion = Set(engine.cacheItems.map(\.id))
             trabajando = false
             let liberado = Formatting.bytes(freed)
             if freed > 0 {
                 state.showToast("Liberados \(liberado)", style: .success)
                 state.appendLog("Limpiador: liberados \(liberado) de caché", kind: .success)
             } else {
-                state.showToast("Liberados \(liberado) · no quedaba caché", style: .info)
-                state.appendLog("Limpiador: liberados \(liberado) de caché (sin cambios)", kind: .info)
+                state.showToast("No se pudo liberar nada", style: .info)
+                state.appendLog("Limpiador: sin cambios", kind: .info)
             }
         }
     }

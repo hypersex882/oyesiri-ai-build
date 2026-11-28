@@ -681,11 +681,16 @@ final class FuncionesEngine: ObservableObject {
     }
 
     /// Borra el contenido de los grupos medidos (nunca el directorio raíz).
-    func cleanCaches() async -> Int64 {
+    /// Limpia todos los grupos medidos o solo los indicados por la UI.
+    func cleanCaches(only selection: [CacheItem]? = nil) async -> Int64 {
         guard !isCleaningCache else { return 0 }
         isCleaningCache = true
         cacheStatus = "Liberando espacio…"
-        let items = cacheItems
+        let items = selection ?? cacheItems
+        guard !items.isEmpty else {
+            isCleaningCache = false
+            return 0
+        }
         let currentContainers = containers
         let freed = await Task.detached(priority: .userInitiated) { () -> Int64 in
             var freedBytes: Int64 = 0

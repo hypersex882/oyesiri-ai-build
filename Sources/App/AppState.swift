@@ -69,7 +69,7 @@ final class AppState: ObservableObject {
 
     // MARK: - Navegación y avisos
 
-    @Published var selectedTab: AppTab = .aim
+    @Published var selectedTab: AppTab = .home
     @Published var themeMode: ThemeMode
     @Published var language: AppLanguage
     @Published var activeSheet: AppSheet?
@@ -572,7 +572,7 @@ final class AppState: ObservableObject {
         licenseStep = .idle
         licenseMessage = nil
         loginError = nil
-        selectedTab = .aim
+        selectedTab = .home
         preferences.demoSession = false
         appendLog("Acceso concedido · servidor verificado", kind: .success)
         showToast("Acceso concedido", style: .success)

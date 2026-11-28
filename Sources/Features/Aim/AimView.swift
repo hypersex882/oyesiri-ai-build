@@ -79,7 +79,7 @@ final class AimZoneTracker: ObservableObject {
 }
 
 /// Acentos enterprise de la pestaña AIM: esmeralda + teal sobre el rojo de marca.
-private enum AimEnterprise {
+enum AimEnterprise {
     static let green = Color(red: 0.22, green: 0.88, blue: 0.65)
     static let greenHi = Color(red: 0.52, green: 1.0, blue: 0.82)
     static let teal = Color(red: 0.18, green: 0.70, blue: 0.80)

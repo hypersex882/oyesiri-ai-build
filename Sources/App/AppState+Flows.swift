@@ -247,7 +247,7 @@ extension AppState {
         logs = MockData.logSeed
         updateInfo = MockData.update
         accessStatus = .ready
-        selectedTab = .aim
+        selectedTab = .home
         selectedContainerID = nil
         selectedFolderID = nil
         busyPatchID = nil

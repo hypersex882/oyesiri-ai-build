@@ -33,6 +33,11 @@ struct AppShell: View {
     @ViewBuilder
     private var tabContent: some View {
         switch state.selectedTab {
+        case .home:
+            NavigationStack {
+                HomeView()
+                    .toolbar(.hidden, for: .navigationBar)
+            }
         case .aim:
             NavigationStack {
                 AimView()
@@ -41,11 +46,6 @@ struct AppShell: View {
         case .holoArm:
             NavigationStack {
                 HoloArmView()
-                    .toolbar(.hidden, for: .navigationBar)
-            }
-        case .holoPj:
-            NavigationStack {
-                ComingSoonView(title: "Holo PJ", systemImage: "figure.stand")
                     .toolbar(.hidden, for: .navigationBar)
             }
         case .skins:

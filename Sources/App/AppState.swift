@@ -37,6 +37,10 @@ final class AppState: ObservableObject {
     @Published var udidAccessName: String = ""
     @Published var udidBusy: Bool = false
     @Published var voiceEnabled: Bool = false
+    @Published var requiredUpdate: AppUpdateInfo?
+    @Published var availableUpdate: AppUpdateInfo?
+    @Published var dismissedUpdateBuild: Int = 0
+    private var updateCheckInFlight = false
     @Published var selectedAim: AimType = .none {
         didSet { preferences.selectedAimRaw = selectedAim.rawValue }
     }
@@ -1000,6 +1004,47 @@ final class AppState: ObservableObject {
             return "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion): firma la app con un perfil que incluya App Group (iOS 26.7+ y 27.x). En 26.0–26.6.1 funciona sin App Group."
         }
         return "Este iOS no es compatible con la inyección: \(ExploitSupport.backendDescription)."
+    }
+
+    // MARK: - Actualizaciones
+
+    /// Comprueba /api/app/version. Si la build instalada es menor que el mínimo
+    /// (o la actualización es forzada), RootView bloquea la app con la pantalla
+    /// de actualización. Un fallo de red no bloquea el uso normal.
+    func checkForUpdate() async {
+        guard !updateCheckInFlight else { return }
+        updateCheckInFlight = true
+        defer { updateCheckInFlight = false }
+        do {
+            let info = try await AppUpdateService.fetch()
+            let current = Int(AppVersion.build) ?? 1
+            await MainActor.run {
+                if current < info.minimumBuild || (info.force && current < info.latestBuild) {
+                    self.requiredUpdate = info
+                    self.availableUpdate = nil
+                } else if current < info.latestBuild {
+                    self.requiredUpdate = nil
+                    if self.dismissedUpdateBuild != info.latestBuild {
+                        self.availableUpdate = info
+                    }
+                } else {
+                    self.requiredUpdate = nil
+                    self.availableUpdate = nil
+                }
+            }
+        } catch {
+            // Sin red o servidor caído: no se bloquea la app por una actualización.
+            await MainActor.run {
+                self.appendLog("No se pudo comprobar actualización", kind: .info)
+            }
+        }
+    }
+
+    func dismissAvailableUpdate() {
+        if let update = availableUpdate {
+            dismissedUpdateBuild = update.latestBuild
+        }
+        availableUpdate = nil
     }
 
     // MARK: - Comandos de voz

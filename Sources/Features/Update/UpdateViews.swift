@@ -170,3 +170,53 @@ struct UpdateAvailableBanner: View {
         .shadow(color: .black.opacity(0.25), radius: 12, x: 0, y: 6)
     }
 }
+
+
+/// Bloqueo total cuando la integridad local/remota falla.
+struct SecurityBlockView: View {
+    @EnvironmentObject private var state: AppState
+    let message: String
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+            VStack(spacing: 18) {
+                Spacer()
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 54, weight: .semibold))
+                    .foregroundStyle(Tokens.accentHi)
+                VStack(spacing: 6) {
+                    Text("BLOQUEO DE SEGURIDAD")
+                        .font(.system(size: 9, weight: .heavy))
+                        .kerning(2.4)
+                        .foregroundStyle(Tokens.accentHi)
+                    Text("JARVIS no puede continuar")
+                        .font(.system(size: 24, weight: .black))
+                        .foregroundStyle(Tokens.textPrimary)
+                        .multilineTextAlignment(.center)
+                }
+                Text(message)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Tokens.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 26)
+                Button {
+                    Task {
+                        await state.checkRemoteManifest()
+                        await state.checkForUpdate()
+                    }
+                } label: {
+                    Label("Volver a comprobar", systemImage: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 18)
+                        .frame(height: 44)
+                        .background(Tokens.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+        }
+        .tint(Tokens.accent)
+    }
+}

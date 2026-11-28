@@ -24,7 +24,10 @@ struct RootView: View {
                     .zIndex(50)
             }
 
-            if let update = state.requiredUpdate {
+            if let warning = state.securityWarning {
+                SecurityBlockView(message: warning)
+                    .zIndex(110)
+            } else if let update = state.requiredUpdate {
                 UpdateRequiredView(info: update)
                     .zIndex(100)
             } else if state.isLoggedIn, let update = state.availableUpdate {
@@ -44,11 +47,17 @@ struct RootView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: state.availableUpdate)
         .tint(Tokens.accent)
         .task {
-            if !state.isDemoSession { await state.checkForUpdate() }
+            if !state.isDemoSession {
+                await state.checkRemoteManifest()
+                await state.checkForUpdate()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, !state.isDemoSession else { return }
-            Task { await state.checkForUpdate() }
+            Task {
+                await state.checkRemoteManifest()
+                await state.checkForUpdate()
+            }
         }
     }
 }

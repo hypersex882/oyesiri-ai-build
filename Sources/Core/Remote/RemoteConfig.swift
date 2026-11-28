@@ -38,6 +38,7 @@ enum RemoteConfig {
     static let holoGeneratePath = "/api/holo/generate"
     static let jobsPath = "/api/jobs"
     static let appVersionPath = "/api/app/version"
+    static let securityManifestPath = "/api/app/manifest"
 
     /// Formato de licencia que entrega el panel: Hyp-XXXXXXXXXXXXXXXX.
     static let licenseKeyRegex = "^Hyp-[A-Za-z0-9]{8,32}$"

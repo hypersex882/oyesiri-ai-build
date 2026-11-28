@@ -39,6 +39,7 @@ final class AppState: ObservableObject {
     @Published var voiceEnabled: Bool = false
     @Published var requiredUpdate: AppUpdateInfo?
     @Published var availableUpdate: AppUpdateInfo?
+    @Published var manifestChecked = false
     @Published var dismissedUpdateBuild: Int = 0
     private var updateCheckInFlight = false
     @Published var selectedAim: AimType = .none {
@@ -1041,6 +1042,31 @@ final class AppState: ObservableObject {
     }
 
     // MARK: - Actualizaciones
+
+    /// Verifica el manifest firmado de assets. Un fallo de red no bloquea;
+    /// una firma o hash inválidos sí.
+    func checkRemoteManifest() async {
+        do {
+            try await SecurityManifestService.verifyInstalledAssets()
+            await MainActor.run {
+                self.manifestChecked = true
+                if let warning = self.securityWarning,
+                   warning.localizedCaseInsensitiveContains("manifest") {
+                    self.securityWarning = nil
+                }
+            }
+        } catch let error as SecurityManifestError {
+            let message = error.errorDescription ?? "Manifest de seguridad inválido."
+            SecurityEventReporter.report("remote_manifest_failed", detail: message,
+                                         severity: "critical")
+            await MainActor.run {
+                self.securityWarning = message
+                self.manifestChecked = true
+            }
+        } catch {
+            // Sin red o servidor caído: se mantiene la comprobación local.
+        }
+    }
 
     /// Comprueba /api/app/version. Si la build instalada es menor que el mínimo
     /// (o la actualización es forzada), RootView bloquea la app con la pantalla

@@ -70,30 +70,6 @@ enum FuncionesDevice {
     }
 }
 
-/// Lector de MobileGestalt de solo lectura (dlopen de la framework privada).
-private final class MobileGestaltReader {
-    private typealias AnswerFunction = @convention(c) (CFString) -> Unmanaged<CFString>?
-    private let handle: UnsafeMutableRawPointer?
-    private let answer: AnswerFunction?
-
-    init() {
-        let loaded = dlopen("/usr/lib/libMobileGestalt.dylib", RTLD_NOW)
-        handle = loaded
-        if let loaded, let symbol = dlsym(loaded, "MGCopyAnswer") {
-            answer = unsafeBitCast(symbol, to: AnswerFunction.self)
-        } else {
-            answer = nil
-        }
-    }
-
-    func string(_ key: String) -> String? {
-        guard let answer else { return nil }
-        guard let value = answer(key as CFString) else { return nil }
-        let text = value.takeRetainedValue() as String
-        return text.isEmpty ? nil : text
-    }
-}
-
 /// Estado y operaciones del hub de Funciones. Singleton: las pantallas
 /// comparten el mismo catálogo, los mismos diagnósticos y las mismas copias.
 final class FuncionesEngine: ObservableObject {
@@ -140,7 +116,6 @@ final class FuncionesEngine: ObservableObject {
     @Published private(set) var lastError: String?
 
     private let fileManager = FileManager.default
-    private let gestaltReader = MobileGestaltReader()
     private var shareServer: ShareServer? = nil
 
     // MARK: Rutas propias
@@ -215,14 +190,14 @@ final class FuncionesEngine: ObservableObject {
     }
 
     func refreshGestalt() {
-        let available = gestaltReader.string("RegionCode") != nil
+        // Build pública: sin API privada MobileGestalt. Solo datos públicos.
         gestalt = GestaltInfo(
-            regionCode: gestaltReader.string("RegionCode") ?? "—",
-            regionInfo: gestaltReader.string("RegionInfo") ?? gestaltReader.string("RegionInfoFromSysconfig") ?? "—",
-            productType: gestaltReader.string("ProductType") ?? FuncionesDevice.machine,
-            deviceClass: gestaltReader.string("DeviceClass") ?? "—",
-            buildVersion: gestaltReader.string("BuildVersion") ?? FuncionesDevice.build,
-            available: available
+            regionCode: "—",
+            regionInfo: "—",
+            productType: FuncionesDevice.machine,
+            deviceClass: "—",
+            buildVersion: FuncionesDevice.build,
+            available: false
         )
     }
 

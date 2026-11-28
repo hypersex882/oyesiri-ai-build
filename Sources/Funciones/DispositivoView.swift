@@ -91,7 +91,7 @@ struct DispositivoView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    Text("MOBILEGESTALT")
+                    Text("DISPOSITIVO")
                         .font(.system(size: 10, weight: .heavy))
                         .kerning(1.3)
                         .foregroundStyle(Tokens.accent)
@@ -234,7 +234,7 @@ struct DispositivoView: View {
         lines.append("Chip: " + FuncionesDevice.chipFamily)
         lines.append("App Group: " + appGroupText)
         lines.append("")
-        lines.append("MOBILEGESTALT (SOLO LECTURA)")
+        lines.append("DISPOSITIVO (SOLO LECTURA)")
         lines.append("Región: " + engine.gestalt.regionCode)
         lines.append("RegionInfo: " + engine.gestalt.regionInfo)
         lines.append("ProductType: " + engine.gestalt.productType)

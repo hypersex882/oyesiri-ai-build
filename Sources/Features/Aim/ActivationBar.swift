@@ -4,6 +4,9 @@ import SwiftUI
 struct ActivationBar: View {
     @EnvironmentObject private var state: AppState
 
+    /// A-3: confirmación destructiva para la desactivación forzada.
+    @State private var confirmForceDeactivate = false
+
     private func t(_ key: String) -> String {
         L10n.t(key, state.language)
     }
@@ -28,9 +31,10 @@ struct ActivationBar: View {
         }
     }
 
-    /// Solo se puede desactivar lo que de verdad está escrito en el juego.
+    /// Solo se puede desactivar lo que de verdad está escrito en el juego; si la
+    /// restauración falló por destinos cambiados, se ofrece la vía forzada (A-3).
     private var canDeactivate: Bool {
-        state.activationState == .active
+        state.activationState == .active || state.forceDeactivateAvailable
     }
 
     var body: some View {
@@ -63,12 +67,60 @@ struct ActivationBar: View {
                 kernelRow
             }
 
+            if state.forceDeactivateAvailable {
+                forceDeactivateButton
+            }
+
             if state.activationState.isReady {
                 discardButton
             }
         }
         .padding(12)
         .glassCardBackground(cornerRadius: 14)
+        .confirmationDialog(
+            "¿Forzar la desactivación?",
+            isPresented: $confirmForceDeactivate,
+            titleVisibility: .visible
+        ) {
+            Button("Forzar desactivación", role: .destructive) {
+                state.forceDeactivatePatches()
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Devuelve los archivos originales aunque el juego los haya modificado o el parche quedara a medias. Esos cambios del juego se perderán; el estado actual queda guardado en la carpeta de recuperación del motor.")
+        }
+    }
+
+    /// A-3: salida desde Aim cuando DESACTIVAR falló (destinos cambiados o
+    /// sesión a medias), sin obligar a navegar a Funciones → Diagnóstico.
+    private var forceDeactivateButton: some View {
+        Button {
+            confirmForceDeactivate = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12, weight: .bold))
+                Text("FORZAR DESACTIVACIÓN")
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(0.8)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Tokens.danger)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 38)
+            .background(
+                Tokens.danger.opacity(0.10),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Tokens.danger.opacity(0.30), lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(state.activationState.isBusy)
+        .accessibilityLabel("Forzar desactivación")
     }
 
     /// Fila exclusiva del backend kernel (iOS 17 / 18.0–18.7.1): hay que

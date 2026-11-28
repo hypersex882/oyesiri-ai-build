@@ -9,6 +9,8 @@ struct DiagnosticoView: View {
     @ObservedObject private var engine = FuncionesEngine.shared
 
     @State private var confirmReset = false
+    @State private var confirmForceRestore = false
+    @State private var confirmArchiveJournal = false
 
     private var report: SandboxReport? { engine.diagnostics }
 
@@ -84,6 +86,14 @@ struct DiagnosticoView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+        .alert("¿Archivar el registro del motor?", isPresented: $confirmArchiveJournal) {
+            Button("Archivar", role: .destructive) {
+                archiveJournal()
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Mueve el journal y sus copias a OyeSiriEngine/Archived/<fecha>/ y libera el motor. No se borra ningún archivo: las copias quedan ahí para inspección manual, pero ya no se restaurarán automáticamente.")
         }
     }
 
@@ -168,11 +178,34 @@ struct DiagnosticoView: View {
             SecondaryButton("Reiniciar caché de acceso", systemImage: "arrow.triangle.2.circlepath") {
                 confirmReset = true
             }
+            if engine.hasPatchSession {
+                SecondaryButton("Forzar restauración", systemImage: "arrow.uturn.backward.circle") {
+                    confirmForceRestore = true
+                }
+                // A-4: salida de emergencia para estados sin salida (directorio
+                // borrado por el juego, destino convertido en dir/symlink,
+                // journal corrupto). Mueve journal+backups; NO borra nada.
+                SecondaryButton("Archivar registro del motor", systemImage: "archivebox") {
+                    confirmArchiveJournal = true
+                }
+            }
             SecondaryButton("Copiar diagnóstico", systemImage: "doc.on.doc") {
                 copyDiagnostics()
             }
         }
         .padding(.top, 4)
+        .confirmationDialog(
+            "¿Forzar la restauración de los originales?",
+            isPresented: $confirmForceRestore,
+            titleVisibility: .visible
+        ) {
+            Button("Forzar restauración", role: .destructive) {
+                forceRestore()
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Devuelve los archivos originales aunque el juego los haya modificado después de aplicar el parche: esos cambios se perderán. El estado actual queda guardado en la carpeta de recuperación del motor. Úsalo solo si DESACTIVAR falló por destinos cambiados.")
+        }
     }
 
     private var footer: some View {
@@ -209,6 +242,36 @@ struct DiagnosticoView: View {
             style: repaired ? .success : .info
         )
         Task { await engine.runDiagnostics() }
+    }
+
+    /// Restauración de emergencia: el motor devuelve los originales aunque el
+    /// juego haya cambiado los archivos parcheados (fail-closed en la UI normal).
+    private func forceRestore() {
+        Task { @MainActor in
+            let error = await engine.forceRestorePackageSession()
+            if let error {
+                state.showToast("No se pudo forzar la restauración: \(error)", style: .error)
+            } else {
+                state.showToast("Originales restaurados (forzado)", style: .success)
+            }
+            state.refreshPatchEngineStateFromJournal()
+            await engine.runDiagnostics()
+        }
+    }
+
+    /// A-4: archiva journal+backups (mueve, no borra) para desbloquear el motor
+    /// cuando restaurar no es posible. Queda constancia en Archived/<fecha>/.
+    private func archiveJournal() {
+        Task { @MainActor in
+            let error = await engine.archivePatchJournal()
+            state.refreshPatchEngineStateFromJournal()
+            if let error {
+                state.showToast("No se pudo archivar el registro: \(error)", style: .error)
+            } else {
+                state.showToast("Registro archivado · no se borró nada", style: .success)
+            }
+            await engine.runDiagnostics()
+        }
     }
 
     private func copyDiagnostics() {

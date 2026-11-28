@@ -1,13 +1,45 @@
 import Darwin
 import Foundation
 
-/// Política de compatibilidad y estado del acceso al sandbox (3106 3.2.8).
+/// Política de compatibilidad y estado del acceso al sandbox.
 ///
-/// Complementa a `ExploitSupport` con lo que la capa C no puede decidir:
-/// rangos de iOS verificados, gate por build de 27.3, sonda con caché de 30 s
-/// y reparación del swap de `Library/Caches` de worse_query.
+/// Matriz EXACTA de 3106 3.2.8 (ver `COMPATIBILIDAD.md` del informe): una sola
+/// fuente de verdad para versión→backend y para los textos de la UI. El gate es
+/// fail-closed: cualquier combinación no enumerada explícitamente queda
+/// `unsupported`.
+///
+/// Diferencias deliberadas con el motor antiguo de JARVIS:
+/// - `badQuery` solo cubre 26.0–26.6.1 (antes aceptaba 26.6.2+).
+/// - `worseQuery` solo cubre 26.7–26.7.2 y 27.0–27.2 / 27.3 build `24C5037i`
+///   (antes aceptaba 26.8+ por la rama `else`).
+/// - La cadena kernel (iOS 17/18) solo cuenta si la build la incluye
+///   (`KernelSupport.isKernelBackend`); la build pública la excluye vía
+///   `project.yml`, así que en ella 17/18 quedan `unsupported` con motivo
+///   "build sin motor kernel".
+///
+/// GPLv3: matriz derivada de 3106 (ThreeOneOSSix), ver THIRD-PARTY-NOTICES.md.
 enum SupportPolicy {
-    // MARK: - Versión y build
+    // MARK: - Rangos verificados (texto para la UI)
+
+    static let verifiedIOS17Range = "17.0–17.7.x"
+    static let verifiedIOS18Range = "18.0–18.7.1"
+    /// Release de iOS 18 que cerró la ventana de la cadena kernel.
+    static let ios18KernelPatchedAt = "18.7.2"
+    static let verifiedIOS26BadQueryRange = "26.0–26.6.1"
+    static let verifiedIOS26WorseQueryRange = "26.7–26.7.2"
+    /// Todo 27.0–27.2 se acepta sin mirar el patch: la etiqueta no debe
+    /// reclamar una frontera de patch que el código no aplica.
+    static let verifiedIOS27Range = "27.0–27.2"
+    /// 27.3 es la única línea 27.x gateada por build.
+    static let verifiedIOS27BuildGatedRange = "27.3 beta 1"
+
+    /// Builds de 27.3 verificadas en hardware. Un build desconocido se rechaza
+    /// (fail-closed): Apple parcheó la técnica en 27.3 beta 2.
+    static let verifiedIOS27Builds: [String] = [
+        "24C5037i"
+    ]
+
+    // MARK: - Versión, build y hardware
 
     static var iosVersion: OperatingSystemVersion {
         ProcessInfo.processInfo.operatingSystemVersion
@@ -29,7 +61,7 @@ enum SupportPolicy {
         ) != nil
     }
 
-    /// A10 Fusion (iPhone 7 / iPad 6/7): el motor clásico cuelga en iOS 17.
+    /// A10 Fusion (iPhone 7 / iPad 6/7): la cadena kernel cuelga en iOS 17.
     static var isA10Family: Bool {
         var family: Int32 = 0
         var size = MemoryLayout<Int32>.size
@@ -37,41 +69,110 @@ enum SupportPolicy {
         return family == 0x67CEEE93
     }
 
-    /// Backend que corresponde a esta versión de iOS y a esta firma.
+    /// La build pública NO incluye `Engine/Kernel/**` (`project.yml`) y
+    /// `KernelSupport.isKernelBackend` es `false`: sin cadena no se puede
+    /// declarar soportado iOS 17/18.
+    static var kernelAvailableInBuild: Bool {
+        KernelSupport.isKernelBackend
+    }
+
+    // MARK: - Verificadores puros (una sola fuente de verdad)
+
+    /// iOS 17.0–17.7.x (cualquier patch) y 18.0–18.7.1, con kernel.
+    /// A10 + iOS 17 vetado por chip (la cadena cuelga y reinicia).
+    static func supportsKernel(
+        major: Int,
+        minor: Int,
+        patch: Int,
+        isA10: Bool = false
+    ) -> Bool {
+        guard minor >= 0, patch >= 0 else { return false }
+        if isA10 && major == 17 { return false }
+        if major == 17 { return minor <= 7 }
+        if major == 18 { return minor < 7 || (minor == 7 && patch <= 1) }
+        return false
+    }
+
+    /// bad_query: iOS 26.0–26.6.1, exclusivo de esa franja.
+    static func supportsBadQuery(major: Int, minor: Int, patch: Int) -> Bool {
+        guard major == 26, minor >= 0, patch >= 0 else { return false }
+        return minor < 6 || (minor == 6 && patch <= 1)
+    }
+
+    /// worse_query: 26.7–26.7.2; 27.0–27.2 sin mirar patch; 27.3.0 solo con
+    /// build verificada. `build` por defecto vacío = fail-closed.
+    static func supportsWorseQuery(
+        major: Int,
+        minor: Int,
+        patch: Int,
+        build: String = ""
+    ) -> Bool {
+        guard minor >= 0, patch >= 0 else { return false }
+        if major == 26 {
+            return minor == 7 && patch <= 2
+        }
+        if major == 27 {
+            if minor <= 2 { return true }
+            if minor == 3 {
+                return patch == 0 && verifiedIOS27Builds.contains(build)
+            }
+        }
+        return false
+    }
+
+    /// 18.7.2+ parcheó las CVE del chain: no soportado de forma permanente.
+    static func isIOS18KernelPatched(major: Int, minor: Int, patch: Int) -> Bool {
+        guard major == 18 else { return false }
+        if minor > 7 { return true }
+        return minor == 7 && patch >= 2
+    }
+
+    /// Agregado puro: kernel (solo si la build lo incluye) → worse_query
+    /// (exige App Group) → bad_query → nada. Fail-closed.
+    static func isSupported(
+        major: Int,
+        minor: Int,
+        patch: Int,
+        build: String,
+        isA10: Bool = false,
+        appGroupAvailable: Bool
+    ) -> Bool {
+        if kernelAvailableInBuild,
+           supportsKernel(major: major, minor: minor, patch: patch, isA10: isA10) {
+            return true
+        }
+        if supportsWorseQuery(major: major, minor: minor, patch: patch, build: build),
+           appGroupAvailable {
+            return true
+        }
+        if supportsBadQuery(major: major, minor: minor, patch: patch) {
+            return true
+        }
+        return false
+    }
+
+    // MARK: - Gate en runtime
+
+    /// Backend que corresponde a esta versión, build y firma. Orden de 3106:
+    /// kernel → worse_query → bad_query → unsupported.
     static var backendKind: SandboxBackend {
         let version = iosVersion
         let build = iosBuild
-        let group = appGroupAvailable
-        switch version.majorVersion {
-        case 17:
-            // iOS 17.0–17.7.x: cadena kernel (GPL). A10 + iOS 17 vetado.
-            if isA10Family { return .unsupported }
-            return version.minorVersion <= 7 ? .kernel : .unsupported
-        case 18:
-            // 18.0–18.7.1: cadena kernel. 18.7.2+ parchea las CVE del chain.
-            if version.minorVersion < 7 { return .kernel }
-            if version.minorVersion == 7 && version.patchVersion <= 1 { return .kernel }
-            return .unsupported
-        case 26:
-            if version.minorVersion <= 6 { return .badQuery }
-            if version.minorVersion == 7 {
-                if version.patchVersion <= 2 {
-                    return group ? .worseQuery : .unsupported
-                }
-                return .unsupported
-            }
-            return group ? .worseQuery : .unsupported
-        case 27:
-            if version.minorVersion <= 2 {
-                return group ? .worseQuery : .unsupported
-            }
-            if version.minorVersion == 3 && version.patchVersion == 0 && build == "24C5037i" {
-                return group ? .worseQuery : .unsupported
-            }
-            return .unsupported
-        default:
-            return .unsupported
+        let major = version.majorVersion
+        let minor = version.minorVersion
+        let patch = version.patchVersion
+        if kernelAvailableInBuild,
+           supportsKernel(major: major, minor: minor, patch: patch, isA10: isA10Family) {
+            return .kernel
         }
+        if supportsWorseQuery(major: major, minor: minor, patch: patch, build: build),
+           appGroupAvailable {
+            return .worseQuery
+        }
+        if supportsBadQuery(major: major, minor: minor, patch: patch) {
+            return .badQuery
+        }
+        return .unsupported
     }
 
     /// Descripción corta del estado del backend para la UI.
@@ -86,59 +187,107 @@ enum SupportPolicy {
         case .worseQuery:
             return "iOS \(base) · motor B"
         case .unsupported:
-            if isA10Family && version.majorVersion == 17 {
-                return "iOS \(base) · A10 vetado para kernel"
-            }
-            if version.majorVersion == 18 && (version.minorVersion > 7 || (version.minorVersion == 7 && version.patchVersion >= 2)) {
-                return "iOS \(base) · kernel parcheado (un parche de Apple)"
-            }
-            if version.majorVersion >= 28 {
-                return "iOS \(base) no soportado"
-            }
-            if version.majorVersion == 26 || version.majorVersion == 27 {
-                if version.majorVersion == 27 && version.minorVersion >= 3 {
-                    return "iOS \(base) \(iosBuild) · motor B cerrado por Apple"
-                }
-                return "iOS \(base) sin App Group en la firma"
-            }
-            if version.majorVersion == 17 || version.majorVersion == 18 {
-                return "iOS \(base) fuera de rango verificado"
-            }
-            return "iOS \(base) no soportado"
+            return unsupportedDescription(version: version, build: iosBuild)
         }
+    }
+
+    private static func unsupportedDescription(
+        version: OperatingSystemVersion,
+        build: String
+    ) -> String {
+        let base = "\(version.majorVersion).\(version.minorVersion)"
+        let major = version.majorVersion
+        let minor = version.minorVersion
+        let patch = version.patchVersion
+        if isA10Family && major == 17 {
+            return "iOS \(base) · A10 vetado para kernel"
+        }
+        if isIOS18KernelPatched(major: major, minor: minor, patch: patch) {
+            return "iOS \(base) · kernel parcheado (un parche de Apple)"
+        }
+        if major == 17 || major == 18 {
+            let inVersionRange = supportsKernel(major: major, minor: minor, patch: patch)
+            if inVersionRange && !kernelAvailableInBuild {
+                return "iOS \(base) · build sin motor kernel"
+            }
+            return "iOS \(base) fuera de rango verificado"
+        }
+        if major == 27 && minor == 3 {
+            return "iOS \(base) \(build) · motor B cerrado por Apple"
+        }
+        if major == 26 {
+            if minor == 7 { return "iOS \(base) sin App Group en la firma" }
+            if minor == 6 { return "iOS \(base) · 26.6.2+ sin motor" }
+            return "iOS \(base) fuera de rango verificado"
+        }
+        if major == 27 {
+            if minor <= 2 { return "iOS \(base) sin App Group en la firma" }
+            return "iOS \(base) fuera de rango verificado"
+        }
+        return "iOS \(base) no soportado"
     }
 
     /// `nil` cuando el dispositivo está soportado; motivo concreto si no.
     static var rejectionReason: String? {
+        guard !isSupported else { return nil }
         let version = iosVersion
-        switch backendKind {
-        case .kernel, .badQuery, .worseQuery:
-            return nil
-        case .unsupported:
-            if isA10Family && version.majorVersion == 17 {
-                return "A10 + iOS 17 está vetado: el motor clásico cuelga y reinicia el dispositivo. No actualices ni fuerces el modo kernel en este iPhone."
-            }
-            if version.majorVersion == 18 && (version.minorVersion > 7 || (version.minorVersion == 7 && version.patchVersion >= 2)) {
-                return "iOS 18.7.2+ ya no es susceptible: Apple parcheó un parche de Apple y ningún build futuro podrá usar la cadena kernel."
-            }
-            if version.majorVersion == 27 && version.minorVersion >= 3 {
-                return "iOS \(version.majorVersion).\(version.minorVersion) (\(iosBuild)) ya no permite el motor B."
-            }
-            if version.majorVersion == 26 && version.minorVersion >= 7 {
-                return "iOS \(version.majorVersion).\(version.minorVersion) no está verificado o no tiene App Group en la firma."
-            }
-            if version.majorVersion == 17 || version.majorVersion == 18 {
-                return "iOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion) está fuera del rango verificado del motor clásico (17.0–17.7.x y 18.0–18.7.1)."
-            }
-            if version.majorVersion >= 28 {
-                return "iOS \(version.majorVersion) no está soportado por el motor."
-            }
-            return "Sin App Group en la firma: el motor B no puede activarse."
+        let major = version.majorVersion
+        let minor = version.minorVersion
+        let patch = version.patchVersion
+        let build = iosBuild
+
+        if isA10Family && major == 17 {
+            return "A10 + iOS 17 está vetado: el motor clásico cuelga y reinicia el dispositivo. No actualices ni fuerces el modo kernel en este iPhone."
         }
+        if isIOS18KernelPatched(major: major, minor: minor, patch: patch) {
+            return "iOS 18.7.2+ ya no es susceptible: Apple parcheó las vulnerabilidades del motor kernel y ningún build futuro podrá usar esa cadena."
+        }
+        if major == 27 && minor == 3 {
+            let builds = verifiedIOS27Builds.joined(separator: ", ")
+            let current = build.isEmpty ? "desconocido" : build
+            return "iOS 27.3 ya no permite el motor B salvo en los builds verificados (\(builds)). Este build es \(current)."
+        }
+        if major == 17 || major == 18 {
+            let inVersionRange = supportsKernel(major: major, minor: minor, patch: patch)
+            if inVersionRange && !kernelAvailableInBuild {
+                return "iOS \(major).\(minor).\(patch): esta build no incluye el motor kernel (iOS 17/18 requieren la build privada). En iOS 26+ la app funciona sin kernel."
+            }
+            return "iOS \(major).\(minor).\(patch) está fuera del rango verificado del motor clásico (17.0–17.7.x y 18.0–18.7.1)."
+        }
+        if major == 26 {
+            if minor == 7 {
+                return "iOS 26.7–26.7.2 necesita el App Group en la firma; esta instalación no lo tiene. Firma con un perfil que incluya App Group."
+            }
+            if minor == 6 && patch > 1 {
+                return "iOS 26.6.2–26.6.x no tiene motor: bad_query solo cubre 26.0–26.6.1 y worse_query empieza en 26.7. No se puede inyectar en esta versión."
+            }
+            if minor > 7 {
+                return "iOS 26.7.3+ ya no permite el motor B (Apple parcheó la técnica)."
+            }
+            return "iOS \(major).\(minor).\(patch) está fuera del rango verificado (26.0–26.6.1 y 26.7–26.7.2)."
+        }
+        if major == 27 {
+            if minor <= 2 {
+                return "iOS 27.0–27.2 necesita el App Group en la firma; esta instalación no lo tiene. Firma con un perfil que incluya App Group."
+            }
+            let patchText = patch == 0 ? "" : ".\(patch)"
+            return "iOS \(major).\(minor)\(patchText) está fuera del rango verificado del motor B."
+        }
+        if major >= 28 {
+            return "iOS \(major) no está soportado por el motor."
+        }
+        return "iOS \(major).\(minor).\(patch) no está soportado por el motor."
     }
 
     static var isSupported: Bool {
-        rejectionReason == nil
+        Self.isSupported(
+            major: iosVersion.majorVersion,
+            minor: iosVersion.minorVersion,
+            patch: iosVersion.patchVersion,
+            build: iosBuild,
+            isA10: isA10Family,
+            appGroupAvailable: appGroupAvailable
+        )
     }
 
     // MARK: - Sonda con caché
@@ -158,9 +307,12 @@ enum SupportPolicy {
         return result
     }
 
+    /// Invalida la sonda y la caché C de worse_query (mapa path↔identifier y
+    /// tokens): si no, tras reparar se seguiría sirviendo estado obsoleto.
     static func invalidateProbe() {
         probeCacheDate = .distantPast
         probeCacheResult = false
+        ExploitSupport.invalidateWorseQueryCaches()
     }
 
     // MARK: - Reparación de la caché de acceso (worse_query)
@@ -173,7 +325,8 @@ enum SupportPolicy {
         handle == -5
     }
 
-    /// Repara el swap de Caches (con throttle de 60 s) e invalida la sonda.
+    /// Repara el swap de Caches (con throttle de 60 s), invalida la sonda y la
+    /// caché C. Devuelve `true` si se reparó (el llamador debe reintentar).
     @discardableResult
     static func repairAccessCacheIfNeeded() -> Bool {
         guard backendKind == .worseQuery else { return false }
@@ -182,7 +335,10 @@ enum SupportPolicy {
         invalidateProbe()
         ContainerResolver.invalidate(bundleID: nil)
         let repaired = worse_query_reset_access_cache()
-        if repaired { ExploitSupport.prepare() }
+        if repaired {
+            ExploitSupport.invalidateWorseQueryCaches()
+            ExploitSupport.prepare()
+        }
         return repaired
     }
 
@@ -196,21 +352,52 @@ enum SupportPolicy {
             return ExploitSupport.probe()
         }
         let repaired = worse_query_reset_access_cache()
+        ExploitSupport.invalidateWorseQueryCaches()
         ExploitSupport.prepare()
         return repaired
     }
 
     /// Matriz de versiones verificadas para mostrar en Ajustes/Dispositivo.
+    /// Los `supported` se derivan de los mismos predicados del gate.
     static var verifiedRanges: [(label: String, supported: Bool)] {
         [
-            ("iOS 17 · 17.0–17.7.x · kernel", true),
-            ("iOS 18 · 18.0–18.7.1 · kernel", true),
-            ("iOS 18.7.2+ · kernel parcheado (un parche de Apple)", false),
-            ("iOS 26 · 26.0–26.6.1 · motor A", true),
-            ("iOS 26.7 – 26.7.2 · motor B + App Group", true),
-            ("iOS 27 · 27.0–27.2 · motor B + App Group", true),
-            ("iOS 27.3 beta 1 (24C5037i)", true),
-            ("iOS 27.3 beta 2+ / 27.4+ · sin acceso", false)
+            (
+                "iOS 17 · \(verifiedIOS17Range) · kernel",
+                kernelAvailableInBuild && supportsKernel(major: 17, minor: 7, patch: 9)
+            ),
+            (
+                "iOS 18 · \(verifiedIOS18Range) · kernel",
+                kernelAvailableInBuild && supportsKernel(major: 18, minor: 7, patch: 1)
+            ),
+            (
+                "iOS \(ios18KernelPatchedAt)+ · kernel parcheado (un parche de Apple)",
+                !supportsKernel(major: 18, minor: 7, patch: 2)
+            ),
+            (
+                "iOS 26 · \(verifiedIOS26BadQueryRange) · motor A",
+                supportsBadQuery(major: 26, minor: 6, patch: 1)
+            ),
+            (
+                "iOS \(verifiedIOS26WorseQueryRange) · motor B + App Group",
+                supportsWorseQuery(major: 26, minor: 7, patch: 2)
+            ),
+            (
+                "iOS \(verifiedIOS27Range) · motor B + App Group",
+                supportsWorseQuery(major: 27, minor: 2, patch: 9)
+            ),
+            (
+                "iOS \(verifiedIOS27BuildGatedRange) (\(verifiedIOS27Builds.joined(separator: ", ")))",
+                supportsWorseQuery(
+                    major: 27,
+                    minor: 3,
+                    patch: 0,
+                    build: verifiedIOS27Builds.first ?? ""
+                )
+            ),
+            (
+                "iOS 27.3 beta 2+ / 27.4+ · sin acceso",
+                !supportsWorseQuery(major: 27, minor: 3, patch: 0, build: "24C5049d")
+            )
         ]
     }
 

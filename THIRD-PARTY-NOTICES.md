@@ -1,6 +1,7 @@
 # Avisos de terceros
 
 ## OYE SIRI
+
 Copyright (C) 2026 hypersex882. Todos los derechos reservados salvo las
 partes indicadas abajo.
 
@@ -26,7 +27,12 @@ Los archivos derivados son:
 - `Sources/Engine/ExploitSupport.swift`
 - `Sources/Engine/ContainerResolver.swift`
 - `Sources/Engine/PatchEngine.swift`
+- `Sources/Engine/SafeFileWriter.swift` (escritor in-place verificado, derivado de `VerifiedFileWriter`/`writeDataInPlace`)
+- `Sources/Engine/EngineTargetValidator.swift` (validación de symlinks e intermedios, derivada de `validateFileTarget`/`validateDirectoryTarget`)
 - `Sources/Engine/SupportPolicy.swift` (rangos y gate de compatibilidad, sonda y reparación de la caché de acceso)
+- `Sources/Engine/GrantRetry.swift` (reintentos de grant y `withGrant`, derivados de `SandboxAccess`/`GrantRetry`)
+- `Sources/Engine/FileReplace/FileReplaceService.swift` (reemplazo manual con backup, log y presets, derivado de `FileReplaceService`)
+- `Sources/Features/Files/FileReplaceView.swift` (interfaz del reemplazo manual, reimplementada sobre SwiftUI)
 - `Sources/Funciones/` (hub de herramientas: reimplementación propia de la superficie funcional de 3106 — archivos, limpiador, copias, paquetes, diagnóstico y transferencia Wi-Fi)
 
 ### Cadena kernel iOS 17 / 18 (GPL-3.0)

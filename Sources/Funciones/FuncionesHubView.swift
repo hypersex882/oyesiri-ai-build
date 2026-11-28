@@ -6,13 +6,14 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case diagnostico
     case limpiador
     case paquetes
+    case fileReplace
 
     var id: String { rawValue }
 }
 
 /// Pestaña «Funciones»: herramientas reales sobre el motor de JARVIS.
-/// Se ha dejado solo lo útil y seguro: estado del dispositivo, diagnóstico del
-/// motor, limpiador de caché y paquetes `.3106`.
+/// Se ha dejado solo lo útil: estado del dispositivo, diagnóstico del motor,
+/// limpiador de caché, paquetes `.3106` y reemplazo manual de archivos.
 struct FuncionesHubView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
@@ -32,6 +33,8 @@ struct FuncionesHubView: View {
                 gridSystem
                 SectionLabel(text: "HERRAMIENTAS")
                 gridTools
+                SectionLabel(text: "ARCHIVOS")
+                fileReplaceTile
                 noteCard
                 footer
             }
@@ -49,6 +52,7 @@ struct FuncionesHubView: View {
             case .diagnostico: DiagnosticoView()
             case .limpiador: LimpiadorView()
             case .paquetes: PaquetesView()
+            case .fileReplace: FileReplaceView()
             }
         }
         .task {
@@ -193,6 +197,19 @@ struct FuncionesHubView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Herramienta de reemplazo manual: escribe en el contenedor de la app solo
+    /// cuando el usuario lo confirma, con copia verificada del original.
+    private var fileReplaceTile: some View {
+        tileButton(
+            route: .fileReplace,
+            icon: "doc.badge.arrow.up",
+            title: "Reemplazo de archivos",
+            subtitle: "Copia, reemplaza y restaura",
+            tint: Tokens.color(hex: 0x5B8DEF)
+        )
+        .frame(maxWidth: .infinity)
+    }
+
     private func tileButton(
         route destino: FuncionesRoute,
         icon: String,
@@ -216,7 +233,7 @@ struct FuncionesHubView: View {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Tokens.success)
-            Text("Nada se escribe en el juego desde esta pestaña. La escritura solo ocurre al pulsar ACTIVAR en Aim o Holo, con preparación previa y copia de los originales.")
+            Text("Esta pestaña escribe solo cuando tú lo confirmas: «Paquetes .3106» aplica parches con copia de los originales y «Reemplazo de archivos» puede guardar una copia verificada del original (recomendado) antes de tocar un contenedor. Los parches del juego también se activan en Aim o Holo.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

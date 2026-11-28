@@ -76,6 +76,10 @@ final class AppState: ObservableObject {
     private var prepareQueued = false
     private var prepareBlockedUntil: Date = .distantPast
 
+    /// A-3: DESACTIVAR falló por destinos cambiados (o la sesión quedó a medias).
+    /// Habilita el botón «Forzar desactivación» en Aim sin ir a Diagnóstico.
+    @Published private(set) var forceDeactivateAvailable: Bool = false
+
     // MARK: - Seguridad (anti-tamper)
 
     /// La parada dura solo se programa una vez por proceso.
@@ -173,8 +177,21 @@ final class AppState: ObservableObject {
         refreshKernelState()
         if !isDemoSession {
             ExploitSupport.prepare()
-            Task.detached(priority: .utility) {
-                _ = SandboxPatchEngine.shared.recoverIfNeeded()
+            // Recuperación de una sesión de parches anterior (crash-safe): se
+            // ejecuta fuera del hilo principal y, si deja informe, se propaga
+            // al log y a un aviso (antes el resultado se descartaba en silencio).
+            Task { @MainActor [weak self] in
+                _ = await Task.detached(priority: .utility) { () -> Bool in
+                    SandboxPatchEngine.shared.recoverIfNeeded()
+                }.value
+                guard let self else { return }
+                // M-4: el estado de Aim se reconstruye del journal real (si la
+                // recuperación falló, la sesión sigue viva y hay que verlo).
+                self.refreshPatchEngineStateFromJournal()
+                if let report = SandboxPatchEngine.shared.lastRecoveryReport {
+                    self.appendLog("Motor: \(report)", kind: .warning)
+                    self.showToast(report, style: .info)
+                }
             }
         }
         // Se adjunta al final: todos los campos ya están inicializados y un
@@ -903,6 +920,9 @@ final class AppState: ObservableObject {
             return
         }
         guard !isDemoSession, remoteSession != nil else { return }
+        // M-4/M-11: si Paquetes u otra pantalla cambió el journal, Aim se alinea
+        // antes de decidir si hay que preparar.
+        refreshPatchEngineStateFromJournal()
         // Preparar es una acción automática de fondo: se bloquea si hay tamper
         // pero NO cuenta como intento del usuario.
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
@@ -966,6 +986,14 @@ final class AppState: ObservableObject {
             activationState = .unsupported(engineUnavailableMessage)
             return
         }
+        // B-1: si hay una sesión activa/a medias no tiene sentido pedir otro
+        // paquete al servidor: se falla rápido y se ofrece desactivar.
+        if SandboxPatchEngine.shared.isActive {
+            activationState = .failed(
+                "Hay parches activos de una sesión anterior. Desactívalos (o pulsa «Forzar desactivación») antes de preparar otro paquete."
+            )
+            return
+        }
         guard !requiresKernelUnlock else {
             activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. El motor clásico tarda 10–30 s y hay que hacerlo una vez por lanzamiento.")
             return
@@ -1014,9 +1042,6 @@ final class AppState: ObservableObject {
             }
             let packages = try await Task.detached(priority: .userInitiated) { () throws -> [PreparedPatchPackage] in
                 var prepared: [PreparedPatchPackage] = []
-                if SandboxPatchEngine.shared.hasJournal, !SandboxPatchEngine.shared.isActive {
-                    SandboxPatchEngine.shared.discardPrepared()
-                }
                 for remote in remotePackages {
                     let decoded = try PatchPackageCodec.decode(remote.data, password: nil)
                     guard !decoded.project.rules.isEmpty else {
@@ -1030,7 +1055,17 @@ final class AppState: ObservableObject {
                         )
                     )
                 }
-                try SandboxPatchEngine.shared.prepare(packages: prepared)
+                let engine = SandboxPatchEngine.shared
+                if engine.hasJournal, !engine.isActive {
+                    // B-1: una preparación sin escrituras se puede descartar; si
+                    // no fuera seguro, `reprepare` la reintenta/decide.
+                    _ = engine.discardPrepared()
+                }
+                if engine.hasJournal, !engine.isActive {
+                    try engine.reprepare(packages: prepared)
+                } else {
+                    try engine.prepare(packages: prepared)
+                }
                 return prepared
             }.value
 
@@ -1067,8 +1102,11 @@ final class AppState: ObservableObject {
             self.activationState = .failed(message)
             self.aimSync = .failed(message)
             self.holoSync = .failed(message)
+            self.appendLog("Preparación fallida: \(message)", kind: .warning)
             Task.detached(priority: .utility) {
-                SandboxPatchEngine.shared.discardPrepared()
+                // Solo limpia si es demostrablemente seguro; si hay escrituras,
+                // `discardPrepared` se niega y deja el journal intacto (B-1).
+                _ = SandboxPatchEngine.shared.discardPrepared()
             }
         }
     }
@@ -1080,6 +1118,8 @@ final class AppState: ObservableObject {
             return
         }
         guard !activationState.isBusy, activationState != .active else { return }
+        // M-4/M-11: alinea Aim con el journal real antes de decidir.
+        refreshPatchEngineStateFromJournal()
         guard !isDemoSession, remoteSession != nil else {
             activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
             return
@@ -1135,27 +1175,109 @@ final class AppState: ObservableObject {
                 self.appendLog("Parches aplicados en el juego", kind: .success)
                 self.showToast("ACTIVO · entra al juego", style: .success)
             } catch {
+                if let engineError = error as? PatchEngineError,
+                   case .targetChanged = engineError {
+                    // B-1/P1-6: el juego cambió un archivo entre preparar y
+                    // activar. En vez de dejar al usuario en un bucle, se
+                    // re-prepara automáticamente con el estado actual como
+                    // nuevo original (y se le dice con honestidad).
+                    await self.reprepareAfterDrift(packages: packages)
+                    return
+                }
                 let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo aplicar el parche."
                 self.activationState = .failed(message)
                 self.appendLog("Falló la activación: \(message)", kind: .warning)
+                // Si el journal quedó con escrituras (applying/active), se
+                // ofrece la desactivación forzada desde Aim (A-3).
+                if SandboxPatchEngine.shared.isActive {
+                    self.forceDeactivateAvailable = true
+                }
             }
+        }
+    }
+
+    /// B-1/P1-6: re-prepara tras un drift y deja el paquete listo para ACTIVAR.
+    private func reprepareAfterDrift(packages: [PreparedPatchPackage]) async {
+        let key = preparedConfigKey ?? activationConfigKey
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try SandboxPatchEngine.shared.reprepare(packages: packages)
+            }.value
+            preparedPackages = packages
+            preparedConfigKey = key
+            activationState = .ready
+            let message = "El juego modificó un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
+            appendLog(message, kind: .warning)
+            showToast("Re-preparado con el estado actual · pulsa ACTIVAR", style: .info)
+            if preparedConfigKey != activationConfigKey {
+                scheduleActivationPrepare()
+            }
+        } catch {
+            let detail = (error as? LocalizedError)?.errorDescription ?? "No se pudo re-preparar."
+            activationState = .failed(detail)
+            appendLog("Re-preparación fallida: \(detail)", kind: .warning)
+            showToast("No se pudo re-preparar · revisa Diagnóstico", style: .error)
         }
     }
 
     /// Descarta el paquete PREPARADO sin tocar el juego.
     /// No es DESACTIVAR: no hay nada escrito que restaurar.
+    ///
+    /// A-3: el aviso de éxito solo se muestra si el motor confirma el descarte;
+    /// si se niega (indicios de escritura) se avisa y se conserva el estado.
     func discardPreparation() {
         guard activationState.isReady, !activationState.isBusy else { return }
         prepareTask?.cancel()
         prepareTask = nil
-        Task.detached(priority: .utility) {
-            SandboxPatchEngine.shared.discardPrepared()
+        Task { @MainActor [weak self] in
+            let discarded = await Task.detached(priority: .utility) { () -> Bool in
+                SandboxPatchEngine.shared.discardPrepared()
+            }.value
+            guard let self else { return }
+            if discarded {
+                self.preparedPackages = []
+                self.preparedConfigKey = nil
+                self.activationState = .inactive
+                self.appendLog("Preparación descartada · nada escrito en el juego", kind: .info)
+                self.showToast("Preparación descartada · nada escrito en el juego", style: .info)
+            } else {
+                let report = SandboxPatchEngine.shared.lastRecoveryReport
+                    ?? "El motor no pudo descartar la preparación."
+                self.activationState = .failed(report)
+                self.appendLog("No se descartó la preparación: \(report)", kind: .warning)
+                self.showToast("No se descartó la preparación · revisa Diagnóstico", style: .error)
+            }
         }
-        preparedPackages = []
-        preparedConfigKey = nil
-        activationState = .inactive
-        appendLog("Preparación descartada · nada escrito en el juego", kind: .info)
-        showToast("Preparación descartada · nada escrito en el juego", style: .info)
+    }
+
+    /// M-4/M-11: alinea `activationState` y los paquetes en memoria con el
+    /// journal real del motor. Se llama al arrancar (tras recoverIfNeeded),
+    /// al preparar/activar y después de operar desde Funciones → Paquetes.
+    func refreshPatchEngineStateFromJournal() {
+        let engine = SandboxPatchEngine.shared
+        if engine.hasJournal {
+            if engine.isActive {
+                if !activationState.isBusy, activationState != .active {
+                    activationState = .active
+                }
+            } else if !activationState.isBusy, !activationState.isReady {
+                activationState = .failed(
+                    engine.lastRecoveryReport
+                        ?? "Hay una sesión de parches pendiente. Revisa Funciones → Diagnóstico."
+                )
+            }
+        } else {
+            if !preparedPackages.isEmpty || preparedConfigKey != nil {
+                preparedPackages = []
+                preparedConfigKey = nil
+                if activationState.isReady || activationState == .active {
+                    activationState = .inactive
+                }
+            } else if activationState == .active || activationState.isReady {
+                activationState = .inactive
+            }
+            forceDeactivateAvailable = false
+        }
     }
 
     // MARK: - Kernel (iOS 17 / 18.0–18.7.1)
@@ -1234,6 +1356,10 @@ final class AppState: ObservableObject {
     }
 
     /// DESACTIVAR: restaura los originales y borra backups/journal.
+    ///
+    /// Fail-closed: si algún archivo del juego cambió después de aplicar el
+    /// parche, `restore()` lanza `restoreTargetsChanged` y NO toca nada. En ese
+    /// caso se ofrece `forceDeactivatePatches()` (pierde esos cambios externos).
     func deactivatePatches() {
         guard !activationState.isBusy else { return }
         if activationState == .inactive { return }
@@ -1253,19 +1379,71 @@ final class AppState: ObservableObject {
                 try await Task.detached(priority: .userInitiated) {
                     try SandboxPatchEngine.shared.restore()
                 }.value
-                self.preparedPackages = []
-                self.preparedConfigKey = nil
-                self.activationState = .inactive
-                if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { self.appendLog("Audio desactivar: \(audioError)", kind: .warning) }
-                ConfirmationVoice.shared.speak("Parches desactivados", voiceActive: voiceEnabled)
-                self.appendLog("Original restaurado y verificado", kind: .success)
-                self.showToast("Desactivado · juego original", style: .info)
+                self.applyDeactivateSuccess()
             } catch {
-                let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo restaurar."
-                self.activationState = .failed(message)
-                self.appendLog("Falló la restauración: \(message)", kind: .warning)
+                self.handleDeactivateFailure(error)
             }
         }
+    }
+
+    /// DESACTIVAR forzado: restaura aunque el destino haya cambiado (pierde los
+    /// cambios externos del juego). Solo tras el aviso de destinos cambiados.
+    /// A-3: también se ofrece cuando la sesión quedó a medias (applying).
+    func forceDeactivatePatches() {
+        guard !activationState.isBusy else { return }
+        guard SandboxPatchEngine.shared.hasJournal else {
+            activationState = .inactive
+            forceDeactivateAvailable = false
+            return
+        }
+        activationState = .deactivating
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let bgTask = self.beginPatchBackgroundTask("JarvisDesactivarForzado")
+            defer { self.endPatchBackgroundTask(bgTask) }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try SandboxPatchEngine.shared.restore(allowChangedTargets: true)
+                }.value
+                self.appendLog("Restauración forzada: se descartaron cambios del juego en los archivos parcheados", kind: .warning)
+                self.applyDeactivateSuccess()
+            } catch {
+                self.handleDeactivateFailure(error)
+            }
+        }
+    }
+
+    /// Camino de éxito común de DESACTIVAR / restauración forzada.
+    private func applyDeactivateSuccess() {
+        preparedPackages = []
+        preparedConfigKey = nil
+        activationState = .inactive
+        forceDeactivateAvailable = false
+        if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { appendLog("Audio desactivar: \(audioError)", kind: .warning) }
+        ConfirmationVoice.shared.speak("Parches desactivados", voiceActive: voiceEnabled)
+        appendLog("Original restaurado y verificado", kind: .success)
+        showToast("Desactivado · juego original", style: .info)
+    }
+
+    /// Mensaje claro para destinos cambiados; el resto de errores, tal cual.
+    /// En todos los casos con journal vivo se habilita «Forzar desactivación»
+    /// en Aim (A-3), sin obligar a ir a Funciones → Diagnóstico.
+    private func handleDeactivateFailure(_ error: Error) {
+        if let engineError = error as? PatchEngineError,
+           case .restoreTargetsChanged(let paths) = engineError {
+            let preview = paths.prefix(3).joined(separator: ", ")
+            let message = "Algunos archivos del juego cambiaron tras aplicar el parche (\(preview)). No se ha tocado nada; pulsa «Forzar desactivación» si aceptas perder esos cambios."
+            activationState = .failed(message)
+            forceDeactivateAvailable = SandboxPatchEngine.shared.hasJournal
+            appendLog("Restauración bloqueada: \(paths.count) archivo(s) cambiados", kind: .warning)
+            showToast("Archivos cambiados · pulsa Forzar desactivación", style: .error)
+            return
+        }
+        let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo restaurar."
+        activationState = .failed(message)
+        forceDeactivateAvailable = SandboxPatchEngine.shared.hasJournal
+        appendLog("Falló la restauración: \(message)", kind: .warning)
+        showToast("No se pudo restaurar · revisa Diagnóstico", style: .error)
     }
 
     /// Reintenta abrir la sesión del Estudio con la clave que el usuario acaba

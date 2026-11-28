@@ -1,4 +1,4 @@
-﻿import SwiftUI
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// Paquetes `.3106`: importa, aplica con la copia de seguridad del motor y
@@ -136,7 +136,9 @@ struct PaquetesView: View {
         let sessionState = engine.patchSessionState
         if sessionState.hasPrefix("Activo") { return ("Activo", .ok) }
         if sessionState.hasPrefix("Preparado") { return ("Preparado", .warn) }
-        return ("Limpio", .off)
+        if sessionState == "Limpio" { return ("Limpio", .off) }
+        // M-4: journal corrupto o sesión a medias → no se puede llamar "Limpio".
+        return ("Revisar", .bad)
     }
 
     private var sessionExplanation: String {
@@ -146,6 +148,9 @@ struct PaquetesView: View {
         }
         if sessionState.hasPrefix("Preparado") {
             return "El motor preparÃ³ los archivos y guardÃ³ los originales, pero todavÃ­a no ha escrito nada en el juego."
+        }
+        if sessionState != "Limpio" {
+            return "El motor tiene una sesión de parches pendiente (\(sessionState)). Abre Diagnóstico para restaurar, forzar la restauración o archivar el registro del motor; no se ha borrado ninguna copia."
         }
         return "No hay ninguna sesiÃ³n de parches abierta. Aplica un paquete para que el motor prepare los archivos y respalde los originales."
     }
@@ -275,6 +280,7 @@ struct PaquetesView: View {
         case apply(LocalPackage)
         case delete(LocalPackage)
         case restore
+        case forceRestore([String])
         case discard
 
         var id: String {
@@ -282,6 +288,7 @@ struct PaquetesView: View {
             case .apply(let package): return "apply-\(package.id)"
             case .delete(let package): return "delete-\(package.id)"
             case .restore: return "restore"
+            case .forceRestore: return "force-restore"
             case .discard: return "discard"
             }
         }
@@ -297,6 +304,7 @@ struct PaquetesView: View {
         case .some(.apply(_)): return "Â¿Aplicar el paquete?"
         case .some(.delete(_)): return "Â¿Eliminar el paquete?"
         case .some(.restore): return "Â¿Restaurar los originales?"
+        case .some(.forceRestore): return "Â¿Restaurar de todos modos?"
         case .some(.discard): return "Â¿Descartar la preparaciÃ³n?"
         case .none: return "Confirmar acciÃ³n"
         }
@@ -313,6 +321,9 @@ struct PaquetesView: View {
             return "Se borrarÃ¡ Â«\(package.name)Â» de la carpeta de paquetes. No cambia nada del juego."
         case .some(.restore):
             return "Se devolverÃ¡n los archivos originales guardados por la Ãºltima sesiÃ³n de parches. El juego volverÃ¡ a su estado sin parches."
+        case .some(.forceRestore(let paths)):
+            let preview = paths.prefix(4).joined(separator: ", ")
+            return "Estos archivos del juego cambiaron despuÃ©s del parche: \(preview). Se restaurarÃ¡n los originales de todas formas y se perderÃ¡n esos cambios. El estado actual queda guardado en la carpeta de recuperaciÃ³n del motor."
         case .some(.discard):
             return "Se descartarÃ¡ la preparaciÃ³n actual y sus originales respaldados. No se ha escrito nada en el juego."
         case .none:
@@ -347,6 +358,14 @@ struct PaquetesView: View {
                 pending = nil
                 runRestore()
             }
+        case .some(.forceRestore):
+            Button("Cancelar", role: .cancel) {
+                pending = nil
+            }
+            Button("Restaurar de todos modos", role: .destructive) {
+                pending = nil
+                runForceRestore()
+            }
         case .some(.discard):
             Button("Cancelar", role: .cancel) {
                 pending = nil
@@ -367,6 +386,8 @@ struct PaquetesView: View {
     private func runApply(_ package: LocalPackage) {
         Task { @MainActor in
             let error = await engine.applyPackage(package)
+            // M-11: mantiene el estado de Aim coherente con lo hecho en Paquetes.
+            state.refreshPatchEngineStateFromJournal()
             if let error {
                 actionError = error
                 state.showToast("No se pudo aplicar el paquete", style: .error)
@@ -377,16 +398,41 @@ struct PaquetesView: View {
         }
     }
 
+    /// Restaurar: primero se inspecciona el estado real. Si el juego modificó
+    /// los archivos parcheados, el motor falla cerrado y se pide confirmación
+    /// destructiva («Restaurar de todos modos»).
     private func runRestore() {
         Task { @MainActor in
-            let error = await engine.restorePackageSession()
-            if let error {
-                actionError = error
-                state.showToast("No se pudo restaurar", style: .error)
-            } else {
-                actionError = nil
-                state.showToast("Originales restaurados", style: .success)
+            let inspection = await engine.inspectPatchRestore()
+            if let inspection, !inspection.changedTargets.isEmpty {
+                // Se espera al cierre del diálogo anterior antes de presentar el
+                // aviso destructivo (SwiftUI no encola dos presentaciones).
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                pending = .forceRestore(inspection.changedTargets.map(\.displayPath))
+                showConfirmation = true
+                return
             }
+            await performRestore(allowChangedTargets: false)
+        }
+    }
+
+    /// Restauración forzada: pierde los cambios externos del juego, como en 3106.
+    private func runForceRestore() {
+        Task { @MainActor in
+            await performRestore(allowChangedTargets: true)
+        }
+    }
+
+    private func performRestore(allowChangedTargets: Bool) async {
+        let error = await engine.restorePackageSession(allowChangedTargets: allowChangedTargets)
+        // M-11: Aim debe ver el cambio de sesión hecho desde Paquetes.
+        state.refreshPatchEngineStateFromJournal()
+        if let error {
+            actionError = error
+            state.showToast("No se pudo restaurar", style: .error)
+        } else {
+            actionError = nil
+            state.showToast("Originales restaurados", style: .success)
         }
     }
 
@@ -396,10 +442,19 @@ struct PaquetesView: View {
         state.showToast("Paquete eliminado", style: .info)
     }
 
+    /// A-3: «Descartar» solo avisa de éxito si el motor lo confirmó.
     private func runDiscard() {
-        engine.discardPatchSession()
-        actionError = nil
-        state.showToast("PreparaciÃ³n descartada", style: .info)
+        Task { @MainActor in
+            let error = await engine.discardPatchSession()
+            state.refreshPatchEngineStateFromJournal()
+            if let error {
+                actionError = error
+                state.showToast("No se descartó la preparación", style: .error)
+            } else {
+                actionError = nil
+                state.showToast("Preparación descartada", style: .info)
+            }
+        }
     }
 
     private func importPackage(_ result: Result<URL, Error>) {

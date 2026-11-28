@@ -964,10 +964,21 @@ final class FuncionesEngine: ObservableObject {
         reloadPackages()
     }
 
+    /// Estado real del motor (M-4): incluye «recuperación pendiente» y registro
+    /// dañado en vez de asumir «Preparado»/«Activo».
     var patchSessionState: String {
-        let engine = SandboxPatchEngine.shared
-        guard engine.hasJournal else { return "Limpio" }
-        return engine.isActive ? "Activo (escrito en el juego)" : "Preparado (sin escribir)"
+        SandboxPatchEngine.shared.statusSummary
+    }
+
+    /// `true` si el motor tiene un journal (sesión preparada, activa o a medias).
+    /// La UI de Diagnóstico lo usa para ofrecer «Forzar restauración».
+    var hasPatchSession: Bool {
+        SandboxPatchEngine.shared.hasJournal
+    }
+
+    /// Informe de la última recuperación automática del motor (si lo hubo).
+    var patchRecoveryReport: String? {
+        SandboxPatchEngine.shared.lastRecoveryReport
     }
 
     /// Aplica un paquete importado con el motor real (backup + verificación).
@@ -1002,14 +1013,29 @@ final class FuncionesEngine: ObservableObject {
     }
 
     /// Restaura los originales de la sesión de parches activa.
+    ///
+    /// Fail-closed: si algún destino cambió tras aplicar el parche, el motor
+    /// lanza `restoreTargetsChanged` y no toca nada. La UI consulta antes
+    /// `inspectPatchRestore()` y ofrece «Restaurar de todos modos».
     func restorePackageSession() async -> String? {
+        await restorePackageSession(allowChangedTargets: false)
+    }
+
+    /// `allowChangedTargets: true` restaura igualmente (pierde los cambios
+    /// externos del juego en los archivos parcheados).
+    func restorePackageSession(allowChangedTargets: Bool) async -> String? {
         guard !isWorkingPackage else { return "Hay una operación en curso." }
         isWorkingPackage = true
-        packageStatus = "Restaurando originales…"
+        packageStatus = allowChangedTargets ? "Restaurando (forzado)…" : "Restaurando originales…"
         let result = await Task.detached(priority: .userInitiated) { () -> String? in
             do {
-                try SandboxPatchEngine.shared.restore()
+                try SandboxPatchEngine.shared.restore(allowChangedTargets: allowChangedTargets)
                 return nil
+            } catch let engineError as PatchEngineError {
+                if case .restoreTargetsChanged(let paths) = engineError {
+                    return "Destinos cambiados: " + paths.prefix(5).joined(separator: ", ")
+                }
+                return engineError.errorDescription ?? "No se pudo restaurar."
             } catch {
                 return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
@@ -1019,9 +1045,55 @@ final class FuncionesEngine: ObservableObject {
         return result
     }
 
-    func discardPatchSession() {
-        SandboxPatchEngine.shared.discardPrepared()
-        packageStatus = "Sesión descartada"
+    /// Inspecciona la restauración sin tocar el juego: lista los destinos
+    /// cambiados o ausentes. Devuelve `nil` si no se pudo inspeccionar.
+    func inspectPatchRestore() async -> PatchRestoreInspection? {
+        await Task.detached(priority: .userInitiated) { () -> PatchRestoreInspection? in
+            try? SandboxPatchEngine.shared.inspectRestore()
+        }.value
+    }
+
+    /// Restauración forzada desde Diagnóstico: recupera los originales aunque
+    /// el juego haya modificado los archivos parcheados.
+    func forceRestorePackageSession() async -> String? {
+        await restorePackageSession(allowChangedTargets: true)
+    }
+
+    /// Descarta una preparación sin escrituras. Devuelve `nil` si se descartó;
+    /// si el motor se negó (hay indicios de escritura), devuelve el motivo para
+    /// que la UI avise en vez de mentir con «Preparación descartada» (A-3).
+    func discardPatchSession() async -> String? {
+        let discarded = await Task.detached(priority: .userInitiated) { () -> Bool in
+            SandboxPatchEngine.shared.discardPrepared()
+        }.value
+        if discarded {
+            packageStatus = "Sesión descartada"
+            return nil
+        }
+        let report = SandboxPatchEngine.shared.lastRecoveryReport
+            ?? "El motor no pudo descartar la preparación."
+        packageStatus = "No se descartó: \(report)"
+        return report
+    }
+
+    /// A-4: archiva el registro del motor (journal + backups) en
+    /// `OyeSiriEngine/Archived/<ts>/` **sin borrar nada**. Es la salida de
+    /// emergencia cuando restore no puede completar. Devuelve `nil` si archivó.
+    func archivePatchJournal() async -> String? {
+        let report = await Task.detached(priority: .userInitiated) { () -> String? in
+            SandboxPatchEngine.shared.archiveJournalForRecovery()
+            if SandboxPatchEngine.shared.hasJournal {
+                return SandboxPatchEngine.shared.lastRecoveryReport
+                    ?? "No se pudo archivar el registro del motor."
+            }
+            return nil
+        }.value
+        if let report {
+            packageStatus = "Archivado fallido: \(report)"
+            return report
+        }
+        packageStatus = "Registro del motor archivado (no se borró nada)"
+        return nil
     }
 
     // MARK: - Diagnóstico
@@ -1062,6 +1134,9 @@ final class FuncionesEngine: ObservableObject {
                 )
             }
             if probe && mapCount > 0 { notes.append("Acceso y mapa de contenedores correctos.") }
+            if let recovery = engine.lastRecoveryReport {
+                notes.append("Recuperación: " + recovery)
+            }
             return SandboxReport(
                 generatedAt: Date(),
                 backend: ExploitSupport.backend.displayName,
@@ -1082,16 +1157,12 @@ final class FuncionesEngine: ObservableObject {
     }
 
     /// Repara la caché de acceso de worse_query y vuelve a sondear.
+    /// Delegado en `SupportPolicy` para que la reparación invalide también la
+    /// caché C (tokens + mapa de contenedores), no solo el swap.
     func resetAccessCache() -> Bool {
-        ContainerResolver.invalidate(bundleID: nil)
-        if ExploitSupport.backend == .worseQuery {
-            let repaired = worse_query_reset_access_cache()
-            ExploitSupport.prepare()
-            refreshAssessment()
-            return repaired
-        }
+        let repaired = SupportPolicy.resetAccessCache()
         refreshAssessment()
-        return ExploitSupport.probe()
+        return repaired
     }
 
     // MARK: - Transferencia Wi-Fi

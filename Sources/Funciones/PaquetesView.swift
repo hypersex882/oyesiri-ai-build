@@ -1,0 +1,418 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Paquetes `.3106`: importa, aplica con la copia de seguridad del motor y
+/// restaura los originales de la sesión de parches.
+struct PaquetesView: View {
+    @EnvironmentObject private var state: AppState
+    @ObservedObject private var engine = FuncionesEngine.shared
+
+    @State private var showImporter = false
+    @State private var actionError: String?
+    @State private var pending: PackageConfirmation?
+    @State private var showConfirmation = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Tokens.sectionSpacing) {
+                header
+                if let actionError {
+                    WarningBanner(text: actionError)
+                }
+                SectionLabel(text: "SESIÓN DEL MOTOR")
+                sessionCard
+                SectionLabel(text: "PAQUETES IMPORTADOS (\(engine.packages.count))")
+                importButton
+                if engine.packages.isEmpty {
+                    emptyState
+                } else {
+                    ForEach(engine.packages) { package in
+                        packageCard(package)
+                    }
+                }
+                footer
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 108)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.hidden)
+        .navigationTitle("Paquetes")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            engine.reloadPackages()
+        }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data]) { result in
+            importPackage(result)
+        }
+        .alert(confirmationTitle, isPresented: $showConfirmation) {
+            confirmationButtons
+        } message: {
+            Text(confirmationMessage)
+        }
+    }
+
+    // MARK: - Encabezado
+
+    private var header: some View {
+        ScreenHeader(
+            eyebrow: "BIBLIOTECA",
+            title: "Paquetes .3106",
+            subtitle: "Importa, aplica y restaura con el motor 3106."
+        ) {
+            Button {
+                engine.reloadPackages()
+                state.showToast("Biblioteca actualizada")
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Tokens.textSecondary)
+                    .frame(width: 46, height: 46)
+                    .background(Tokens.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(Tokens.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Actualizar paquetes")
+        }
+    }
+
+    // MARK: - Sesión del motor
+
+    private var sessionCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text("Sesión de parches")
+                        .font(Typography.cardTitle)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer(minLength: 6)
+                    StatusPill(text: sessionBadge.text, kind: sessionBadge.kind)
+                }
+
+                Text(sessionExplanation)
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if engine.isWorkingPackage {
+                    HStack(spacing: 9) {
+                        ProgressView()
+                            .tint(Tokens.accentHi)
+                        Text(engine.packageStatus.isEmpty ? "Trabajando…" : engine.packageStatus)
+                            .font(Typography.caption)
+                            .foregroundStyle(Tokens.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                } else if !engine.packageStatus.isEmpty {
+                    Text(engine.packageStatus)
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if showsRestore || showsDiscard {
+                    VStack(spacing: 9) {
+                        if showsRestore {
+                            SecondaryButton("Restaurar originales", systemImage: "arrow.uturn.backward") {
+                                request(.restore)
+                            }
+                        }
+                        if showsDiscard {
+                            SecondaryButton("Descartar preparación", systemImage: "xmark.circle") {
+                                request(.discard)
+                            }
+                        }
+                    }
+                    .disabled(engine.isWorkingPackage)
+                }
+            }
+        }
+    }
+
+    private var sessionBadge: (text: String, kind: PillKind) {
+        let sessionState = engine.patchSessionState
+        if sessionState.hasPrefix("Activo") { return ("Activo", .ok) }
+        if sessionState.hasPrefix("Preparado") { return ("Preparado", .warn) }
+        return ("Limpio", .off)
+    }
+
+    private var sessionExplanation: String {
+        let sessionState = engine.patchSessionState
+        if sessionState.hasPrefix("Activo") {
+            return "Los parches están escritos en el contenedor del juego. «Restaurar originales» devuelve los archivos que el motor guardó antes de escribir."
+        }
+        if sessionState.hasPrefix("Preparado") {
+            return "El motor preparó los archivos y guardó los originales, pero todavía no ha escrito nada en el juego."
+        }
+        return "No hay ninguna sesión de parches abierta. Aplica un paquete para que el motor prepare los archivos y respalde los originales."
+    }
+
+    private var showsRestore: Bool {
+        engine.patchSessionState != "Limpio"
+    }
+
+    private var showsDiscard: Bool {
+        engine.patchSessionState.hasPrefix("Preparado")
+    }
+
+    // MARK: - Importar
+
+    private var importButton: some View {
+        PrimaryButton("Importar .3106", systemImage: "square.and.arrow.down") {
+            showImporter = true
+        }
+    }
+
+    private var emptyState: some View {
+        EmptyState(
+            systemImage: "shippingbox",
+            title: "Sin paquetes importados",
+            message: "Los paquetes .3106 son los mismos que usa la app de referencia. El motor hace una copia de los originales y verifica SHA-256 antes de escribir.",
+            actionTitle: "Importar .3106",
+            action: { showImporter = true }
+        )
+    }
+
+    // MARK: - Tarjeta de paquete
+
+    private func packageCard(_ package: LocalPackage) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(package.name)
+                            .font(Typography.cardTitle)
+                            .foregroundStyle(Tokens.textPrimary)
+                            .lineLimit(2)
+                        Text("\(package.ruleCount) reglas")
+                            .font(Typography.caption)
+                            .foregroundStyle(Tokens.textSecondary)
+                    }
+                    Spacer(minLength: 6)
+                    if package.isPasswordProtected {
+                        StatusPill(text: "Con clave", kind: .warn)
+                    }
+                }
+
+                Text(bundleLine(package))
+                    .font(Typography.mono)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                HStack(spacing: 7) {
+                    Image(systemName: "shippingbox")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Tokens.textTertiary)
+                    Text("\(Formatting.bytes(package.bytes)) · \(Formatting.timestamp(package.date))")
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 9) {
+                    PrimaryButton("Aplicar", systemImage: "play.fill") {
+                        request(.apply(package))
+                    }
+                    deleteButton(package)
+                }
+                .disabled(engine.isWorkingPackage)
+            }
+        }
+    }
+
+    private func bundleLine(_ package: LocalPackage) -> String {
+        package.bundleIDs.isEmpty ? "Sin bundle IDs declarados" : package.bundleIDs.joined(separator: " · ")
+    }
+
+    private func deleteButton(_ package: LocalPackage) -> some View {
+        Button {
+            request(.delete(package))
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "trash")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Eliminar")
+                    .font(Typography.button)
+            }
+            .foregroundStyle(Tokens.danger)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                Tokens.danger.opacity(0.10),
+                in: RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
+                    .strokeBorder(Tokens.danger.opacity(0.30), lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: Tokens.minTouch)
+    }
+
+    // MARK: - Pie
+
+    private var footer: some View {
+        Text("Aplicar un paquete escribe en el contenedor del juego. El motor respalda los originales y verifica SHA-256; cierra el juego antes de aplicar y usa «Restaurar originales» para volver atrás.")
+            .font(Typography.caption)
+            .foregroundStyle(Tokens.textTertiary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+    }
+
+    // MARK: - Confirmaciones
+
+    private enum PackageConfirmation: Identifiable {
+        case apply(LocalPackage)
+        case delete(LocalPackage)
+        case restore
+        case discard
+
+        var id: String {
+            switch self {
+            case .apply(let package): return "apply-\(package.id)"
+            case .delete(let package): return "delete-\(package.id)"
+            case .restore: return "restore"
+            case .discard: return "discard"
+            }
+        }
+    }
+
+    private func request(_ confirmation: PackageConfirmation) {
+        pending = confirmation
+        showConfirmation = true
+    }
+
+    private var confirmationTitle: String {
+        switch pending {
+        case .some(.apply(_)): return "¿Aplicar el paquete?"
+        case .some(.delete(_)): return "¿Eliminar el paquete?"
+        case .some(.restore): return "¿Restaurar los originales?"
+        case .some(.discard): return "¿Descartar la preparación?"
+        case .none: return "Confirmar acción"
+        }
+    }
+
+    private var confirmationMessage: String {
+        switch pending {
+        case .some(.apply(let package)):
+            let targets = package.bundleIDs.isEmpty
+                ? "los contenedores que indique el paquete"
+                : package.bundleIDs.joined(separator: ", ")
+            return "Se escribirán \(package.ruleCount) reglas en \(targets). El motor crea una copia de seguridad de los originales y verifica SHA-256 antes de escribir. Cierra el juego antes de continuar."
+        case .some(.delete(let package)):
+            return "Se borrará «\(package.name)» de la carpeta de paquetes. No cambia nada del juego."
+        case .some(.restore):
+            return "Se devolverán los archivos originales guardados por la última sesión de parches. El juego volverá a su estado sin parches."
+        case .some(.discard):
+            return "Se descartará la preparación actual y sus originales respaldados. No se ha escrito nada en el juego."
+        case .none:
+            return ""
+        }
+    }
+
+    @ViewBuilder
+    private var confirmationButtons: some View {
+        switch pending {
+        case .some(.apply(let package)):
+            Button("Cancelar", role: .cancel) {
+                pending = nil
+            }
+            Button("Aplicar", role: .destructive) {
+                pending = nil
+                runApply(package)
+            }
+        case .some(.delete(let package)):
+            Button("Cancelar", role: .cancel) {
+                pending = nil
+            }
+            Button("Eliminar", role: .destructive) {
+                pending = nil
+                runDelete(package)
+            }
+        case .some(.restore):
+            Button("Cancelar", role: .cancel) {
+                pending = nil
+            }
+            Button("Restaurar", role: .destructive) {
+                pending = nil
+                runRestore()
+            }
+        case .some(.discard):
+            Button("Cancelar", role: .cancel) {
+                pending = nil
+            }
+            Button("Descartar", role: .destructive) {
+                pending = nil
+                runDiscard()
+            }
+        case .none:
+            Button("Cerrar", role: .cancel) {
+                pending = nil
+            }
+        }
+    }
+
+    // MARK: - Acciones
+
+    private func runApply(_ package: LocalPackage) {
+        Task { @MainActor in
+            let error = await engine.applyPackage(package)
+            if let error {
+                actionError = error
+                state.showToast("No se pudo aplicar el paquete", style: .error)
+            } else {
+                actionError = nil
+                state.showToast("Paquete aplicado y verificado", style: .success)
+            }
+        }
+    }
+
+    private func runRestore() {
+        Task { @MainActor in
+            let error = await engine.restorePackageSession()
+            if let error {
+                actionError = error
+                state.showToast("No se pudo restaurar", style: .error)
+            } else {
+                actionError = nil
+                state.showToast("Originales restaurados", style: .success)
+            }
+        }
+    }
+
+    private func runDelete(_ package: LocalPackage) {
+        engine.deletePackage(package)
+        actionError = nil
+        state.showToast("Paquete eliminado", style: .info)
+    }
+
+    private func runDiscard() {
+        engine.discardPatchSession()
+        actionError = nil
+        state.showToast("Preparación descartada", style: .info)
+    }
+
+    private func importPackage(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            if let error = engine.importPackage(from: url) {
+                actionError = error
+                state.showToast("No se pudo importar el paquete", style: .error)
+            } else {
+                actionError = nil
+                state.showToast("Paquete importado", style: .success)
+            }
+        case .failure(let error):
+            actionError = "Selector de archivos: \(error.localizedDescription)"
+        }
+    }
+}

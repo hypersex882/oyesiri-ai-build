@@ -26,6 +26,19 @@ Los archivos derivados son:
 - `Sources/Engine/ExploitSupport.swift`
 - `Sources/Engine/ContainerResolver.swift`
 - `Sources/Engine/PatchEngine.swift`
+- `Sources/Engine/SupportPolicy.swift` (rangos y gate de compatibilidad, sonda y reparación de la caché de acceso)
+- `Sources/Funciones/` (hub de herramientas: reimplementación propia de la superficie funcional de 3106 — archivos, limpiador, copias, paquetes, diagnóstico y transferencia Wi-Fi)
+
+### Atribuciones adicionales del proyecto 3106
+
+El hub «Funciones» y la política de compatibilidad se apoyan en los mismos
+proyectos que acredita 3106 en su `NOTICE.md`:
+
+- **wqmanager** — política de seguridad y medición presupuestada del limpiador (GPL-3.0-or-later).
+- **gestaltx** — referencia de claves MobileGestalt y modelo de dispositivo (GPL-3.0-or-later).
+- **yumedit** — referencia de mapeos de Siri AI y guardas de cambio de región (GPL-3.0-or-later).
+- **erosion** — temas de teclado, MobileGestalt y resping (GPL-3.0-or-later).
+- **AltStore / AltGallery** — formato de manifiesto de fuentes (MIT).
 
 El conjunto se distribuye bajo **GNU GPL v3.0** (ver `LICENSE-GPLv3.txt`).
 El código fuente completo de esta app se entrega junto con cada IPA en el

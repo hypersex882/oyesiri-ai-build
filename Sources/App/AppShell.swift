@@ -43,9 +43,9 @@ struct AppShell: View {
                 HoloArmView()
                     .toolbar(.hidden, for: .navigationBar)
             }
-        case .holoPj:
+        case .funciones:
             NavigationStack {
-                ComingSoonView(title: "Holo PJ", systemImage: "figure.stand")
+                FuncionesHubView()
                     .toolbar(.hidden, for: .navigationBar)
             }
         case .skins:

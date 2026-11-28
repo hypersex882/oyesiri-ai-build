@@ -4,7 +4,7 @@ import Foundation
 enum AppTab: String, CaseIterable, Identifiable {
     case aim
     case holoArm
-    case holoPj
+    case funciones
     case skins
     case cofing
 
@@ -14,7 +14,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .aim: return "Aim"
         case .holoArm: return "Holo Arma"
-        case .holoPj: return "Holo PJ"
+        case .funciones: return "Funciones"
         case .skins: return "Skins"
         case .cofing: return "Config"
         }
@@ -24,7 +24,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .aim: return "viewfinder"
         case .holoArm: return "wand.and.stars"
-        case .holoPj: return "figure.stand"
+        case .funciones: return "square.grid.2x2"
         case .skins: return "tshirt"
         case .cofing: return "gearshape.fill"
         }
@@ -34,7 +34,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .aim: return "viewfinder"
         case .holoArm: return "wand.and.stars"
-        case .holoPj: return "figure.stand"
+        case .funciones: return "square.grid.2x2.fill"
         case .skins: return "tshirt.fill"
         case .cofing: return "gearshape.fill"
         }

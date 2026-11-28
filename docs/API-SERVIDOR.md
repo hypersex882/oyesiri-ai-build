@@ -20,7 +20,7 @@ contra el worker de licencias del panel:
 POST https://rx7licen.hypersexapp.workers.dev/validate
 Content-Type: application/json
 
-{ "key": "Hyp-B8BAE4E8184C0978", "udid": "<uuid/hex del dispositivo>" }
+{ "key": "Hyp-XXXXXXXXXXXXXXXX", "udid": "<uuid/hex del dispositivo>" }
 ```
 Respuesta válida (200):
 ```json
@@ -66,7 +66,7 @@ sha256(challenge + ":" + nonce)  →  hex empieza por "000" (difficulty ceros)
 POST /api/auth
 Content-Type: application/json
 
-{ "code": "Hyp-B8BAE4E8184C0978", "challenge": "<hex>", "nonce": "<nonce>", "totp": "" }
+{ "code": "Hyp-XXXXXXXXXXXXXXXX", "challenge": "<hex>", "nonce": "<nonce>", "totp": "" }
 ```
 Respuesta correcta (HTTP 200) + cookies `__Host-ipa_session` y `__Host-ipa_device`:
 ```json

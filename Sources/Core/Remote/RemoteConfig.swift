@@ -35,7 +35,7 @@ enum RemoteConfig {
     static let holoGeneratePath = "/api/holo/generate"
     static let jobsPath = "/api/jobs"
 
-    /// Formato de licencia que entrega el panel: Hyp-B8BAE4E8184C0978.
+    /// Formato de licencia que entrega el panel: Hyp-XXXXXXXXXXXXXXXX.
     static let licenseKeyRegex = "^Hyp-[A-Za-z0-9]{8,32}$"
 
     /// SPKI SHA-256 (base64) de los certificados de los hosts.

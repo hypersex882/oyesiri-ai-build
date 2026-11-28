@@ -2,9 +2,9 @@ import Foundation
 
 /// Pestañas principales de JARVIS.
 enum AppTab: String, CaseIterable, Identifiable {
-    case home
     case aim
     case holoArm
+    case holoPj
     case skins
     case cofing
 
@@ -12,9 +12,9 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: return "Inicio"
         case .aim: return "Aim"
         case .holoArm: return "Holo Arma"
+        case .holoPj: return "Holo PJ"
         case .skins: return "Skins"
         case .cofing: return "Config"
         }
@@ -22,9 +22,9 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .home: return "house"
         case .aim: return "viewfinder"
-        case .holoArm: return "target"
+        case .holoArm: return "wand.and.stars"
+        case .holoPj: return "figure.stand"
         case .skins: return "tshirt"
         case .cofing: return "gearshape.fill"
         }
@@ -32,9 +32,9 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var selectedIcon: String {
         switch self {
-        case .home: return "house.fill"
         case .aim: return "viewfinder"
-        case .holoArm: return "target"
+        case .holoArm: return "wand.and.stars"
+        case .holoPj: return "figure.stand"
         case .skins: return "tshirt.fill"
         case .cofing: return "gearshape.fill"
         }

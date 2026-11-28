@@ -69,7 +69,7 @@ final class AppState: ObservableObject {
 
     // MARK: - Navegación y avisos
 
-    @Published var selectedTab: AppTab = .home
+    @Published var selectedTab: AppTab = .aim
     @Published var themeMode: ThemeMode
     @Published var language: AppLanguage
     @Published var activeSheet: AppSheet?
@@ -572,7 +572,7 @@ final class AppState: ObservableObject {
         licenseStep = .idle
         licenseMessage = nil
         loginError = nil
-        selectedTab = .home
+        selectedTab = .aim
         preferences.demoSession = false
         appendLog("Acceso concedido · servidor verificado", kind: .success)
         showToast("Acceso concedido", style: .success)
@@ -1076,14 +1076,11 @@ final class AppState: ObservableObject {
             let info = try await AppUpdateService.fetch()
             let current = Int(AppVersion.build) ?? 1
             await MainActor.run {
-                if current < info.minimumBuild || (info.force && current < info.latestBuild) {
+                // Política estricta: cualquier build anterior a la última queda
+                // bloqueada. No se permite seguir usando una versión vieja.
+                if current < info.latestBuild || current < info.minimumBuild {
                     self.requiredUpdate = info
                     self.availableUpdate = nil
-                } else if current < info.latestBuild {
-                    self.requiredUpdate = nil
-                    if self.dismissedUpdateBuild != info.latestBuild {
-                        self.availableUpdate = info
-                    }
                 } else {
                     self.requiredUpdate = nil
                     self.availableUpdate = nil

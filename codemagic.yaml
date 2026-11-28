@@ -43,7 +43,7 @@ workflows:
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.1.19-20-unsigned.ipa Payload
-          ls -lh Jarvis-0.1.19-20-unsigned.ipa
+          zip -qr Jarvis-0.1.20-21-unsigned.ipa Payload
+          ls -lh Jarvis-0.1.20-21-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

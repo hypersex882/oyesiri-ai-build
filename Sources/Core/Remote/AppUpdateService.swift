@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Respuesta de /api/app/version. No contiene secretos: solo política de
@@ -26,6 +27,24 @@ enum AppUpdateService {
               let payload = root["update"] as? [String: Any] else {
             throw RemoteError(code: .badResponse, message: "Respuesta de actualización inválida.")
         }
+
+        // El servidor firma el gate de actualización con Ed25519. Si viene
+        // firmado, la firma es obligatoria: un MITM no puede bajar minimum_build
+        // ni cambiar download_url sin romperla.
+        if let rawB64 = root["version_b64"] as? String,
+           let signatureB64 = root["version_signature"] as? String,
+           !rawB64.isEmpty, !signatureB64.isEmpty {
+            guard let raw = Data(base64Encoded: rawB64),
+                  let signature = Data(base64Encoded: signatureB64) else {
+                throw RemoteError(code: .badResponse, message: "Firma de actualización inválida.")
+            }
+            guard let keyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
+                  let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
+                  key.isValidSignature(signature, for: raw) else {
+                throw RemoteError(code: .badResponse, message: "La actualización no está firmada por el servidor oficial.")
+            }
+        }
+
         func int(_ key: String, _ fallback: Int) -> Int {
             if let n = payload[key] as? NSNumber { return n.intValue }
             if let s = payload[key] as? String, let n = Int(s) { return n }
@@ -36,14 +55,27 @@ enum AppUpdateService {
         }
         let latestBuild = int("latest_build", 1)
         let minimumBuild = int("minimum_build", latestBuild)
+        let rawDownloadURL = text("download_url", "")
         return AppUpdateInfo(
             latestVersion: text("latest_version", "0.0.0"),
             latestBuild: latestBuild,
             minimumVersion: text("minimum_version", text("latest_version", "0.0.0")),
             minimumBuild: minimumBuild,
             force: (payload["force"] as? Bool) ?? false,
-            downloadURL: text("download_url", ""),
+            downloadURL: sanitizedDownloadURL(rawDownloadURL),
             notes: text("notes", "")
         )
+    }
+
+    /// Solo se acepta una URL HTTPS en un host oficial; cualquier otro enlace
+    /// de descarga se descarta (un atacante no puede redirigir la actualización).
+    private static func sanitizedDownloadURL(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = URL(string: trimmed),
+              url.scheme?.lowercased() == "https",
+              RemoteConfig.isAllowedHost(url.host) else {
+            return ""
+        }
+        return url.absoluteString
     }
 }

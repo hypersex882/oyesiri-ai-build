@@ -410,7 +410,12 @@ final class APIClient: NSObject, URLSessionDelegate {
         do {
             try fileManager.moveItem(at: source, to: destination)
         } catch {
-            try fileManager.copyItem(at: source, to: destination)
+            do {
+                try fileManager.copyItem(at: source, to: destination)
+            } catch {
+                try? fileManager.removeItem(at: destination)
+                throw error
+            }
             try? fileManager.removeItem(at: source)
         }
         return destination

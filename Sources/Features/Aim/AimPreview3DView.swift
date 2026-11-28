@@ -238,7 +238,7 @@ struct AimPreview3DView: UIViewRepresentable {
             }
             container.opacity = animated ? 0 : 1
             let previous = characterNode
-            characterPivot.insertChild(container, at: 0)
+            characterPivot.addChildNode(container)
             characterNode = container
 
             guard animated else {

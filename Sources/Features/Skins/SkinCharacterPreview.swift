@@ -37,14 +37,14 @@ enum SkinModelKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// Preview 3D del personaje usando los modelos OBJ/MTL reales de la IPA.
+/// Preview 3D frontal del personaje. No gira solo: el usuario lo gira con el dedo.
 struct SkinCharacterPreview: UIViewRepresentable {
     var model: SkinModelKind = .rouk
-    var autoRotate: Bool = true
+    var resetToken: Int = 0
     var onModelLoaded: ((Bool) -> Void)?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(model: model, autoRotate: autoRotate)
+        Coordinator(model: model)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -57,22 +57,57 @@ struct SkinCharacterPreview: UIViewRepresentable {
         view.autoenablesDefaultLighting = false
         view.allowsCameraControl = false
         view.rendersContinuously = true
+
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePan(_:))
+        )
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = true
+        view.addGestureRecognizer(pan)
+
+        context.coordinator.view = view
         let loaded = context.coordinator.didLoadModel
         DispatchQueue.main.async { onModelLoaded?(loaded) }
         return view
     }
 
-    func updateUIView(_ uiView: SCNView, context: Context) {}
+    func updateUIView(_ uiView: SCNView, context: Context) {
+        context.coordinator.applyResetIfNeeded(resetToken)
+    }
 
-    final class Coordinator {
+    final class Coordinator: NSObject {
         let scene = SCNScene()
         private(set) var didLoadModel = false
+        private let pivot = SCNNode()
+        private var yaw: Float = 0
+        private var pitch: Float = 0
+        private var lastResetToken = 0
+        weak var view: SCNView?
 
-        init(model: SkinModelKind, autoRotate: Bool) {
-            build(model: model, autoRotate: autoRotate)
+        init(model: SkinModelKind) {
+            super.init()
+            build(model: model)
         }
 
-        private func build(model: SkinModelKind, autoRotate: Bool) {
+        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+            guard let view else { return }
+            let translation = gesture.translation(in: view)
+            yaw += Float(translation.x) * 0.0075
+            pitch = min(max(pitch + Float(translation.y) * 0.0055, -0.55), 0.55)
+            pivot.eulerAngles = SCNVector3(pitch, yaw, 0)
+            gesture.setTranslation(.zero, in: view)
+        }
+
+        func applyResetIfNeeded(_ token: Int) {
+            guard token != lastResetToken else { return }
+            lastResetToken = token
+            yaw = 0
+            pitch = 0
+            pivot.eulerAngles = SCNVector3(0, 0, 0)
+        }
+
+        private func build(model: SkinModelKind) {
             scene.background.contents = UIColor.clear
 
             let camera = SCNCamera()
@@ -118,7 +153,6 @@ struct SkinCharacterPreview: UIViewRepresentable {
 
             scene.rootNode.addChildNode(makeStage())
 
-            let pivot = SCNNode()
             if let character = CharacterModelLoader.load(
                 resourceName: model.resourceName,
                 subdirectory: model.subdirectory
@@ -141,10 +175,6 @@ struct SkinCharacterPreview: UIViewRepresentable {
                 pivot.addChildNode(makeFallbackCharacter())
             }
 
-            if autoRotate {
-                let turn = SCNAction.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 22)
-                pivot.runAction(.repeatForever(turn))
-            }
             scene.rootNode.addChildNode(pivot)
         }
 

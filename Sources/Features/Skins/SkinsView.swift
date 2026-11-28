@@ -15,6 +15,7 @@ struct SkinsView: View {
     @State private var message: String?
     @State private var messageOK = true
     @State private var showFullPreview = false
+    @State private var previewResetToken = 0
     @State private var textureDetail: SkinTexture?
     @AppStorage("jarvis.skin.texture.v1") private var selectedTextureID = ""
 
@@ -155,7 +156,7 @@ struct SkinsView: View {
                 endPoint: .bottom
             )
 
-            SkinCharacterPreview(model: modelKind) { loaded in
+            SkinCharacterPreview(model: modelKind, resetToken: previewResetToken) { loaded in
                 modelLoaded = loaded
             }
             .id(modelKind)
@@ -191,6 +192,18 @@ struct SkinsView: View {
 
                 Spacer()
 
+                Button {
+                    previewResetToken += 1
+                } label: {
+                    Image(systemName: "scope")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Tokens.textSecondary)
+                        .frame(width: 26, height: 26)
+                        .background(Color.black.opacity(0.34), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Centrar personaje")
+
                 modelMenu
 
                 Text("\(selectedChangeCount)/\(SkinCatalog.categories.count)")
@@ -214,6 +227,14 @@ struct SkinsView: View {
                             .font(Typography.caption)
                             .foregroundStyle(Tokens.textSecondary)
                             .lineLimit(2)
+                        HStack(spacing: 5) {
+                            Image(systemName: "hand.draw")
+                                .font(.system(size: 8, weight: .semibold))
+                            Text("ARRASTRA PARA GIRAR")
+                                .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                                .kerning(0.6)
+                        }
+                        .foregroundStyle(Tokens.textTertiary)
                     }
                     Spacer(minLength: 4)
                     if let selectedTexture {
@@ -775,7 +796,7 @@ private struct SkinFullPreview: View {
                             .blur(radius: 24)
                             .opacity(0.14)
                     }
-                    SkinCharacterPreview(model: modelKind, autoRotate: true)
+                    SkinCharacterPreview(model: modelKind)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .background(

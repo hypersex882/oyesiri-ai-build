@@ -138,7 +138,9 @@ final class AppState: ObservableObject {
         self.gestaltSettings = (try? environment.gestalt.loadSettings()) ?? []
         self.updateInfo = MockData.update
         self.cacheTotalBytes = scannedGroups.reduce(Int64(0)) { $0 + $1.bytes }
+        #if DEBUG
         applyLaunchArgumentsForPreviews()
+        #endif
         restoreRemoteSession()
         if !isDemoSession {
             ExploitSupport.prepare()
@@ -154,6 +156,7 @@ final class AppState: ObservableObject {
     /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
     private func restoreRemoteSession() {
         securityWarning = SecurityGuard.blockReason
+        guard securityWarning == nil else { return }
         guard !isDemoSession else { return }
         guard let stored = SessionStore.shared.load() else { return }
         guard !stored.isExpired else {
@@ -879,6 +882,11 @@ final class AppState: ObservableObject {
 
     /// ACTIVAR: aplica los parches ya preparados. Rápido (solo escrituras).
     func activatePatches() {
+        securityWarning = SecurityGuard.blockReason
+        guard securityWarning == nil else {
+            activationState = .failed(securityWarning ?? "Entorno no seguro.")
+            return
+        }
         guard !activationState.isBusy, activationState != .active else { return }
         guard !isDemoSession, remoteSession != nil else {
             activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
@@ -886,6 +894,11 @@ final class AppState: ObservableObject {
         }
         guard hasActivationSelection else {
             activationState = .failed("Selecciona al menos un Aim o un Holo antes de activar.")
+            return
+        }
+        securityWarning = SecurityGuard.blockReason
+        guard securityWarning == nil else {
+            activationState = .failed(securityWarning ?? "Entorno no seguro.")
             return
         }
         guard engineIsSupported else {

@@ -28,7 +28,7 @@ enum SecurityGuard {
         #endif
     }
 
-    /// Rutas y señales habituales de jailbreak.
+    /// Rutas y señales habituales de jailbreak/rootless.
     static var isJailbroken: Bool {
         guard !isSimulator else { return false }
         let paths = [
@@ -39,6 +39,8 @@ enum SecurityGuard {
             "/usr/sbin/sshd",
             "/etc/apt",
             "/private/var/lib/apt",
+            "/var/jb",
+            "/var/jb/usr/lib/libhooker.dylib",
             "/bin/bash",
             "/usr/bin/ssh"
         ]
@@ -56,10 +58,34 @@ enum SecurityGuard {
         }
     }
 
+    /// Intentos de instrumentación/hooking (Frida, Substrate, Cycript, libhooker).
+    static var isInjected: Bool {
+        guard !isSimulator else { return false }
+        let envKeys = [
+            "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "FRIDA",
+            "FRIDA_SERVER", "CYCRIPT", "MSSAFEMODE", "SUBSTRATE"
+        ]
+        for key in envKeys where getenv(key) != nil { return true }
+        let paths = [
+            "/usr/lib/frida", "/usr/lib/libfrida-gadget.dylib",
+            "/usr/sbin/frida-server", "/usr/lib/substrate",
+            "/Library/MobileSubstrate/MobileSubstrate.dylib",
+            "/usr/lib/libhooker.dylib", "/usr/lib/libcycript.dylib",
+            "/usr/lib/libsubstitute.dylib", "/usr/lib/librocketbootstrap.dylib"
+        ]
+        for path in paths where FileManager.default.fileExists(atPath: path) {
+            return true
+        }
+        return false
+    }
+
     /// Mensaje de bloqueo (nil si el entorno es seguro).
     static var blockReason: String? {
         if isJailbroken {
             return "El dispositivo no cumple los requisitos de seguridad. Desactiva el jailbreak para validar la licencia."
+        }
+        if isInjected {
+            return "Se detectó una herramienta de instrumentación. Cierra Frida/Substrate para continuar."
         }
         if isDebuggerAttached {
             return "La app está siendo analizada por un depurador. Cierra las herramientas de análisis para continuar."

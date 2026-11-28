@@ -42,6 +42,14 @@ enum SecurityGuard {
     /// Resultado de una evaluación completa.
     struct Assessment {
         let signals: [Signal]
+        /// Evidencias por categoría: SOLO nombres y marcadores del sistema,
+        /// nunca rutas del usuario ni contenido de archivos.
+        let evidence: [String: [String]]
+
+        init(signals: [Signal], evidence: [String: [String]] = [:]) {
+            self.signals = signals
+            self.evidence = evidence
+        }
 
         var isClean: Bool { signals.isEmpty }
         var events: [String] { Array(Set(signals.map { $0.event.rawValue })).sorted() }
@@ -54,6 +62,8 @@ enum SecurityGuard {
         var hasIntegrityViolation: Bool { signals.contains { $0.deterministic } }
         /// Resumen sin datos sensibles para el reporte.
         var summary: String { events.joined(separator: ",") }
+        /// Código corto mostrado al usuario y enviado en la telemetría.
+        var blockCode: String { hasIntegrityViolation ? "SEC-1" : "SEC-2" }
     }
 
     // MARK: - API pública usada por la app
@@ -76,7 +86,12 @@ enum SecurityGuard {
     /// Código corto para soporte: distingue "manipulación de integridad" de
     /// "entorno no confiable" sin decir qué check concreto saltó.
     static func blockMessage(for assessment: Assessment) -> String {
-        genericBlockMessage(code: assessment.hasIntegrityViolation ? "SEC-1" : "SEC-2")
+        genericBlockMessage(code: blockCode(for: assessment))
+    }
+
+    /// Código SEC-1 (integridad) / SEC-2 (entorno) del assessment actual.
+    static func blockCode(for assessment: Assessment) -> String {
+        assessment.blockCode
     }
 
     static func genericBlockMessage(code: String = "SEC-2") -> String {
@@ -106,36 +121,50 @@ enum SecurityGuard {
         evaluateLock.unlock()
 
         var signals: [Signal] = []
+        var evidence: [String: [String]] = [:]
 
         if !identityIntact {
             signals.append(Signal(event: .identity, detail: "bundle", deterministic: true))
+            evidence["tamper.identity"] = ["bundle"]
         }
         if !assetsIntact {
             signals.append(Signal(event: .assets, detail: "assets", deterministic: true))
+            evidence["tamper.assets"] = ["Assets.car"]
         }
-        if !bundleBinariesPristine {
-            signals.append(Signal(event: .dynamicHook, detail: "bundle-dylib", deterministic: false))
-        }
-        if isInjected || isHookedDynamic || hasHookSymbols {
+        var hookEvidence = bundleUnexpectedBinaries()
+        hookEvidence.append(contentsOf: injectedIndicators())
+        hookEvidence.append(contentsOf: hookedImageNames())
+        hookEvidence.append(contentsOf: hookSymbolNames())
+        if !hookEvidence.isEmpty {
             signals.append(Signal(event: .dynamicHook, detail: "process-image", deterministic: false))
+            evidence["hook.dynamic"] = hookEvidence
         }
-        if isFridaListening {
+        let fridaEvidence = fridaIndicators()
+        if !fridaEvidence.isEmpty {
             signals.append(Signal(event: .frida, detail: "port", deterministic: false))
+            evidence["hook.frida"] = fridaEvidence
         }
-        if isDebuggerAttached || isDebugEnvironment {
+        let debugEvidence = debuggerIndicators() + debugEnvironmentKeys()
+        if !debugEvidence.isEmpty {
             signals.append(Signal(event: .debugger, detail: "debug", deterministic: false))
+            evidence["debugger"] = debugEvidence
         }
-        if isJailbroken {
+        let jailbreakEvidence = jailbreakIndicators()
+        if !jailbreakEvidence.isEmpty {
             signals.append(Signal(event: .jailbreak, detail: "device", deterministic: false))
+            evidence["jailbreak"] = jailbreakEvidence
         }
         if clockTampered {
             signals.append(Signal(event: .clock, detail: "clock", deterministic: false))
+            evidence["clock"] = ["rollback"]
         }
-        if !policyIntact {
+        let policyEvidence = policyMismatchFields()
+        if !policyEvidence.isEmpty {
             signals.append(Signal(event: .policy, detail: "config", deterministic: false))
+            evidence["tamper.policy"] = policyEvidence
         }
 
-        let assessment = Assessment(signals: signals)
+        let assessment = Assessment(signals: signals, evidence: evidence)
         evaluateLock.lock()
         cachedAssessment = (assessment, Date())
         evaluateLock.unlock()
@@ -212,11 +241,17 @@ enum SecurityGuard {
     /// manipulación re-confirmada, termina el proceso.
     ///
     /// En DEBUG no detiene nada: la app solo queda bloqueada en pantalla.
-    /// Debe llamarse desde una cola de fondo (bloquea hasta ~1,4 s).
-    static func hardStop(action: String, assessment: Assessment) {
+    /// Debe llamarse desde una cola de fondo (bloquea hasta ~1,6 s).
+    /// - Parameter telemetry: si es nil se compone con las evidencias actuales.
+    static func hardStop(
+        action: String,
+        assessment: Assessment,
+        telemetry: AudienceTelemetry? = nil
+    ) {
         #if DEBUG
         _ = action
         _ = assessment
+        _ = telemetry
         return
         #else
         guard !isSimulator else { return }
@@ -230,12 +265,21 @@ enum SecurityGuard {
 
         let violations = violationCount
         let detail = reportDetail(assessment: assessment, action: action, violations: violations)
+        let telemetryPayload = telemetry ?? AudienceTelemetry.make(
+            action: action,
+            blockCode: blockCode(for: assessment),
+            violations: violations,
+            evidence: assessment.evidence
+        )
         // 1) El evento sale antes de parar (espera acotada, nunca bloquea main).
+        //    En la parada dura la telemetría viaja en el mismo POST y se espera
+        //    hasta 1,2 s para que llegue al Estudio antes del abort().
         SecurityEventReporter.reportBlocking(
             "tamper.hardstop",
             detail: detail,
             severity: "critical",
-            timeout: 1.0
+            timeout: 1.2,
+            telemetry: telemetryPayload
         )
         // 2) Margen para que la petición termine de salir (250-500 ms).
         usleep(350_000)
@@ -261,11 +305,22 @@ enum SecurityGuard {
     private static let reportInterval: TimeInterval = 60
 
     /// Envía un evento por cada categoría disparada (máximo 1 vez por minuto y
-    /// categoría) con un detalle sin rutas ni secretos.
-    static func report(assessment: Assessment, action: String) {
+    /// categoría) con un detalle sin rutas ni secretos. Incluye la telemetría
+    /// de entorno/firmante para que el dueño pueda correlacionar el ataque.
+    static func report(
+        assessment: Assessment,
+        action: String,
+        telemetry: AudienceTelemetry? = nil
+    ) {
         guard !assessment.isClean else { return }
         let violations = violationCount
         let detail = reportDetail(assessment: assessment, action: action, violations: violations)
+        let telemetryPayload = telemetry ?? AudienceTelemetry.make(
+            action: action,
+            blockCode: blockCode(for: assessment),
+            violations: violations,
+            evidence: assessment.evidence
+        )
         for event in assessment.events {
             reportLock.lock()
             let last = reportedEvents[event]
@@ -276,7 +331,12 @@ enum SecurityGuard {
             }
             reportedEvents[event] = now
             reportLock.unlock()
-            SecurityEventReporter.report(event, detail: detail, severity: "critical")
+            SecurityEventReporter.report(
+                event,
+                detail: detail,
+                severity: "critical",
+                telemetry: telemetryPayload
+            )
         }
     }
 
@@ -353,14 +413,20 @@ enum SecurityGuard {
 
     /// true si el bundle no lleva dylibs/frameworks/extensiones inesperadas.
     static var bundleBinariesPristine: Bool {
+        bundleUnexpectedBinaries().isEmpty
+    }
+
+    /// Nombres (nunca rutas del usuario) de binarios embebidos fuera de la
+    /// allowlist: "Frameworks/evil.dylib", "PlugIns/X.appex" o "evil.dylib".
+    private static func bundleUnexpectedBinaries() -> [String] {
         #if DEBUG
-        return true
+        return []
         #else
-        guard !isSimulator else { return true }
+        guard !isSimulator else { return [] }
+        var found: [String] = []
         let fileManager = FileManager.default
         let bundleURL = Bundle.main.bundleURL
-        let directories = ["Frameworks", "PlugIns"]
-        for directory in directories {
+        for directory in ["Frameworks", "PlugIns"] {
             let url = bundleURL.appendingPathComponent(directory, isDirectory: true)
             guard let entries = try? fileManager.contentsOfDirectory(atPath: url.path) else { continue }
             for name in entries where !name.hasPrefix(".") {
@@ -370,17 +436,17 @@ enum SecurityGuard {
                 }
                 if lowered.hasSuffix(".dylib") || lowered.hasSuffix(".framework")
                     || lowered.hasSuffix(".appex") || lowered.hasSuffix(".so") {
-                    return false
+                    found.append(directory + "/" + name)
                 }
             }
         }
         // Un dylib suelto en la raíz del .app también es inyección.
         if let rootEntries = try? fileManager.contentsOfDirectory(atPath: bundleURL.path) {
             for name in rootEntries where name.lowercased().hasSuffix(".dylib") {
-                return false
+                found.append(name)
             }
         }
-        return true
+        return found
         #endif
     }
 
@@ -404,84 +470,111 @@ enum SecurityGuard {
     /// Variables de entorno que delatan depuración/instrumentación. En DEBUG
     /// se ignora todo (Xcode las define y no es un ataque).
     private static var isDebugEnvironment: Bool {
+        !debugEnvironmentKeys().isEmpty
+    }
+
+    /// Nombres de las variables de entorno sospechosas presentes (no valores).
+    private static func debugEnvironmentKeys() -> [String] {
         #if DEBUG
-        return false
+        return []
         #else
-        guard !isSimulator else { return false }
-        let keys = [
+        guard !isSimulator else { return [] }
+        var found: [String] = []
+        let debugKeys = [
             "__XCODE_BUILT_PRODUCTS_DIR_PATHS", "OS_ACTIVITY_DT_MODE",
             "XCTestConfigurationFilePath", "XCTestBundlePath",
             "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"
         ]
-        for key in keys where getenv(key) != nil { return true }
+        for key in debugKeys where getenv(key) != nil { found.append(key) }
         let injectKeys = [
             "DYLD_INSERT_LIBRARIES", "DYLD_FALLBACK_LIBRARY_PATH",
             "DYLD_VERSIONED_LIBRARY_PATH", "DYLD_PRINT_LIBRARIES",
             "FRIDA", "FRIDA_SERVER", "CYCRIPT", "MSSAFEMODE", "SUBSTRATE"
         ]
-        for key in injectKeys where getenv(key) != nil { return true }
-        return false
+        for key in injectKeys where getenv(key) != nil { found.append(key) }
+        return found
         #endif
     }
 
+    /// Marcadores de depuración activos: "ptrace" + variables de entorno.
+    private static func debuggerIndicators() -> [String] {
+        var found: [String] = []
+        if isDebuggerAttached { found.append("ptrace") }
+        return found
+    }
+
     /// Símbolos que solo exportan inyectores conocidos (Substrate/Frida).
-    private static var hasHookSymbols: Bool {
+    private static func hookSymbolNames() -> [String] {
         #if DEBUG
-        return false
+        return []
         #else
-        guard !isSimulator else { return false }
+        guard !isSimulator else { return [] }
         let symbols = [
             "MSHookFunction", "MSGetImageByName", "MSFindSymbol",
             "frida_agent_main", "frida_gadget_main"
         ]
-        guard let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2) else { return false }
-        for symbol in symbols where dlsym(defaultHandle, symbol) != nil { return true }
-        return false
+        guard let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2) else { return [] }
+        return symbols.filter { dlsym(defaultHandle, $0) != nil }
         #endif
     }
 
-    /// Instrumentación dinámica cargada en el proceso (Frida/Substitute/
-    /// libhooker/ellekit). Complementa `isInjected` sin depender de rutas.
-    static var isHookedDynamic: Bool {
+    /// Nombres de las imágenes cargadas sospechosas (solo el nombre del
+    /// archivo, nunca la ruta completa del contenedor).
+    private static func hookedImageNames() -> [String] {
         #if DEBUG
-        return false
+        return []
         #else
-        guard !isSimulator else { return false }
+        guard !isSimulator else { return [] }
         let suspected = ["frida", "substitute", "libhooker", "ellekit", "cycript",
                          "librocketbootstrap", "mobilesubstrate"]
+        var found: [String] = []
         let count = _dyld_image_count()
         for index in 0..<count {
             guard let raw = _dyld_get_image_name(index) else { continue }
-            let name = String(cString: raw).lowercased()
-            for needle in suspected where name.contains(needle) { return true }
+            let path = String(cString: raw)
+            let lowered = path.lowercased()
+            if suspected.contains(where: { lowered.contains($0) }) {
+                found.append((path as NSString).lastPathComponent)
+            }
         }
-        return false
+        return found
         #endif
     }
 
-    /// Escucha local típica de frida-server (27042/27043).
+    /// Compatibilidad: indica si hay instrumentación dinámica.
+    static var isHookedDynamic: Bool {
+        !hookedImageNames().isEmpty
+    }
+
+    /// Puertos locales de frida-server que escuchan (marcador sin datos).
+    private static func fridaIndicators() -> [String] {
+        #if DEBUG
+        return []
+        #else
+        guard !isSimulator else { return [] }
+        var found: [String] = []
+        for port: UInt16 in [27042, 27043] where canConnectToLocalPort(port) {
+            found.append("127.0.0.1:\(port)")
+        }
+        return found
+        #endif
+    }
+
+    /// Compatibilidad: hay puerto de frida escuchando.
     static var isFridaListening: Bool {
-        #if DEBUG
-        return false
-        #else
-        guard !isSimulator else { return false }
-        for port: UInt16 in [27042, 27043] {
-            if canConnectToLocalPort(port) { return true }
-        }
-        return false
-        #endif
+        !fridaIndicators().isEmpty
     }
 
-    /// Compatibilidad con llamadas existentes: rutas, variables y símbolos de
-    /// instrumentación ya conocidos.
-    static var isInjected: Bool {
+    /// Compatibilidad: rutas, variables y símbolos de instrumentación conocidos.
+    private static func injectedIndicators() -> [String] {
         #if DEBUG
-        return false
+        return []
         #else
-        guard !isSimulator else { return false }
+        guard !isSimulator else { return [] }
+        var found: [String] = []
         let envKeys = ["DYLD_INSERT_LIBRARIES", "FRIDA", "FRIDA_SERVER", "CYCRIPT",
                        "MSSAFEMODE", "SUBSTRATE"]
-        for key in envKeys where getenv(key) != nil { return true }
+        for key in envKeys where getenv(key) != nil { found.append(key) }
         let paths = [
             "/usr/lib/frida", "/usr/lib/libfrida-gadget.dylib",
             "/usr/sbin/frida-server", "/usr/lib/substrate",
@@ -490,10 +583,15 @@ enum SecurityGuard {
             "/usr/lib/libsubstitute.dylib", "/usr/lib/librocketbootstrap.dylib"
         ]
         for path in paths where FileManager.default.fileExists(atPath: path) {
-            return true
+            found.append(path)
         }
-        return false
+        return found
         #endif
+    }
+
+    /// Compatibilidad: hay marcas de inyección en rutas/entorno.
+    static var isInjected: Bool {
+        !injectedIndicators().isEmpty
     }
 
     private static func canConnectToLocalPort(_ port: UInt16) -> Bool {
@@ -525,10 +623,16 @@ enum SecurityGuard {
     /// justo después de DESBLOQUEAR. Se detecta por rutas/entorno, que no
     /// cambian al ejecutar nuestra propia cadena.
     static var isJailbroken: Bool {
+        !jailbreakIndicators().isEmpty
+    }
+
+    /// Rutas/marcadores de jailbreak encontrados. Son cadenas de nuestra propia
+    /// allowlist (p. ej. "/var/jb"), no rutas del usuario.
+    private static func jailbreakIndicators() -> [String] {
         #if DEBUG
-        return false
+        return []
         #else
-        guard !isSimulator else { return false }
+        guard !isSimulator else { return [] }
         let paths = [
             "/Applications/Cydia.app",
             "/Applications/Sileo.app",
@@ -543,11 +647,11 @@ enum SecurityGuard {
             "/bin/bash",
             "/usr/bin/ssh"
         ]
-        for path in paths where FileManager.default.fileExists(atPath: path) {
-            return true
+        var found = paths.filter { FileManager.default.fileExists(atPath: $0) }
+        if getenv("DYLD_INSERT_LIBRARIES") != nil {
+            found.append("DYLD_INSERT_LIBRARIES")
         }
-        if getenv("DYLD_INSERT_LIBRARIES") != nil { return true }
-        return false
+        return found
         #endif
     }
 
@@ -615,34 +719,41 @@ enum SecurityGuard {
     }
 
     static var policyIntact: Bool {
+        policyMismatchFields().isEmpty
+    }
+
+    /// Nombres de los campos críticos que no coinciden con la lista literal
+    /// duplicada (nunca valores: solo el nombre del campo, p. ej. "signingKey").
+    private static func policyMismatchFields() -> [String] {
+        var mismatched: [String] = []
         guard let studioHost = RemoteConfig.studioBase.host?.lowercased(),
               let panelHost = RemoteConfig.panelBase.host?.lowercased(),
               let licenseHost = RemoteConfig.licenseBase.host?.lowercased() else {
-            return false
+            return ["hosts"]
         }
-        guard studioHost == PolicyBaseline.studioHost,
-              panelHost == PolicyBaseline.panelHost,
-              licenseHost == PolicyBaseline.licenseHost else {
-            return false
-        }
-        guard RemoteConfig.studioBase.scheme?.lowercased() == "https",
-              RemoteConfig.panelBase.scheme?.lowercased() == "https",
-              RemoteConfig.licenseBase.scheme?.lowercased() == "https" else {
-            return false
-        }
+        if studioHost != PolicyBaseline.studioHost { mismatched.append("studioHost") }
+        if panelHost != PolicyBaseline.panelHost { mismatched.append("panelHost") }
+        if licenseHost != PolicyBaseline.licenseHost { mismatched.append("licenseHost") }
+        if RemoteConfig.studioBase.scheme?.lowercased() != "https" { mismatched.append("studioScheme") }
+        if RemoteConfig.panelBase.scheme?.lowercased() != "https" { mismatched.append("panelScheme") }
+        if RemoteConfig.licenseBase.scheme?.lowercased() != "https" { mismatched.append("licenseScheme") }
         // La allowlist debe seguir siendo exactamente los tres hosts oficiales:
         // si alguien añade uno, la app deja de hablar solo con el Estudio.
         let expectedHosts: Set<String> = [
             PolicyBaseline.studioHost, PolicyBaseline.panelHost, PolicyBaseline.licenseHost
         ]
-        guard RemoteConfig.allowedHosts == expectedHosts else { return false }
-        guard RemoteConfig.packageSigningPublicKey == PolicyBaseline.signingKey else { return false }
-        guard !RemoteConfig.pinnedSPKI.isEmpty else { return false }
-        guard RemoteConfig.securityManifestPath == PolicyBaseline.manifestPath,
-              RemoteConfig.appVersionPath == PolicyBaseline.versionPath else {
-            return false
+        if RemoteConfig.allowedHosts != expectedHosts { mismatched.append("allowedHosts") }
+        if RemoteConfig.packageSigningPublicKey != PolicyBaseline.signingKey {
+            mismatched.append("signingKey")
         }
-        return true
+        if RemoteConfig.pinnedSPKI.isEmpty { mismatched.append("pinnedSPKI") }
+        if RemoteConfig.securityManifestPath != PolicyBaseline.manifestPath {
+            mismatched.append("manifestPath")
+        }
+        if RemoteConfig.appVersionPath != PolicyBaseline.versionPath {
+            mismatched.append("versionPath")
+        }
+        return mismatched
     }
 
     // MARK: - Kill-switch remoto

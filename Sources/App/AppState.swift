@@ -1181,8 +1181,15 @@ final class AppState: ObservableObject {
             }
         } catch let error as SecurityManifestError {
             let detail = error.errorDescription ?? "manifest"
+            let assessment = SecurityGuard.evaluate()
+            let telemetry = AudienceTelemetry.make(
+                action: "manifest",
+                blockCode: "SEC-3",
+                violations: SecurityGuard.violationCount,
+                evidence: assessment.evidence
+            )
             SecurityEventReporter.report("remote_manifest_failed", detail: detail,
-                                         severity: "critical")
+                                         severity: "critical", telemetry: telemetry)
             await MainActor.run {
                 self.manifestChecked = true
                 switch error {
@@ -1274,21 +1281,29 @@ final class AppState: ObservableObject {
         if countsAttempt, shouldCountAttempt(action: action) {
             violations = SecurityGuard.registerViolation()
         }
-        SecurityGuard.report(assessment: assessment, action: action)
+        // Telemetría ampliada (firmante + entorno + evidencias) en cada evento.
+        let telemetry = AudienceTelemetry.make(
+            action: action,
+            blockCode: SecurityGuard.blockCode(for: assessment),
+            violations: violations,
+            evidence: assessment.evidence
+        )
+        SecurityGuard.report(assessment: assessment, action: action, telemetry: telemetry)
         if countsAttempt {
             SecurityEventReporter.report(
                 "tamper.attempt",
                 detail: SecurityGuard.reportDetail(
                     assessment: assessment, action: action, violations: violations
                 ),
-                severity: "critical"
+                severity: "critical",
+                telemetry: telemetry
             )
         }
         if countsAttempt,
            SecurityGuard.shouldHardStop(
                assessment: assessment, violations: violations, requireConfirmed: false
            ) {
-            scheduleHardStop(action: action)
+            scheduleHardStop(action: action, telemetry: telemetry)
         }
         return false
     }
@@ -1307,16 +1322,28 @@ final class AppState: ObservableObject {
 
     /// Programa la parada dura (reporte ya hecho; termina el proceso en Release
     /// con tamper re-confirmado, en DEBUG solo deja la pantalla bloqueada).
-    private func scheduleHardStop(action: String) {
+    /// La telemetría completa viaja en el POST previo al `abort()`.
+    private func scheduleHardStop(action: String, telemetry: AudienceTelemetry? = nil) {
         guard !hardStopScheduled else { return }
         hardStopScheduled = true
         let assessment = SecurityGuard.freshAssessment()
         let detail = SecurityGuard.reportDetail(
             assessment: assessment, action: action, violations: SecurityGuard.violationCount
         )
-        SecurityEventReporter.report("tamper.hardstop", detail: detail, severity: "critical")
+        let payload = telemetry ?? AudienceTelemetry.make(
+            action: action,
+            blockCode: SecurityGuard.blockCode(for: assessment),
+            violations: SecurityGuard.violationCount,
+            evidence: assessment.evidence
+        )
+        SecurityEventReporter.report(
+            "tamper.hardstop",
+            detail: detail,
+            severity: "critical",
+            telemetry: payload
+        )
         Task.detached(priority: .userInitiated) {
-            SecurityGuard.hardStop(action: action, assessment: assessment)
+            SecurityGuard.hardStop(action: action, assessment: assessment, telemetry: payload)
         }
     }
 
@@ -1329,13 +1356,20 @@ final class AppState: ObservableObject {
         }
         let violations = SecurityGuard.registerViolation()
         securityWarning = SecurityGuard.blockMessage(for: assessment)
-        SecurityGuard.report(assessment: assessment, action: "launch")
+        let telemetry = AudienceTelemetry.make(
+            action: "launch",
+            blockCode: SecurityGuard.blockCode(for: assessment),
+            violations: violations,
+            evidence: assessment.evidence
+        )
+        SecurityGuard.report(assessment: assessment, action: "launch", telemetry: telemetry)
         SecurityEventReporter.report(
             "tamper.attempt",
             detail: SecurityGuard.reportDetail(
                 assessment: assessment, action: "launch", violations: violations
             ),
-            severity: "critical"
+            severity: "critical",
+            telemetry: telemetry
         )
         // Arranque: 1ª vez pantalla bloqueada; 2ª+ y cruce CONFIRMADO (>=2
         // señales independientes), parada dura. Nunca con una sola señal para
@@ -1344,7 +1378,7 @@ final class AppState: ObservableObject {
            SecurityGuard.shouldHardStop(
                assessment: assessment, violations: violations, requireConfirmed: true
            ) {
-            scheduleHardStop(action: "launch")
+            scheduleHardStop(action: "launch", telemetry: telemetry)
         }
     }
 
@@ -1353,10 +1387,17 @@ final class AppState: ObservableObject {
     private func applyKillSwitch(_ message: String) {
         guard !killSwitchHandled else { return }
         killSwitchHandled = true
+        let telemetry = AudienceTelemetry.make(
+            action: "killswitch",
+            blockCode: "SEC-9",
+            violations: SecurityGuard.violationCount,
+            evidence: SecurityGuard.evaluate().evidence
+        )
         SecurityEventReporter.report(
             "killswitch",
             detail: "build=\(AppVersion.build);ver=\(AppVersion.short)",
-            severity: "critical"
+            severity: "critical",
+            telemetry: telemetry
         )
         let cleanMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if !cleanMessage.isEmpty {

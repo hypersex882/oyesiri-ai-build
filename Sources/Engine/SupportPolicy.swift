@@ -29,7 +29,7 @@ enum SupportPolicy {
         ) != nil
     }
 
-    /// A10 Fusion (iPhone 7 / iPad 6/7): la cadena kernel cuelga en iOS 17.
+    /// A10 Fusion (iPhone 7 / iPad 6/7): el motor clásico cuelga en iOS 17.
     static var isA10Family: Bool {
         var family: Int32 = 0
         var size = MemoryLayout<Int32>.size
@@ -80,24 +80,24 @@ enum SupportPolicy {
         let base = "\(version.majorVersion).\(version.minorVersion)"
         switch backendKind {
         case .kernel:
-            return "iOS \(base) · kernel (pulsa Desbloquear)"
+            return "iOS \(base) · motor clásico (pulsa Desbloquear)"
         case .badQuery:
-            return "iOS \(base) · bad_query"
+            return "iOS \(base) · motor A"
         case .worseQuery:
-            return "iOS \(base) · worse_query"
+            return "iOS \(base) · motor B"
         case .unsupported:
             if isA10Family && version.majorVersion == 17 {
                 return "iOS \(base) · A10 vetado para kernel"
             }
             if version.majorVersion == 18 && (version.minorVersion > 7 || (version.minorVersion == 7 && version.patchVersion >= 2)) {
-                return "iOS \(base) · kernel parcheado (CVE-2025-43520)"
+                return "iOS \(base) · kernel parcheado (un parche de Apple)"
             }
             if version.majorVersion >= 28 {
                 return "iOS \(base) no soportado"
             }
             if version.majorVersion == 26 || version.majorVersion == 27 {
                 if version.majorVersion == 27 && version.minorVersion >= 3 {
-                    return "iOS \(base) \(iosBuild) · worse_query cerrado por Apple"
+                    return "iOS \(base) \(iosBuild) · motor B cerrado por Apple"
                 }
                 return "iOS \(base) sin App Group en la firma"
             }
@@ -116,24 +116,24 @@ enum SupportPolicy {
             return nil
         case .unsupported:
             if isA10Family && version.majorVersion == 17 {
-                return "A10 + iOS 17 está vetado: la cadena kernel cuelga y reinicia el dispositivo. No actualices ni fuerces el modo kernel en este iPhone."
+                return "A10 + iOS 17 está vetado: el motor clásico cuelga y reinicia el dispositivo. No actualices ni fuerces el modo kernel en este iPhone."
             }
             if version.majorVersion == 18 && (version.minorVersion > 7 || (version.minorVersion == 7 && version.patchVersion >= 2)) {
-                return "iOS 18.7.2+ ya no es susceptible: Apple parcheó CVE-2025-43510/CVE-2025-43520 y ningún build futuro podrá usar la cadena kernel."
+                return "iOS 18.7.2+ ya no es susceptible: Apple parcheó un parche de Apple y ningún build futuro podrá usar la cadena kernel."
             }
             if version.majorVersion == 27 && version.minorVersion >= 3 {
-                return "iOS \(version.majorVersion).\(version.minorVersion) (\(iosBuild)) ya no es susceptible a worse_query. Hace falta un build verificado (27.3 beta 1 · 24C5037i)."
+                return "iOS \(version.majorVersion).\(version.minorVersion) (\(iosBuild)) ya no permite el motor B."
             }
             if version.majorVersion == 26 && version.minorVersion >= 7 {
                 return "iOS \(version.majorVersion).\(version.minorVersion) no está verificado o no tiene App Group en la firma."
             }
             if version.majorVersion == 17 || version.majorVersion == 18 {
-                return "iOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion) está fuera del rango verificado del kernel (17.0–17.7.x y 18.0–18.7.1)."
+                return "iOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion) está fuera del rango verificado del motor clásico (17.0–17.7.x y 18.0–18.7.1)."
             }
             if version.majorVersion >= 28 {
                 return "iOS \(version.majorVersion) no está soportado por el motor."
             }
-            return "Sin App Group en la firma: worse_query no puede activarse."
+            return "Sin App Group en la firma: el motor B no puede activarse."
         }
     }
 
@@ -205,10 +205,10 @@ enum SupportPolicy {
         [
             ("iOS 17 · 17.0–17.7.x · kernel", true),
             ("iOS 18 · 18.0–18.7.1 · kernel", true),
-            ("iOS 18.7.2+ · kernel parcheado (CVE-2025-43520)", false),
-            ("iOS 26 · 26.0–26.6.1 · bad_query", true),
-            ("iOS 26.7 – 26.7.2 · worse_query + App Group", true),
-            ("iOS 27 · 27.0–27.2 · worse_query + App Group", true),
+            ("iOS 18.7.2+ · kernel parcheado (un parche de Apple)", false),
+            ("iOS 26 · 26.0–26.6.1 · motor A", true),
+            ("iOS 26.7 – 26.7.2 · motor B + App Group", true),
+            ("iOS 27 · 27.0–27.2 · motor B + App Group", true),
             ("iOS 27.3 beta 1 (24C5037i)", true),
             ("iOS 27.3 beta 2+ / 27.4+ · sin acceso", false)
         ]

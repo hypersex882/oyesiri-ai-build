@@ -847,9 +847,9 @@ final class AppState: ObservableObject {
 
     var bootEngineLine: String {
         switch ExploitSupport.backend {
-        case .kernel: return kernelUnlocked ? "KERNEL · ACTIVO" : "KERNEL · BLOQUEADO"
-        case .badQuery: return "BAD_QUERY · MHA"
-        case .worseQuery: return "WORSE_QUERY · APP GROUP"
+        case .kernel: return kernelUnlocked ? "MOTOR CLÁSICO · ACTIVO" : "MOTOR CLÁSICO · BLOQUEADO"
+        case .badQuery: return "MOTOR A · MHA"
+        case .worseQuery: return "MOTOR B · APP GROUP"
         case .unsupported: return "NO DISPONIBLE"
         }
     }
@@ -967,7 +967,7 @@ final class AppState: ObservableObject {
             return
         }
         guard !requiresKernelUnlock else {
-            activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. La cadena kernel tarda 10–30 s y hay que hacerlo una vez por lanzamiento.")
+            activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. El motor clásico tarda 10–30 s y hay que hacerlo una vez por lanzamiento.")
             return
         }
         guard hasActivationSelection else {

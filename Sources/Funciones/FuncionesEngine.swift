@@ -168,7 +168,7 @@ final class FuncionesEngine: ObservableObject {
         if let rejection = SupportPolicy.rejectionReason {
             reason = rejection
         } else if backend == .badQuery {
-            reason = "Acceso por bad_query. No necesita App Group."
+            reason = "Acceso por motor A. No necesita App Group."
         } else {
             reason = "Acceso por worse_query con App Group detectado."
         }
@@ -1097,32 +1097,8 @@ final class FuncionesEngine: ObservableObject {
     // MARK: - Transferencia Wi-Fi
 
     func startShare() -> String? {
-        if share.running { return nil }
-        let server = ShareServer(root: shareDirectory)
-        server.onEvent = { [weak self] message in
-            DispatchQueue.main.async {
-                self?.shareStatusText = message
-            }
-        }
-        do {
-            let port = try server.start()
-            shareServer = server
-            let host = ShareServer.localIPv4Address() ?? "127.0.0.1"
-            share = ShareSession(
-                running: true,
-                pin: server.pin,
-                url: "http://\(host):\(port)",
-                port: port,
-                downloads: 0,
-                uploads: 0
-            )
-            shareStatusText = "Servidor activo en el puerto \(port)"
-            return nil
-        } catch {
-            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            shareStatusText = "No se pudo iniciar: \(message)"
-            return message
-        }
+        // Build pública: el servidor HTTP Wi-Fi local está deshabilitado.
+        return "No disponible en la build pública."
     }
 
     func stopShare() {

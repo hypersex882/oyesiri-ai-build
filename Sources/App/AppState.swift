@@ -700,7 +700,11 @@ final class AppState: ObservableObject {
         ffRegion = stored?.regionValue
             ?? FFRegion.from(preferences.ffRegionRaw)
             ?? .br
-        ffRegionChoice = FFRegionChoice.choice(for: preferences.ffRegionChoiceRaw)
+        // La opción guardada solo vale si pertenece al mismo grupo que la
+        // identidad; si no (p. ej. cuenta SG con preferencia BR por defecto),
+        // se usa la primera opción de ese grupo.
+        let storedChoice = FFRegionChoice.choice(for: preferences.ffRegionChoiceRaw)
+        ffRegionChoice = (storedChoice?.region == ffRegion ? storedChoice : nil)
             ?? FFRegionChoice.first(for: ffRegion)
             ?? .fallback
         ffLinkError = nil

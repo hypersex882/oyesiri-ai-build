@@ -280,23 +280,18 @@ actor OutfitService {
     /// - Host allowlisted (`outfitCDNHosts`) ⇒ URL firmada completa, sin auth.
     /// - Cualquier otro host ⇒ `hostNotAllowed` (no se descarga).
     private static func downloadPlan(for url: URL) throws -> DownloadPlan {
+        // Rutas del API del Estudio: el host/esquema que devuelva el servidor
+        // no importan (puede ser una ruta relativa o 127.0.0.1 detrás del
+        // túnel). Se descarta el host y se pide al Estudio con sesión/firma.
+        if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           components.path.hasPrefix("/api/ff/") {
+            return .studio(path: components.path, queryItems: components.queryItems ?? [])
+        }
+        // CDN allowlisted: URL absoluta firmada, sin cookies.
         guard url.scheme?.lowercased() == "https",
               let host = url.host?.lowercased(),
-              !host.isEmpty else {
-            throw FFError.hostNotAllowed
-        }
-        let studioHost = RemoteConfig.studioBase.host?.lowercased()
-        if host == studioHost {
-            guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-                throw FFError.hostNotAllowed
-            }
-            let path = components.path
-            guard path.hasPrefix("/"), !path.isEmpty else {
-                throw FFError.hostNotAllowed
-            }
-            return .studio(path: path, queryItems: components.queryItems ?? [])
-        }
-        guard RemoteConfig.isAllowedOutfitHost(host) else {
+              !host.isEmpty,
+              RemoteConfig.isAllowedOutfitHost(host) else {
             throw FFError.hostNotAllowed
         }
         return .cdn(url)

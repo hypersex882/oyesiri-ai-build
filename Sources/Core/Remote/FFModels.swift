@@ -207,7 +207,9 @@ struct FFOutfit: Codable, Equatable {
     /// Solo se descarga un GLB si el descriptor es coherente y seguro.
     var isGLBUsable: Bool {
         guard ok, outfitAvailable else { return false }
-        guard let url = glbURL, url.scheme?.lowercased() == "https" else { return false }
+        guard let url = glbURL else { return false }
+        let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path ?? url.path
+        guard path.hasPrefix("/api/ff/") || url.scheme?.lowercased() == "https" else { return false }
         guard let hash = glbSHA256, hash.count == 64,
               hash.allSatisfy({ $0.isHexDigit }) else { return false }
         guard let size = glbSize, size > 0, size <= OutfitLimits.maxGLBBytes else { return false }
@@ -589,10 +591,15 @@ private enum FFDecode {
         _ key: K
     ) -> URL? {
         guard let raw = string(container, key) else { return nil }
-        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased() else {
-            return nil
+        guard let url = URL(string: raw) else { return nil }
+        // El servidor puede responder con ruta relativa (`/api/ff/outfit.glb`)
+        // o con un host interno/luci (http://127.0.0.1:8791) cuando está detrás
+        // del túnel. En ambos casos la descarga se reconstruye contra
+        // `RemoteConfig.studioBase` con la sesión; solo los CDN allowlisted
+        // usan URL absoluta (y se exige https en `OutfitService.downloadPlan`).
+        guard let scheme = url.scheme?.lowercased() else {
+            return url.path.hasPrefix("/") ? url : nil
         }
-        // Solo HTTPS: una URL http:// permitiría degradar la descarga.
-        return scheme == "https" ? url : nil
+        return (scheme == "https" || scheme == "http") ? url : nil
     }
 }

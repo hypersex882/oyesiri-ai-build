@@ -10,10 +10,10 @@ import Foundation
 enum PinBundleService {
     private static let lock = NSLock()
     private static let storageKey = "pin.bundle.signed.v1"
-    private static let refreshAhead: TimeInterval = 7 * 24 * 3600
     private static let maxLifetime: TimeInterval = 400 * 24 * 3600
     private static var cachedPins: Set<String>?
     private static var cachedExpiry: Date?
+    private static var lastChecked: Date?
 
     private struct Bundle {
         let pins: [String]
@@ -36,12 +36,16 @@ enum PinBundleService {
         return RemoteConfig.pinnedSPKI
     }
 
-    /// Descarga y valida el bundle si está ausente, caduca pronto o hay error.
+    /// Descarga y valida el bundle si está ausente o pasó más de 1 h desde la
+    /// última comprobación. Se comprueba en cada arranque para recoger una
+    /// rotación publicada ANTES del cambio de certificado.
     static func refreshIfStale() async {
         lock.lock()
-        let expiry = cachedExpiry
+        if let lastChecked, Date().timeIntervalSince(lastChecked) < 3600 {
+            lock.unlock()
+            return
+        }
         lock.unlock()
-        if let expiry, expiry.timeIntervalSinceNow > refreshAhead { return }
 
         do {
             let response = try await APIClient.shared.get(path: RemoteConfig.pinBundlePath)
@@ -66,6 +70,7 @@ enum PinBundleService {
             lock.lock()
             cachedPins = Set(bundle.pins + bundle.backupPins)
             cachedExpiry = bundle.expiresAt
+            lastChecked = Date()
             lock.unlock()
         } catch {
             // Sin red o bundle inválido: se mantiene el último válido/embebido.

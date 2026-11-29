@@ -20,7 +20,8 @@ final class PackageReplayGuard {
         defer { lock.unlock() }
         loadLocked()
         let now = Date().timeIntervalSince1970
-        for (key, expiry) in seen where expiry < now {
+        let expired = seen.filter { .value < now }.map(\.key)
+        for key in expired {
             seen.removeValue(forKey: key)
         }
         if seen[packageID] != nil {

@@ -1244,9 +1244,9 @@ final class AppState: ObservableObject {
                 try? SandboxPatchEngine.shared.restore()
             }
         }
+        clearTransientPatchWork()
         preparedPackages = []
         preparedConfigKey = nil
-        remotePackageCache.removeAll()
         activationState = .inactive
         remoteSession = nil
         studioSessionAvailable = false
@@ -2021,7 +2021,19 @@ final class AppState: ObservableObject {
     }
 
     /// Camino de Ã©xito comÃºn de DESACTIVAR / restauraciÃ³n forzada.
+    /// Limpieza de trabajo transitorio tras DESACTIVAR: no debe quedar ninguna
+    /// tarea, cola, clave pendiente ni caché de paquetes viva.
+    private func clearTransientPatchWork() {
+        prepareTask?.cancel()
+        prepareTask = nil
+        prepareQueued = false
+        pendingPrepareKey = nil
+        preparingConfigKey = nil
+        remotePackageCache.removeAll()
+    }
+
     private func applyDeactivateSuccess() {
+        clearTransientPatchWork()
         PreparedPackageStore.clear()
         activatedAt = nil
         backgroundedAt = nil

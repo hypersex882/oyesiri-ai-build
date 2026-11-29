@@ -2012,6 +2012,12 @@ final class AppState: ObservableObject {
         forceDeactivateAvailable = false
         if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { appendLog("Audio desactivar: \(audioError)", kind: .warning) }
         ConfirmationVoice.shared.speak("Parches desactivados", voiceActive: voiceEnabled)
+        if let report = SandboxPatchEngine.shared.lastRestoreReport {
+            appendLog(
+                "Restaurados \(report.restoredPaths.count) archivo(s): \(report.assetCount) asset · \(report.shaderCount) shader · \(Formatting.bytes(report.bytes))",
+                kind: .success
+            )
+        }
         appendLog("Original restaurado y verificado", kind: .success)
         if let started = externalCommandStartedAt {
             let ms = Int(Date().timeIntervalSince(started) * 1000)

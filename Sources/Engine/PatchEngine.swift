@@ -55,6 +55,15 @@ struct PatchRestoreInspection: Equatable {
     var isUnchanged: Bool { changedTargets.isEmpty }
 }
 
+/// Resumen de una restauración: cuántos archivos de tipo asset y shader se
+/// devolvieron a su original, con los bytes restaurados.
+struct PatchRestoreReport: Equatable {
+    let restoredPaths: [String]
+    let assetCount: Int
+    let shaderCount: Int
+    let bytes: Int64
+}
+
 /// Errores del motor de parches. Mensajes en espaÃ±ol, sin rutas absolutas.
 enum PatchEngineError: LocalizedError {
     case unsupportedOS(String)
@@ -301,6 +310,9 @@ final class SandboxPatchEngine {
     private(set) var lastRecoveryReport: String?
     /// Ãšltimas mÃ©tricas de prepare (pesos/diferencias/espacio), para diagnÃ³stico.
     private(set) var lastPrepareMetrics: PatchPrepareMetrics?
+    /// Último reporte de restauración (asset vs shader), para confirmar que se
+    /// devolvieron ambas partes a su original.
+    private(set) var lastRestoreReport: PatchRestoreReport?
 
     // MARK: - Rutas (mismas que las sesiones anteriores)
 
@@ -436,6 +448,7 @@ final class SandboxPatchEngine {
 
     private func prepareLocked(packages: [PreparedPatchPackage]) throws {
         try ensureBackendUsable()
+        lastRestoreReport = nil
         guard !packages.isEmpty else { throw PatchEngineError.invalidPackage }
         try clearClosedOrCorruptJournalIfNeeded()
 
@@ -1073,6 +1086,10 @@ final class SandboxPatchEngine {
 
         // Solo ahora que todo verificÃ³: carpetas creadas (si siguen vacÃ­as),
         // backups y journal.
+        lastRestoreReport = makeRestoreReport(
+            resolved: resolved,
+            transactionDirectory: transactionDirectory
+        )
         removeEmptyCreatedDirectories(journal.createdDirectories, roots: roots, quiet: false)
         removeTransaction(journal)
     }
@@ -1780,6 +1797,34 @@ final class SandboxPatchEngine {
             }
         }
         return try body(resolved.roots)
+    }
+
+    private func makeRestoreReport(
+        resolved: [ResolvedRecord],
+        transactionDirectory: URL
+    ) -> PatchRestoreReport {
+        var asset = 0
+        var shader = 0
+        var bytes: Int64 = 0
+        var paths: [String] = []
+        for item in resolved {
+            let path = item.record.relativePath.lowercased()
+            if path.contains("shader") {
+                shader += 1
+            } else {
+                asset += 1
+            }
+            paths.append(displayPath(bundleID: item.record.bundleID,
+                                     relativePath: item.record.relativePath))
+            if let backup = item.record.backupFilename {
+                let url = transactionDirectory.appendingPathComponent(backup)
+                if let size = (try? fileManager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber {
+                    bytes += size.int64Value
+                }
+            }
+        }
+        return PatchRestoreReport(restoredPaths: paths, assetCount: asset,
+                                  shaderCount: shader, bytes: bytes)
     }
 
     private func resolveRecords(

@@ -8,48 +8,97 @@ import Foundation
 // acepta como alias heredado de Indonesia para no romper respuestas antiguas.
 
 enum FFRegion: String, Codable, CaseIterable, Identifiable {
+    case br
     case sg
     case ind
-    case br
 
     var id: String { rawValue }
 
-    /// Código que viaja al servidor (`uid` + `region` en el body JSON).
+    /// Código canónico que viaja al servidor (`uid` + `region` en el body JSON).
     var serverCode: String { rawValue }
 
-    /// Etiqueta corta para el chip del preview y el Picker.
-    var shortTitle: String { rawValue.uppercased() }
+    /// Etiqueta corta del grupo de servidores.
+    var shortTitle: String {
+        switch self {
+        case .br: return "AM"
+        case .sg: return "ASIA"
+        case .ind: return "IND"
+        }
+    }
 
-    /// Nombre legible en español (clave de localización).
+    /// Nombre legible del grupo (la API solo distingue 3 grupos).
     var title: String {
         switch self {
-        case .sg: return "Singapur"
-        case .ind: return "Indonesia"
-        case .br: return "Brasil"
+        case .br: return "Brasil y América"
+        case .sg: return "Singapur y Asia"
+        case .ind: return "India"
         }
     }
 
+    /// Cobertura real del grupo según la documentación del API Hub.
     var detail: String {
         switch self {
-        case .sg: return "Servidor de Singapur"
-        case .ind: return "Servidor de Indonesia"
-        case .br: return "Servidor de Brasil"
+        case .br: return "Brasil · EE. UU. · Norteamérica · Sudamérica"
+        case .sg: return "Singapur · Indonesia · Asia · Europa · Oriente Medio"
+        case .ind: return "Solo cuentas de India"
         }
     }
 
-    /// Normaliza el código que llega del servidor o de `Preferences`.
-    /// Devuelve `nil` si no es una región conocida (el servidor manda).
+    /// Normaliza el código que llega del servidor, de `Preferences` o de una
+    /// posible elección geográfica del usuario (EE. UU., Norteamérica, etc.).
     static func from(_ raw: String?) -> FFRegion? {
         guard let raw else { return nil }
         let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !clean.isEmpty else { return nil }
         if let direct = FFRegion(rawValue: clean) { return direct }
         switch clean {
-        case "id", "ina", "indonesia": return .ind
-        case "sgp", "singapore", "singapur": return .sg
-        case "bra", "brazil", "brasil": return .br
-        default: return nil
+        case "bra", "brazil", "brasil", "us", "usa", "na", "north", "latam", "sa",
+             "south", "mx", "ar", "cl", "co", "pe", "bo", "ec", "py", "uy", "ve",
+             "do", "gt", "hn", "sv", "ni", "cr", "pa":
+            return .br
+        case "sgp", "singapore", "singapur", "id", "ina", "indonesia", "me", "eu",
+             "vn", "th", "my", "pk", "bd", "cis", "tw":
+            return .sg
+        case "in", "india":
+            return .ind
+        default:
+            return nil
         }
+    }
+}
+
+/// Opción visible del selector de región. Varias opciones geográficas comparten
+/// el mismo grupo de la API (`br`, `sg`, `ind`); al servidor solo viaja
+/// `region.serverCode`, y en preferencias se guarda `id` para conservar lo que
+/// eligió el usuario (p. ej. "Estados Unidos" o "Sudamérica").
+struct FFRegionChoice: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    let region: FFRegion
+
+    static let all: [FFRegionChoice] = [
+        FFRegionChoice(id: "br", title: "Brasil", detail: "Servidor americano", region: .br),
+        FFRegionChoice(id: "us", title: "Estados Unidos", detail: "Usa el servidor americano (BR)", region: .br),
+        FFRegionChoice(id: "na", title: "Norteamérica", detail: "Usa el servidor americano (BR)", region: .br),
+        FFRegionChoice(id: "latam", title: "Sudamérica y LATAM", detail: "Usa el servidor americano (BR)", region: .br),
+        FFRegionChoice(id: "sg", title: "Singapur y Asia", detail: "Servidor asiático", region: .sg),
+        FFRegionChoice(id: "id", title: "Indonesia", detail: "Usa el servidor asiático (SG)", region: .sg),
+        FFRegionChoice(id: "eu", title: "Europa y Oriente Medio", detail: "Usa el servidor asiático (SG)", region: .sg),
+        FFRegionChoice(id: "ind", title: "India", detail: "Servidor de India", region: .ind),
+    ]
+
+    static let fallback = FFRegionChoice(id: "br", title: "Brasil",
+                                         detail: "Servidor americano", region: .br)
+
+    static func choice(for id: String?) -> FFRegionChoice? {
+        guard let id else { return nil }
+        return all.first { $0.id == id }
+    }
+
+    static func first(for region: FFRegion?) -> FFRegionChoice? {
+        guard let region else { return nil }
+        return all.first { $0.region == region }
     }
 }
 

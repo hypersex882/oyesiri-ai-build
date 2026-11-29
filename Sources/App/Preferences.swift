@@ -13,7 +13,9 @@ struct Preferences {
     @AppStorage("oyesiri.selectionDefaultsVersion") var selectionDefaultsVersion: Int = 0
     /// Última región de Free Fire elegida. Solo el código (`sg`/`ind`/`br`):
     /// el UID nunca se persiste aquí, vive en Keychain (`ff.identity.v1`).
-    @AppStorage("oyesiri.ffRegion") var ffRegionRaw: String = FFRegion.sg.rawValue
+    @AppStorage("oyesiri.ffRegion") var ffRegionRaw: String = FFRegion.br.rawValue
+    /// Opción geográfica concreta del selector (br/us/na/latam/sg/id/eu/ind).
+    @AppStorage("oyesiri.ffRegionChoice") var ffRegionChoiceRaw: String = "br"
 
     static let defaultTheme: ThemeMode = .dark
     static let defaultLanguage: AppLanguage = .spanish

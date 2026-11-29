@@ -49,7 +49,9 @@ final class AppState: ObservableObject {
     // MARK: - Free Fire (paso 3 del login + outfit del preview)
 
     @Published var ffUIDInput: String = ""
-    @Published var ffRegion: FFRegion = .sg
+    @Published var ffRegion: FFRegion = .br
+    /// Opción geográfica elegida en el login (EE. UU., Sudamérica, etc.).
+    @Published var ffRegionChoice: FFRegionChoice = .fallback
     @Published var ffLinkBusy: Bool = false
     @Published var ffLinkError: String?
     /// Error tipado del último intento de vínculo. Es lo que decide si se
@@ -697,7 +699,10 @@ final class AppState: ObservableObject {
         ffUIDInput = stored?.uid ?? ""
         ffRegion = stored?.regionValue
             ?? FFRegion.from(preferences.ffRegionRaw)
-            ?? .sg
+            ?? .br
+        ffRegionChoice = FFRegionChoice.choice(for: preferences.ffRegionChoiceRaw)
+            ?? FFRegionChoice.first(for: ffRegion)
+            ?? .fallback
         ffLinkError = nil
         ffLinkFailure = nil
         ffLinkTransientFailures = 0
@@ -785,11 +790,26 @@ final class AppState: ObservableObject {
 
     func updateFFRegion(_ region: FFRegion) {
         ffRegion = region
+        ffRegionChoice = FFRegionChoice.first(for: region) ?? .fallback
         preferences.ffRegionRaw = region.rawValue
+        preferences.ffRegionChoiceRaw = ffRegionChoice.id
         if ffLinkError != nil {
             ffLinkError = nil
             ffLinkFailure = nil
             ffLinkTransientFailures = 0
+        }
+    }
+
+    /// Selección geográfica concreta (EE. UU., Norteamérica, Sudamérica…): al
+    /// servidor le llega el grupo canónico, pero se conserva la elección.
+    func updateFFRegionChoice(_ choice: FFRegionChoice) {
+        ffRegionChoice = choice
+        ffRegion = choice.region
+        preferences.ffRegionRaw = choice.region.rawValue
+        preferences.ffRegionChoiceRaw = choice.id
+        if ffLinkError != nil {
+            ffLinkError = nil
+            ffLinkFailure = nil
         }
     }
 

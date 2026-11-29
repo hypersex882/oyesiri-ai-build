@@ -39,6 +39,7 @@ struct FFLinkForm: View {
         VStack(alignment: .leading, spacing: 12) {
             uidField
             regionPicker
+            regionCoverageHint
 
             if let error = state.ffLinkError {
                 FFBanner(
@@ -175,14 +176,14 @@ struct FFLinkForm: View {
 
     private var regionPicker: some View {
         Menu {
-            ForEach(FFRegion.allCases) { region in
+            ForEach(FFRegionChoice.all) { choice in
                 Button {
-                    state.updateFFRegion(region)
+                    state.updateFFRegionChoice(choice)
                 } label: {
-                    if region == state.ffRegion {
-                        Label(t(region.title), systemImage: "checkmark")
+                    if choice.id == state.ffRegionChoice.id {
+                        Label(t(choice.title), systemImage: "checkmark")
                     } else {
-                        Text(t(region.title))
+                        Text(t(choice.title))
                     }
                 }
             }
@@ -196,7 +197,7 @@ struct FFLinkForm: View {
                         .font(.system(size: 9, weight: .heavy))
                         .kerning(0.9)
                         .foregroundStyle(Tokens.textTertiary)
-                    Text("\(t(state.ffRegion.title)) · \(state.ffRegion.shortTitle)")
+                    Text("\(t(state.ffRegionChoice.title)) · \(state.ffRegion.shortTitle)")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(Tokens.textPrimary)
                 }
@@ -217,6 +218,21 @@ struct FFLinkForm: View {
         .buttonStyle(.plain)
         .disabled(state.ffLinkBusy)
         .accessibilityLabel(t("Región de Free Fire"))
+    }
+
+    /// La API solo distingue 3 grupos; este aviso evita que el usuario piense
+    /// que faltan regiones (EE. UU./Norteamérica/Sudamérica están en BR).
+    private var regionCoverageHint: some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Tokens.textTertiary)
+            Text(t("EE. UU., Norteamérica y Sudamérica usan el servidor de Brasil (BR). Indonesia, Asia y Europa usan el servidor de Singapur (SG)."))
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Tokens.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 2)
     }
 }
 

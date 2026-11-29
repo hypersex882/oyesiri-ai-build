@@ -102,6 +102,11 @@ final class AppState: ObservableObject {
     private var preparing = false
     private var prepareQueued = false
     private var prepareBlockedUntil: Date = .distantPast
+    /// Momento de la última activación y entrada en segundo plano: alimentan la
+    /// restauración automática al volver a JARVIS (proxy razonable del lobby).
+    private var activatedAt: Date?
+    private var backgroundedAt: Date?
+    private var autoRestoreInFlight = false
 
     /// A-3: DESACTIVAR fallÃ³ por destinos cambiados (o la sesiÃ³n quedÃ³ a medias).
     /// Habilita el botÃ³n Â«Forzar desactivaciÃ³nÂ» en Aim sin ir a DiagnÃ³stico.
@@ -1505,6 +1510,18 @@ final class AppState: ObservableObject {
             let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
             self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
+            if let metrics = SandboxPatchEngine.shared.lastPrepareMetrics {
+                self.appendLog(
+                    "Peso del paquete: \(metrics.ruleCount) reglas · \(Formatting.bytes(metrics.replacementBytes)) (original \(Formatting.bytes(metrics.originalBytes))) · libre \(Formatting.bytes(metrics.freeBytes))",
+                    kind: .info
+                )
+                if !metrics.abnormalSizeChanges.isEmpty {
+                    let preview = metrics.abnormalSizeChanges.prefix(3).joined(separator: ", ")
+                    let extra = metrics.abnormalSizeChanges.count > 3 ? " y \(metrics.abnormalSizeChanges.count - 3) más" : ""
+                    self.appendLog("Aviso: \(metrics.abnormalSizeChanges.count) archivo(s) cambian de tamaño de forma anómala: \(preview)\(extra)", kind: .warning)
+                    self.showToast("Aviso: tamaños de parche anómalos · revisa Diagnóstico", style: .info)
+                }
+            }
             self.showToast("Listo Â· pulsa ACTIVAR en el 40%", style: .success)
             if self.preparedConfigKey != self.activationConfigKey {
                 self.scheduleActivationPrepare()
@@ -1596,6 +1613,9 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
+                self.activatedAt = Date()
+                self.backgroundedAt = nil
+                self.autoRestoreInFlight = false
                 if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
                 ConfirmationVoice.shared.speak("Parches activados", voiceActive: voiceEnabled)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
@@ -1841,6 +1861,9 @@ final class AppState: ObservableObject {
 
     /// Camino de Ã©xito comÃºn de DESACTIVAR / restauraciÃ³n forzada.
     private func applyDeactivateSuccess() {
+        activatedAt = nil
+        backgroundedAt = nil
+        autoRestoreInFlight = false
         preparedPackages = []
         preparedConfigKey = nil
         activationState = .inactive
@@ -1855,6 +1878,7 @@ final class AppState: ObservableObject {
     /// En todos los casos con journal vivo se habilita Â«Forzar desactivaciÃ³nÂ»
     /// en Aim (A-3), sin obligar a ir a Funciones â†’ DiagnÃ³stico.
     private func handleDeactivateFailure(_ error: Error) {
+        autoRestoreInFlight = false
         if let engineError = error as? PatchEngineError,
            case .restoreTargetsChanged(let paths) = engineError {
             let preview = paths.prefix(3).joined(separator: ", ")
@@ -2202,6 +2226,7 @@ final class AppState: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.backgroundedAt = Date()
             self?.stopKillSwitchHeartbeat()
             self?.stopLicenseLockoutCountdown()
         })
@@ -2212,7 +2237,30 @@ final class AppState: ObservableObject {
         ) { [weak self] _ in
             self?.resumeKillSwitchHeartbeatIfNeeded()
             self?.refreshLicenseLockout()
+            self?.maybeAutoRestoreAfterReturn()
         })
+    }
+
+    /// Restauración automática al volver a JARVIS.
+    ///
+    /// No existe API para saber si el jugador está en el lobby; el proxy seguro
+    /// es "el usuario volvió a JARVIS tras haber estado fuera con parches
+    /// activos". Se exige un margen desde ACTIVAR (45 s) y algo de tiempo en
+    /// segundo plano (3 s) para no restaurar si solo vino a mirar.
+    private func maybeAutoRestoreAfterReturn() {
+        guard preferences.autoRestoreOnReturn,
+              activationState == .active,
+              !autoRestoreInFlight,
+              !isDemoSession else { return }
+        guard let activatedAt else { return }
+        guard Date().timeIntervalSince(activatedAt) >= 45 else { return }
+        if let backgroundedAt,
+           Date().timeIntervalSince(backgroundedAt) < 3 {
+            return
+        }
+        autoRestoreInFlight = true
+        appendLog("Volviste a JARVIS: restaurando originales del lobby…", kind: .info)
+        deactivatePatches()
     }
 
     /// Arranca el heartbeat si hay sesiÃ³n vÃ¡lida, la app no estÃ¡ en demo y no

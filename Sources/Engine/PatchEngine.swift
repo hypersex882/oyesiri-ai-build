@@ -10,6 +10,19 @@ struct PreparedPatchPackage {
     let sha256: String
 }
 
+/// Métricas de una preparación: peso real del paquete frente al original,
+/// diferencias de tamaño anómalas y espacio libre en el volumen. Se calculan
+/// antes de publicar el journal, para abortar si no hay espacio.
+struct PatchPrepareMetrics: Equatable {
+    let ruleCount: Int
+    let replacementBytes: Int64
+    let originalBytes: Int64
+    /// Rutas (bundleID/relativePath) donde el reemplazo cambia de tamaño de
+    /// forma anómala respecto al original.
+    let abnormalSizeChanges: [String]
+    let freeBytes: Int64
+}
+
 /// Por qué un destino no coincide con lo que el parche escribió.
 enum PatchTargetChangeKind: Equatable {
     /// Existe pero su contenido no es ni el original ni el del parche.
@@ -286,6 +299,8 @@ final class SandboxPatchEngine {
     /// Informe de la última recuperación/limpieza automática. La app lo
     /// propaga al log y a un aviso al arrancar.
     private(set) var lastRecoveryReport: String?
+    /// Últimas métricas de prepare (pesos/diferencias/espacio), para diagnóstico.
+    private(set) var lastPrepareMetrics: PatchPrepareMetrics?
 
     // MARK: - Rutas (mismas que las sesiones anteriores)
 
@@ -497,6 +512,13 @@ final class SandboxPatchEngine {
                     )
                 )
             }
+            // Peso del paquete vs originales y espacio libre: abortar ANTES de
+            // publicar el journal si no hay sitio para backups + reemplazos.
+            let metrics = try makePrepareMetrics(
+                plannedRules: plannedRules,
+                records: records,
+                transactionDirectory: transactionDirectory
+            )
             // M-2: los backups (y el directorio de la transacción) deben ser
             // durables ANTES de publicar el journal que los declara.
             syncDirectory(transactionDirectory)
@@ -514,12 +536,77 @@ final class SandboxPatchEngine {
                 integrity: nil
             )
             try writeJournal(journal)
+            lastPrepareMetrics = metrics
         } catch {
             // Nunca se deja un journal a medias: si no se pudo escribir, se
             // descarta la transacción recién creada (nada se escribió aún).
             try? fileManager.removeItem(at: transactionDirectory)
             throw error
         }
+    }
+
+    // MARK: - Métricas de prepare (pesos / diferencias / espacio)
+
+    private static let maximumTotalReplacementBytes: Int64 = 512 * 1024 * 1024
+    private static let prepareFreeSpaceReserveBytes: Int64 = 256 * 1024 * 1024
+
+    private func makePrepareMetrics(
+        plannedRules: [PlannedRule],
+        records: [Record],
+        transactionDirectory: URL
+    ) throws -> PatchPrepareMetrics {
+        var replacementBytes: Int64 = 0
+        var originalBytes: Int64 = 0
+        var abnormal: [String] = []
+
+        for (index, record) in records.enumerated() {
+            let replacement = Int64(plannedRules[index].rule.replacementData.count)
+            replacementBytes += replacement
+            guard record.originalExisted else { continue }
+            let display = displayPath(bundleID: record.bundleID, relativePath: record.relativePath)
+            var original: Int64 = 0
+            if let backup = record.backupFilename {
+                let backupURL = transactionDirectory.appendingPathComponent(backup)
+                if let size = (try? fileManager.attributesOfItem(atPath: backupURL.path))?[.size] as? NSNumber {
+                    original = size.int64Value
+                }
+            }
+            if original > 0 {
+                originalBytes += original
+                // Umbral conservador: crecer >4x + 1 MB o encoger >75% + 1 MB.
+                if replacement > original * 4 + 1_048_576
+                    || replacement < max(0, original / 4 - 1_048_576) {
+                    abnormal.append(display)
+                }
+            }
+        }
+
+        guard replacementBytes <= Self.maximumTotalReplacementBytes else {
+            throw PatchEngineError.writeFailed(
+                "el paquete supera el límite total de escritura (\(replacementBytes) B)"
+            )
+        }
+
+        let free = freeBytesOnEngineVolume()
+        if free > 0,
+           free < replacementBytes + Self.prepareFreeSpaceReserveBytes {
+            throw PatchEngineError.writeFailed(
+                "espacio insuficiente: el paquete necesita \(replacementBytes) B + reserva y quedan \(free) B"
+            )
+        }
+        return PatchPrepareMetrics(
+            ruleCount: records.count,
+            replacementBytes: replacementBytes,
+            originalBytes: originalBytes,
+            abnormalSizeChanges: abnormal,
+            freeBytes: free
+        )
+    }
+
+    private func freeBytesOnEngineVolume() -> Int64 {
+        guard let root = try? engineRoot else { return 0 }
+        let values = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage ?? 0
     }
 
     // MARK: - activatePrepared

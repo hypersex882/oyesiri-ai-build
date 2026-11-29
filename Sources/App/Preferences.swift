@@ -10,6 +10,7 @@ struct Preferences {
     @AppStorage("oyesiri.holoArt") var holoArtRaw: String = HoloArt.verde.rawValue
     @AppStorage("oyesiri.holoGame") var holoGameRaw: String = HoloGame.normal.rawValue
     @AppStorage("oyesiri.holoEnabled") var holoEnabled: Bool = false
+    @AppStorage("oyesiri.autoRestoreOnReturn") var autoRestoreOnReturn: Bool = true
     @AppStorage("oyesiri.selectionDefaultsVersion") var selectionDefaultsVersion: Int = 0
     /// Última región de Free Fire elegida. Solo el código (`sg`/`ind`/`br`):
     /// el UID nunca se persiste aquí, vive en Keychain (`ff.identity.v1`).

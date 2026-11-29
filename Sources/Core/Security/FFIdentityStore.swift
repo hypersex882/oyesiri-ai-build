@@ -15,6 +15,8 @@ struct FFIdentity: Codable, Equatable {
     /// mantener compatibilidad con identidades guardadas antes de 0.5.0.
     var accountRegion: String? = nil
     var regionSource: String? = nil
+    /// Identidad creada en modo DEMO (se puede refrescar al configurar la key).
+    var isDemo: Bool? = nil
 
     var regionValue: FFRegion? { FFRegion.from(region) }
 

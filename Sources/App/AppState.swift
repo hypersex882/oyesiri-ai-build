@@ -939,18 +939,19 @@ final class AppState: ObservableObject {
                     avatarID: link.avatarID,
                     linkedAt: link.linkedAt ?? Date().timeIntervalSince1970,
                     accountRegion: link.accountRegion,
-                    regionSource: link.regionSource
+                    regionSource: link.regionSource,
+                    isDemo: link.demo
                 )
+                // 0.5.1: el UID se guarda SIEMPRE en Keychain (también en
+                // demo) para no pedirlo otra vez; `isDemo` permite refrescar la
+                // identidad cuando el servidor tenga API key real.
                 if link.demo {
-                    // B-FF4/DEMO: una identidad sintética no se persiste. Se
-                    // usa en memoria para esta sesión (chip DEMO · OUTFIT) y
-                    // el próximo arranque vuelve a pedir vinculación real.
-                    self.appendLog("Free Fire en modo DEMO · identidad no persistida", kind: .warning)
+                    self.appendLog("Free Fire en modo DEMO · UID guardado", kind: .warning)
                 } else {
-                    FFIdentityStore.save(identity)
                     // Sin UID (ni siquiera enmascarado) en logs.
                     self.appendLog("Free Fire vinculado", kind: .success)
                 }
+                FFIdentityStore.save(identity)
                 self.adoptFFIdentity(identity)
                 self.finishLogin()
             } catch is CancellationError {

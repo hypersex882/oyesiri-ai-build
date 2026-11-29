@@ -175,73 +175,53 @@ struct FFLinkForm: View {
     // MARK: - Región
 
     private var regionPicker: some View {
-        Menu {
-            Button {
-                state.setFFRegionAuto(true)
-            } label: {
-                if state.ffRegionAuto {
-                    Label(t("Automática (detectar al vincular)"), systemImage: "checkmark")
-                } else {
-                    Text(t("Automática (detectar al vincular)"))
-                }
-            }
-            Divider()
-            ForEach(FFRegionChoice.all) { choice in
-                Button {
-                    state.updateFFRegionChoice(choice)
-                } label: {
-                    if choice.id == state.ffRegionChoice.id {
-                        Label(t(choice.title), systemImage: "checkmark")
-                    } else {
-                        Text(t(choice.title))
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "globe.americas.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Tokens.accentHi)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(t("REGIÓN"))
-                        .font(.system(size: 9, weight: .heavy))
-                        .kerning(0.9)
-                        .foregroundStyle(Tokens.textTertiary)
-                    Text(state.ffRegionAuto
-                         ? t("Automática · detecta la región")
-                         : "\(t(state.ffRegionChoice.title)) · \(state.ffRegion.shortTitle)")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(Tokens.textPrimary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .bold))
+        HStack(spacing: 9) {
+            Image(systemName: "globe.americas.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Tokens.accentHi)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(t("REGIÓN DE LA CUENTA"))
+                    .font(.system(size: 9, weight: .heavy))
+                    .kerning(0.9)
                     .foregroundStyle(Tokens.textTertiary)
+                Text(regionText)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Tokens.textPrimary)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
-            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(Tokens.stroke, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            if state.ffLinkBusy {
+                ProgressView()
+                    .tint(Tokens.accentHi)
+            } else {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Tokens.success)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(state.ffLinkBusy)
-        .accessibilityLabel(t("Región de Free Fire"))
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1)
+        )
+        .accessibilityLabel(t("Región de Free Fire automatizada"))
     }
 
-    /// La API solo distingue 3 grupos; este aviso evita que el usuario piense
-    /// que faltan regiones (EE. UU./Norteamérica/Sudamérica están en BR).
+    private var regionText: String {
+        if let detected = state.ffAccountRegion, !detected.isEmpty {
+            return "\(t("Detectada")): \(detected)"
+        }
+        return t("Automática · se detecta al vincular")
+    }
+
+    /// La API solo distingue 3 grupos y ahora la detección es automática.
     private var regionCoverageHint: some View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: "info.circle")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Tokens.textTertiary)
-            Text((state.ffRegionAuto
-                 ? t("Al vincular se prueba la cuenta en los servidores BR, SG e IND y se usa el correcto.")
-                 : t("EE. UU., Norteamérica y Sudamérica usan el servidor de Brasil (BR). Indonesia, Asia y Europa usan el servidor de Singapur (SG).")))
+            Text(t("Al vincular se prueba la cuenta en los servidores BR, SG e IND y se usa el correcto."))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

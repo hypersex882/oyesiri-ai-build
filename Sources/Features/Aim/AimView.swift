@@ -535,17 +535,31 @@ struct AimView: View {
     }
 
     private var caption: some View {
-        HStack(alignment: .top, spacing: 7) {
-            Image(systemName: "info.circle")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Tokens.textTertiary)
-                .padding(.top, 1)
-            Text(L10n.t(aim.detail, state.language))
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            aimSyncIndicator
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .padding(.top, 1)
+                Text(L10n.t(aim.detail, state.language))
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                aimSyncIndicator
+            }
+            if outfit.isDemo {
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: "testtube.2")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AimEnterprise.teal)
+                        .padding(.top, 1)
+                    Text(L10n.t("Modo demo: configura la API key de Free Fire en el Estudio para ver tu outfit real.", state.language))
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }

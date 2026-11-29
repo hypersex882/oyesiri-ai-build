@@ -102,6 +102,15 @@ final class AppState: ObservableObject {
     private var preparing = false
     private var prepareQueued = false
     private var prepareBlockedUntil: Date = .distantPast
+    /// Clave de la preparación en curso y clave pendiente (debounce). Sirven
+    /// para que tocar varias opciones seguidas no lance preparaciones de más.
+    private var preparingConfigKey: String?
+    private var pendingPrepareKey: String?
+    /// Caché acotada de paquetes remotos por configuración: al volver a una
+    /// selección ya usada se evita otra ronda de red/decodificación.
+    private var remotePackageCache: [String: (packages: [RemotePreparedPackage], at: Date)] = [:]
+    private static let remotePackageCacheTTL: TimeInterval = 300
+    private static let remotePackageCacheLimit = 4
     /// Momento de la última activación y entrada en segundo plano: alimentan la
     /// restauración automática al volver a JARVIS (proxy razonable del lobby).
     private var activatedAt: Date?
@@ -1354,13 +1363,19 @@ final class AppState: ObservableObject {
             return
         }
         guard !isDemoSession, remoteSession != nil else { return }
-        // M-4/M-11: si Paquetes u otra pantalla cambiÃ³ el journal, Aim se alinea
-        // antes de decidir si hay que preparar.
+        let key = activationConfigKey
         refreshPatchEngineStateFromJournal()
-        // Preparar es una acciÃ³n automÃ¡tica de fondo: se bloquea si hay tamper
-        // pero NO cuenta como intento del usuario.
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
             activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
+            return
+        }
+        // Selecciones durante una preparación en curso: encolar la última y
+        // cancelar la espera actual. Debe ir ANTES del guard de isBusy porque
+        // .preparing cuenta como busy y, si no, el cambio se perdería.
+        if preparing {
+            if preparingConfigKey == key { return }
+            prepareQueued = true
+            prepareTask?.cancel()
             return
         }
         guard activationState != .active, !activationState.isBusy else { return }
@@ -1369,22 +1384,32 @@ final class AppState: ObservableObject {
             return
         }
         if Date() < prepareBlockedUntil { return }
-        let key = activationConfigKey
         if preparedConfigKey == key, !preparedPackages.isEmpty, activationState.isReady {
             return
         }
+        // Ya hay una preparación distinta en curso: se encola SOLO la última
+        // selección y se cancela la espera de red actual si es posible.
         if preparing {
+            if preparingConfigKey == key { return }
             prepareQueued = true
+            prepareTask?.cancel()
+            return
+        }
+        // Evitar reiniciar el debounce por dobles disparos de la misma opción.
+        if let pending = pendingPrepareKey, pending == key, prepareTask != nil {
             return
         }
         prepareTask?.cancel()
+        pendingPrepareKey = key
         prepareTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 900_000_000)
             guard !Task.isCancelled, let self else { return }
+            if self.pendingPrepareKey == key { self.pendingPrepareKey = nil }
             if self.preparing {
                 self.prepareQueued = true
                 return
             }
+            guard key == self.activationConfigKey else { return }
             await self.prepareActivation(force: false)
         }
     }
@@ -1399,6 +1424,7 @@ final class AppState: ObservableObject {
         preparing = true
         defer {
             preparing = false
+            preparingConfigKey = nil
             if prepareQueued {
                 prepareQueued = false
                 scheduleActivationPrepare()
@@ -1441,35 +1467,61 @@ final class AppState: ObservableObject {
             activationState = .ready
             return
         }
+        preparingConfigKey = key
         activationState = .preparing
         aimSync = .syncing
         holoSync = .syncing
         do {
-            let aimPackage: RemotePreparedPackage?
-            if selectedAim != .none {
-                aimPackage = try await RemoteControlService.shared.prepareAim(
-                    aim: selectedAim.rawValue,
-                    game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
-                    session: session,
-                    udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
-                )
+            // Caché corta por configuración: tocar A→B→A no vuelve a pedir los
+            // mismos paquetes al servidor (la red es la parte más lenta y la
+            // que provoca 429 si el usuario explora opciones rápido).
+            let remotePackages: [RemotePreparedPackage]
+            if let cached = remotePackageCache[key],
+               Date().timeIntervalSince(cached.at) < Self.remotePackageCacheTTL {
+                remotePackages = cached.packages
             } else {
-                aimPackage = nil
+                let aimPackage: RemotePreparedPackage?
+                if selectedAim != .none {
+                    aimPackage = try await RemoteControlService.shared.prepareAim(
+                        aim: selectedAim.rawValue,
+                        game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
+                        session: session,
+                        udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
+                    )
+                } else {
+                    aimPackage = nil
+                }
+                if Task.isCancelled {
+                    activationState = .inactive
+                    return
+                }
+                let holoPackage: RemotePreparedPackage?
+                if holoEnabled {
+                    holoPackage = try await RemoteControlService.shared.prepareHolo(
+                        art: selectedHoloArt,
+                        game: selectedHoloGame,
+                        session: session,
+                        udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
+                    )
+                } else {
+                    holoPackage = nil
+                }
+                var fetched: [RemotePreparedPackage] = []
+                if let aimPackage { fetched.append(aimPackage) }
+                if let holoPackage { fetched.append(holoPackage) }
+                remotePackages = fetched
+                if !fetched.isEmpty {
+                    remotePackageCache[key] = (fetched, Date())
+                    if remotePackageCache.count > Self.remotePackageCacheLimit {
+                        let oldest = remotePackageCache.min { $0.value.at < $1.value.at }?.key
+                        if let oldest { remotePackageCache.removeValue(forKey: oldest) }
+                    }
+                }
             }
-            let holoPackage: RemotePreparedPackage?
-            if holoEnabled {
-                holoPackage = try await RemoteControlService.shared.prepareHolo(
-                    art: selectedHoloArt,
-                    game: selectedHoloGame,
-                    session: session,
-                    udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
-                )
-            } else {
-                holoPackage = nil
+            guard key == activationConfigKey, !Task.isCancelled else {
+                activationState = .inactive
+                return
             }
-            var remotePackages: [RemotePreparedPackage] = []
-            if let aimPackage { remotePackages.append(aimPackage) }
-            if let holoPackage { remotePackages.append(holoPackage) }
             guard !remotePackages.isEmpty else {
                 activationState = .inactive
                 return
@@ -1503,6 +1555,12 @@ final class AppState: ObservableObject {
                 return prepared
             }.value
 
+            guard key == self.activationConfigKey, !Task.isCancelled else {
+                // La selección cambió mientras se respaldaba: el journal
+                // prepared se descartará/repreparará en la siguiente vuelta.
+                self.activationState = .inactive
+                return
+            }
             self.preparedPackages = packages
             self.preparedConfigKey = key
             self.activationState = .ready
@@ -1530,7 +1588,13 @@ final class AppState: ObservableObject {
                 self.scheduleActivationPrepare()
             }
         } catch is CancellationError {
-            self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
+            if self.preparedConfigKey == self.activationConfigKey,
+               !self.preparedPackages.isEmpty {
+                self.activationState = .ready
+            } else {
+                self.activationState = .inactive
+                self.scheduleActivationPrepare()
+            }
         } catch let urlError as URLError where urlError.code == .cancelled {
             self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
         } catch let error as RemoteError {
@@ -2086,7 +2150,7 @@ final class AppState: ObservableObject {
         // evaluación de seguridad de los últimos 2,5 s en vez de repetir todos
         // los checks de disco en el hilo principal. Un tamper real se detecta
         // igualmente al volver a primer plano/launch y antes de login.
-        let assessment = (action == "activate")
+        let assessment = (action == "activate" || action == "prepare")
             ? SecurityGuard.evaluate()
             : SecurityGuard.freshAssessment()
         guard !assessment.isClean else {

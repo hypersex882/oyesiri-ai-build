@@ -401,7 +401,8 @@ struct HoloArmView: View {
         return Button {
             state.holoEnabled = true
             withAnimation(.easeOut(duration: 0.16)) { selectedArt = art }
-            state.scheduleActivationPrepare()
+            // `onChange(of: selectedArt)` ya llama a scheduleHoloSync(); evitar
+            // un segundo schedule por toque.
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .topTrailing) {

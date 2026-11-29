@@ -520,6 +520,8 @@ struct AimView: View {
         }
         .buttonStyle(.plain)
         .frame(minHeight: 32)
+        .disabled(optionLocked)
+        .opacity(optionLocked ? 0.55 : 1)
         .accessibilityLabel("AIM \(option.title)")
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
@@ -549,8 +551,26 @@ struct AimView: View {
         }
     }
 
+    /// Con un paquete preparado o parches activos no se permite cambiar de
+    /// Aim: invalidaría la ventana del 40 %. Hay que descartar/desactivar.
+    private var optionLocked: Bool {
+        state.activationState.isReady || state.activationState.isActive
+    }
+
     private var caption: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if optionLocked {
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Tokens.warning)
+                        .padding(.top, 1)
+                    Text(L10n.t("Opciones bloqueadas: descarta la preparación o desactiva para cambiarlas.", state.language))
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             HStack(alignment: .top, spacing: 7) {
                 Image(systemName: "info.circle")
                     .font(.system(size: 11, weight: .semibold))

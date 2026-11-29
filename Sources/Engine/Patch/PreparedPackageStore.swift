@@ -1,0 +1,85 @@
+import CryptoKit
+import Foundation
+
+/// Paquete preparado + selección, cifrado con AES-GCM y una clave de Keychain.
+/// Permite que el Atajo ACTIVAR del 40 % siga funcionando si iOS mató JARVIS:
+/// el paquete ya no vive solo en RAM. Queda excluido de iCloud/iTunes.
+struct PreparedPackageEnvelope: Codable {
+    let configKey: String
+    let aimRaw: String
+    let holoEnabled: Bool
+    let holoArtRaw: String
+    let holoGameRaw: String
+    let savedAt: Date
+    let packages: [PreparedPatchPackage]
+}
+
+enum PreparedPackageStore {
+    private static let keyAccount = "engine.prepared.key.v1"
+    private static let maxBytes = 128 * 1024 * 1024
+
+    private static var directoryURL: URL {
+        let base = (try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true
+        )) ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return base
+            .appendingPathComponent("OyeSiriEngine", isDirectory: true)
+            .appendingPathComponent("Prepared", isDirectory: true)
+    }
+
+    private static var fileURL: URL {
+        directoryURL.appendingPathComponent("packages.bin")
+    }
+
+    private static func key() -> SymmetricKey? {
+        if let data = KeychainStore.data(for: keyAccount), data.count == 32 {
+            return SymmetricKey(data: data)
+        }
+        let fresh = SymmetricKey(size: .bits256)
+        let raw = fresh.withUnsafeBytes { Data($0) }
+        guard KeychainStore.set(raw, for: keyAccount) else { return nil }
+        return fresh
+    }
+
+    static func save(_ envelope: PreparedPackageEnvelope) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let raw = try encoder.encode(envelope)
+        guard raw.count <= maxBytes else { return }
+        guard let key = key(),
+              let sealed = try? AES.GCM.seal(raw, using: key).combined else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let fm = FileManager.default
+        try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var dir = directoryURL
+        try? dir.setResourceValues(values)
+        let tmp = directoryURL.appendingPathComponent("packages.tmp")
+        if fm.fileExists(atPath: tmp.path) { try? fm.removeItem(at: tmp) }
+        try sealed.write(to: tmp, options: [.atomic])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tmp.path)
+        if fm.fileExists(atPath: fileURL.path) { try? fm.removeItem(at: fileURL) }
+        try fm.moveItem(at: tmp, to: fileURL)
+    }
+
+    static func load() -> PreparedPackageEnvelope? {
+        guard let blob = try? Data(contentsOf: fileURL),
+              let key = key(),
+              let box = try? AES.GCM.SealedBox(combined: blob),
+              let raw = try? AES.GCM.open(box, using: key) else {
+            return nil
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return try? decoder.decode(PreparedPackageEnvelope.self, from: raw)
+    }
+
+    static func clear() {
+        let fm = FileManager.default
+        try? fm.removeItem(at: fileURL)
+        try? fm.removeItem(at: directoryURL.appendingPathComponent("packages.tmp"))
+    }
+}

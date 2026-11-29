@@ -507,6 +507,7 @@ enum L10n {
         "3D": "3D",
         "SIN MALLA": "NO MESH",
         "Cerrar": "Close",
+        "Opciones bloqueadas: descarta la preparación o desactiva para cambiarlas.": "Options locked: discard the preparation or deactivate to change them.",
         "Actualizar cuenta": "Update account",
         "Vincular o actualizar la cuenta de Free Fire": "Link or update the Free Fire account",
         "Vista previa de demostración. Cuando la cuenta de Free Fire esté configurada en el Estudio, toca el chip DEMO · OUTFIT para vincular tu cuenta real.": "Demo preview. Once the Free Fire account is configured in the Studio, tap the DEMO · OUTFIT chip to link your real account.",

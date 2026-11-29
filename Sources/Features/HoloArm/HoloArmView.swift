@@ -83,9 +83,25 @@ struct HoloArmView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if optionLocked {
+                    HStack(alignment: .top, spacing: 7) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Tokens.warning)
+                            .padding(.top, 1)
+                        Text(t("Opciones bloqueadas: descarta la preparación o desactiva para cambiarlas."))
+                            .font(Typography.caption)
+                            .foregroundStyle(Tokens.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 previewCard
                 gameSection
+                    .disabled(optionLocked)
+                    .opacity(optionLocked ? 0.55 : 1)
                 artSection
+                    .disabled(optionLocked)
+                    .opacity(optionLocked ? 0.55 : 1)
                 footnote
             }
             .padding(.horizontal, Tokens.screenPadding)
@@ -99,6 +115,10 @@ struct HoloArmView: View {
         }
         .onChange(of: selectedArt) { _ in scheduleHoloSync() }
         .onChange(of: selectedGame) { _ in scheduleHoloSync() }
+    }
+
+    private var optionLocked: Bool {
+        state.activationState.isReady || state.activationState.isActive
     }
 
     private func scheduleHoloSync() {

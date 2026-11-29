@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Modelos pÃºblicos
 
 /// Paquete preparado en memoria (nunca se guarda en disco).
-struct PreparedPatchPackage {
+struct PreparedPatchPackage: Codable {
     let label: String
     let project: EnginePatchProject
     let sha256: String
@@ -350,6 +350,14 @@ final class SandboxPatchEngine {
 
     /// `true` si hay una sesiÃ³n con escrituras (activa o a medias). Las
     /// preparaciones sin escribir no cuentan como activas.
+    /// True si el journal esta en prepared y sin escrituras: el paquete
+    /// cifrado guardado por AppState todavia puede usarse para ACTIVAR.
+    var hasPreparedSession: Bool {
+        guard let data = try? Data(contentsOf: journalURL),
+              let journal = try? decodeJournal(data) else { return false }
+        return journal.status == .prepared && journal.wroteTargets != true
+    }
+
     var isActive: Bool {
         guard let data = try? Data(contentsOf: journalURL),
               let journal = try? decodeJournal(data) else {

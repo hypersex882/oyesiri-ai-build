@@ -218,6 +218,7 @@ final class AppState: ObservableObject {
         #endif
         enforceLaunchSecurity()
         restoreRemoteSession()
+        restorePreparedPackagesIfAvailable()
         refreshKernelState()
         if !isDemoSession {
             ExploitSupport.prepare()
@@ -225,9 +226,11 @@ final class AppState: ObservableObject {
             // ejecuta fuera del hilo principal y, si deja informe, se propaga
             // al log y a un aviso (antes el resultado se descartaba en silencio).
             Task { @MainActor [weak self] in
-                _ = await Task.detached(priority: .utility) { () -> Bool in
-                    SandboxPatchEngine.shared.recoverIfNeeded()
-                }.value
+                if self?.preparedPackages.isEmpty != false {
+                    _ = await Task.detached(priority: .utility) { () -> Bool in
+                        SandboxPatchEngine.shared.recoverIfNeeded()
+                    }.value
+                }
                 guard let self else { return }
                 // M-4: el estado de Aim se reconstruye del journal real (si la
                 // recuperaciÃ³n fallÃ³, la sesiÃ³n sigue viva y hay que verlo).
@@ -1265,6 +1268,7 @@ final class AppState: ObservableObject {
         ffLinkTransientFailures = 0
         ffLinkBusy = false
         FFIdentityStore.clear()
+        PreparedPackageStore.clear()
         Task { await OutfitService.shared.purgeCache() }
         preferences.demoSession = false
         aimSync = .idle
@@ -1355,6 +1359,57 @@ final class AppState: ObservableObject {
 
     /// Lanza la preparaciÃ³n en segundo plano cuando cambia la selecciÃ³n.
     /// AsÃ­ al pulsar ACTIVAR en el 40% solo queda escribir (rÃ¡pido).
+    // MARK: - Paquete preparado cifrado (Atajo tras reinicio)
+
+    /// Carga el paquete preparado cifrado y restaura la selección, para que el
+    /// Atajo ACTIVAR siga funcionando si iOS mató JARVIS. Solo se acepta si el
+    /// journal del motor sigue en `prepared` (sin escrituras).
+    private func restorePreparedPackagesIfAvailable() {
+        guard let envelope = PreparedPackageStore.load() else { return }
+        guard SandboxPatchEngine.shared.hasPreparedSession else {
+            PreparedPackageStore.clear()
+            return
+        }
+        guard let aim = AimType(rawValue: envelope.aimRaw),
+              let art = HoloArt(rawValue: envelope.holoArtRaw),
+              let game = HoloGame(rawValue: envelope.holoGameRaw) else {
+            PreparedPackageStore.clear()
+            return
+        }
+        selectedAim = aim
+        holoEnabled = envelope.holoEnabled
+        selectedHoloArt = art
+        selectedHoloGame = game
+        let expected = "\(aim.rawValue)|\(envelope.holoEnabled ? art.remoteToken : "none")|\(game.title)"
+        guard envelope.configKey == expected else {
+            PreparedPackageStore.clear()
+            return
+        }
+        preparedPackages = envelope.packages
+        preparedConfigKey = envelope.configKey
+        activationState = .ready
+        aimSync = .applied
+        holoSync = envelope.holoEnabled ? .applied : .idle
+        appendLog("Preparación cifrada recuperada · lista para ACTIVAR", kind: .success)
+    }
+
+    /// Guarda el paquete preparado (cifrado) para sobrevivir a un cierre/kill.
+    private func persistPreparedPackages(_ packages: [PreparedPatchPackage]) {
+        guard !packages.isEmpty else { return }
+        let envelope = PreparedPackageEnvelope(
+            configKey: preparedConfigKey ?? activationConfigKey,
+            aimRaw: selectedAim.rawValue,
+            holoEnabled: holoEnabled,
+            holoArtRaw: selectedHoloArt.rawValue,
+            holoGameRaw: selectedHoloGame.rawValue,
+            savedAt: Date(),
+            packages: packages
+        )
+        Task.detached(priority: .utility) {
+            try? PreparedPackageStore.save(envelope)
+        }
+    }
+
     func scheduleActivationPrepare() {
         guard hasActivationSelection else {
             if !activationState.isActive && activationState != .unsupported("") {
@@ -1579,6 +1634,7 @@ final class AppState: ObservableObject {
             let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
             self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
+            self.persistPreparedPackages(packages)
             let prepareMs = Int(Date().timeIntervalSince(prepareStarted) * 1000)
             self.appendLog("Preparación completada en \(prepareMs) ms", kind: .info)
             if let metrics = SandboxPatchEngine.shared.lastPrepareMetrics {
@@ -1690,6 +1746,7 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
+                PreparedPackageStore.clear()
                 self.activatedAt = Date()
                 self.backgroundedAt = nil
                 self.autoRestoreInFlight = false
@@ -1733,6 +1790,7 @@ final class AppState: ObservableObject {
             }.value
             preparedPackages = packages
             preparedConfigKey = key
+            persistPreparedPackages(packages)
             activationState = .ready
             let message = "El juego modificÃ³ un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
             appendLog(message, kind: .warning)
@@ -1763,6 +1821,7 @@ final class AppState: ObservableObject {
             }.value
             guard let self else { return }
             if discarded {
+                PreparedPackageStore.clear()
                 self.preparedPackages = []
                 self.preparedConfigKey = nil
                 self.activationState = .inactive
@@ -1943,6 +2002,7 @@ final class AppState: ObservableObject {
 
     /// Camino de Ã©xito comÃºn de DESACTIVAR / restauraciÃ³n forzada.
     private func applyDeactivateSuccess() {
+        PreparedPackageStore.clear()
         activatedAt = nil
         backgroundedAt = nil
         autoRestoreInFlight = false

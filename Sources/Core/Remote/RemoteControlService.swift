@@ -260,17 +260,18 @@ final class RemoteControlService {
                                   message: "No se pudo descifrar el paquete ligado a esta sesión.")
             }
         }
-        if let base64 = json["data_b64"] as? String,
-           let data = Data(base64Encoded: base64), !data.isEmpty {
-            return data
-        }
-        if let urlString = json["download_url"] as? String,
-           let url = URL(string: urlString), url.scheme?.lowercased() == "https" {
-            return try await download(url: url, session: session, label: label)
-        }
+        // Endurecimiento: la app NO acepta un paquete sin sobre cifrado,
+        // firma Ed25519 y marca de agua. Se elimina el fallback a data_b64 o
+        // download_url para que una respuesta manipulada no pueda inyectar un
+        // paquete no firmado.
+        SecurityEventReporter.report(
+            "package_unsealed_rejected",
+            detail: "El servidor no devolvió sealed_data_b64 para \(label).",
+            severity: "critical"
+        )
         throw RemoteError(
-            code: .server,
-            message: "El servidor no devolvió el paquete de \(label)."
+            code: .compromised,
+            message: "El servidor no entregó un paquete sellado para este dispositivo."
         )
     }
 

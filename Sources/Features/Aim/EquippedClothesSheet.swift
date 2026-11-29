@@ -1,11 +1,11 @@
-import SwiftUI
+﻿import SwiftUI
 
 /// Hoja con las prendas equipadas reales de la cuenta de Free Fire.
-/// Distingue lo que ya tiene malla 3D de lo que aún no (catálogo en ampliación).
+/// Distingue lo que ya tiene malla 3D de lo que aÃºn no (catÃ¡logo en ampliaciÃ³n).
 struct EquippedClothesSheet: View {
     let clothes: [FFClothing]
     let renderableCount: Int
-    let language: String
+    let language: AppLanguage
     @Environment(\.dismiss) private var dismiss
 
     private func t(_ key: String) -> String { L10n.t(key, language) }
@@ -37,7 +37,7 @@ struct EquippedClothesSheet: View {
                         Spacer(minLength: 0)
                     }
 
-                    Text(t("El preview 3D pinta las prendas que ya tienen malla disponible. Las demás se irán añadiendo al catálogo."))
+                    Text(t("El preview 3D pinta las prendas que ya tienen malla disponible. Las demÃ¡s se irÃ¡n aÃ±adiendo al catÃ¡logo."))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -51,7 +51,7 @@ struct EquippedClothesSheet: View {
                             Image(systemName: "exclamationmark.triangle")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Tokens.warning)
-                            Text("\(pendingCount) · " + t("prendas sin malla 3D todavía."))
+                            Text("\(pendingCount) Â· " + t("prendas sin malla 3D todavÃ­a."))
                                 .font(Typography.caption)
                                 .foregroundStyle(Tokens.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -89,7 +89,7 @@ struct EquippedClothesSheet: View {
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     Text(slotNames[item.type.lowercased()] ?? item.type.uppercased())
-                    Text("·")
+                    Text("Â·")
                     Text(item.id)
                         .font(.system(size: 9.5, design: .monospaced))
                 }

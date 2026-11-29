@@ -7,9 +7,8 @@ import UIKit
 enum RemoteConfig {
     static let studioBase = Obfuscated.url("aHR0cHM6Ly9lc3R1ZGlvLmh5cGVyc2V4cmVzZWxsZXJzLmNvbQ==")
     static let panelBase = Obfuscated.url("aHR0cHM6Ly9oeXBlcnNleHJlc2VsbGVycy5jb20=")
-    /// Worker de licencias del panel (contrato /validate).
-    static let licenseBase = Obfuscated.url("aHR0cHM6Ly9yeDdsaWNlbi5oeXBlcnNleGFwcC53b3JrZXJzLmRldg==")
-    static let licenseValidatePath = Obfuscated.string("L3ZhbGlkYXRl")
+    /// Comprobación de licencia en el servidor principal (PoW + rate-limit).
+    static let licenseCheckPath = Obfuscated.string("L2FwaS9saWNlbnNlL2NoZWNr")
 
     static let clientVersion = AppVersion.text
     static let clientUserAgent: String = {
@@ -72,8 +71,7 @@ enum RemoteConfig {
 
     static let allowedHosts: Set<String> = [
         studioBase.host ?? "",
-        panelBase.host ?? "",
-        licenseBase.host ?? ""
+        panelBase.host ?? ""
     ]
 
     static func isAllowedHost(_ host: String?) -> Bool {

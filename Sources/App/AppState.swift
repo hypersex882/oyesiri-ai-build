@@ -663,7 +663,7 @@ final class AppState: ObservableObject {
 
     private func performUDIDLogin(key: String, udid: String) async {
         do {
-            let access = try await AuthService.shared.requestUDIDAccess(udid: udid)
+            let access = try await AuthService.shared.requestUDIDAccess(udid: udid, key: key)
             udidAccessStatus = access.status
             udidAccessRequired = access.required
             if access.required && access.status != "approved" {
@@ -700,10 +700,10 @@ final class AppState: ObservableObject {
             session.license = RemoteLicense(
                 plan: "Acceso UDID",
                 note: "Dispositivo aprobado",
-                expiresAt: Date().addingTimeInterval(30 * 86_400).timeIntervalSince1970,
+                expiresAt: 0,
                 keyMasked: "UDID aprobado",
-                activatedAt: Date().timeIntervalSince1970,
-                durationDays: 30
+                activatedAt: 0,
+                durationDays: nil
             )
         }
         SessionStore.shared.save(session)
@@ -786,7 +786,7 @@ final class AppState: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let access = try await AuthService.shared.fetchUDIDAccessStatus(udid: udid)
+                let access = try await AuthService.shared.fetchUDIDAccessStatus(udid: udid, key: self.licenseKey)
                 self.udidAccessStatus = access.status
                 self.udidAccessRequired = access.required
                 self.udidAccessName = access.name

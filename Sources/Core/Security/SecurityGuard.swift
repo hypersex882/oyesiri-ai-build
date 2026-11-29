@@ -1236,7 +1236,6 @@ enum SecurityGuard {
     private enum PolicyBaseline {
         static let studioHost = Obfuscated.string("ZXN0dWRpby5oeXBlcnNleHJlc2VsbGVycy5jb20=")
         static let panelHost = Obfuscated.string("aHlwZXJzZXhyZXNlbGxlcnMuY29t")
-        static let licenseHost = Obfuscated.string("cng3bGljZW4uaHlwZXJzZXhhcHAud29ya2Vycy5kZXY=")
         static let signingKey = Obfuscated.string("SDNBbjl4ZDE0bVdzL3ptaEVaQzFFaExXMW5DVG9zM0hlUm13TDFNY0xJZz0=")
         static let manifestPath = Obfuscated.string("L2FwaS9hcHAvbWFuaWZlc3Q=")
         static let versionPath = Obfuscated.string("L2FwaS9hcHAvdmVyc2lvbg==")
@@ -1251,20 +1250,18 @@ enum SecurityGuard {
     private static func policyMismatchFields() -> [String] {
         var mismatched: [String] = []
         guard let studioHost = RemoteConfig.studioBase.host?.lowercased(),
-              let panelHost = RemoteConfig.panelBase.host?.lowercased(),
-              let licenseHost = RemoteConfig.licenseBase.host?.lowercased() else {
+              let panelHost = RemoteConfig.panelBase.host?.lowercased() else {
             return ["hosts"]
         }
         if studioHost != PolicyBaseline.studioHost { mismatched.append("studioHost") }
         if panelHost != PolicyBaseline.panelHost { mismatched.append("panelHost") }
-        if licenseHost != PolicyBaseline.licenseHost { mismatched.append("licenseHost") }
         if RemoteConfig.studioBase.scheme?.lowercased() != "https" { mismatched.append("studioScheme") }
         if RemoteConfig.panelBase.scheme?.lowercased() != "https" { mismatched.append("panelScheme") }
-        if RemoteConfig.licenseBase.scheme?.lowercased() != "https" { mismatched.append("licenseScheme") }
-        // La allowlist debe seguir siendo exactamente los tres hosts oficiales:
-        // si alguien aÃ±ade uno, la app deja de hablar solo con el Estudio.
+        // La allowlist debe ser exactamente los hosts oficiales del Estudio y
+        // el panel. El worker externo de licencias ya no se usa: la validaciÃ³n
+        // va por el servidor principal con pinning.
         let expectedHosts: Set<String> = [
-            PolicyBaseline.studioHost, PolicyBaseline.panelHost, PolicyBaseline.licenseHost
+            PolicyBaseline.studioHost, PolicyBaseline.panelHost
         ]
         if RemoteConfig.allowedHosts != expectedHosts { mismatched.append("allowedHosts") }
         if RemoteConfig.packageSigningPublicKey != PolicyBaseline.signingKey {

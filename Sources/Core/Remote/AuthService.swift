@@ -78,10 +78,10 @@ final class AuthService {
         let name: String
     }
 
-    func requestUDIDAccess(udid: String, name: String = "Cliente JARVIS") async throws -> UDIDAccessState {
+    func requestUDIDAccess(udid: String, name: String = "Cliente JARVIS", key: String) async throws -> UDIDAccessState {
         let response = try await client.post(
             path: RemoteConfig.udidRequestPath,
-            payload: ["udid": udid, "name": name]
+            payload: ["udid": udid, "name": name, "code": key]
         )
         let json = response.jsonDictionary() ?? [:]
         guard json["ok"] as? Bool == true else {
@@ -97,10 +97,11 @@ final class AuthService {
         )
     }
 
-    func fetchUDIDAccessStatus(udid: String) async throws -> UDIDAccessState {
-        let response = try await client.get(
+    func fetchUDIDAccessStatus(udid: String, key: String) async throws -> UDIDAccessState {
+        // POST: la licencia no viaja en la query string (no queda en logs/proxies).
+        let response = try await client.post(
             path: RemoteConfig.udidStatusPath,
-            query: ["udid": udid]
+            payload: ["udid": udid, "code": key]
         )
         let json = response.jsonDictionary() ?? [:]
         guard json["ok"] as? Bool == true else {
@@ -259,7 +260,7 @@ final class AuthService {
 
     // MARK: - Proof of work
 
-    private static func solveProofOfWork(challenge: String, difficulty: Int) throws -> String {
+    static func solveProofOfWork(challenge: String, difficulty: Int) throws -> String {
         let prefix = String(repeating: "0", count: max(1, difficulty))
         let tries = 12_000_000
         for index in 0..<tries {

@@ -11,16 +11,6 @@ import UIKit
 final class LicenseValidator {
     static let shared = LicenseValidator()
 
-    private let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 18
-        config.timeoutIntervalForResource = 25
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.urlCache = nil
-        config.httpShouldSetCookies = false
-        return URLSession(configuration: config)
-    }()
-
     struct Result {
         let plan: String
         let expiresAt: TimeInterval
@@ -84,82 +74,74 @@ final class LicenseValidator {
         guard RemoteConfig.isValidLicenseFormat(key) else {
             throw Failure.invalidKey
         }
-        guard let url = URL(string: RemoteConfig.licenseValidatePath, relativeTo: RemoteConfig.licenseBase) else {
-            throw Failure.network
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-        request.setValue(RemoteConfig.licenseUserAgent, forHTTPHeaderField: "User-Agent")
-        let payload: [String: Any] = [
-            "key": key,
-            "udid": deviceIdentifier
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [])
-
-        let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            // Challenge + PoW + comprobación EN EL SERVIDOR PRINCIPAL.
+            // Antes se enviaba la clave y el UDID a un worker externo sin
+            // pinning; eso permitía interceptación/fuga de credenciales.
+            let challengeResponse = try await APIClient.shared.get(path: RemoteConfig.challengePath)
+            let challengeJSON = challengeResponse.jsonDictionary() ?? [:]
+            guard let challenge = challengeJSON["challenge"] as? String,
+                  let difficulty = challengeJSON["difficulty"] as? Int else {
+                throw Failure.server("challenge")
+            }
+            let nonce = try await Task.detached(priority: .userInitiated) {
+                try AuthService.solveProofOfWork(challenge: challenge, difficulty: difficulty)
+            }.value
+            let payload: [String: Any] = [
+                "code": key,
+                "challenge": challenge,
+                "nonce": nonce,
+                "device": KeychainStore.deviceUUID,
+            ]
+            let response = try await APIClient.shared.post(
+                path: RemoteConfig.licenseCheckPath,
+                payload: payload
+            )
+            let json = response.jsonDictionary() ?? [:]
+            guard json["ok"] as? Bool == true else {
+                throw Failure.server("bad_response")
+            }
+            if json["valid"] as? Bool != true {
+                let reason = (json["reason"] as? String)?.lowercased() ?? "invalid"
+                switch reason {
+                case "expired":
+                    throw Failure.expired
+                case "disabled":
+                    throw Failure.maintenance
+                case "unavailable":
+                    throw Failure.network
+                default:
+                    throw Failure.invalidKey
+                }
+            }
+            let expiresAt = timeInterval(from: json["expires_at"])
+            return Result(
+                plan: (json["plan"] as? String) ?? "default",
+                expiresAt: expiresAt,
+                activatedAt: 0,
+                durationDays: 0,
+                remainingSeconds: 0
+            )
+        } catch let failure as Failure {
+            throw failure
+        } catch let remote as RemoteError {
+            switch remote.code {
+            case .rateLimited(let retry):
+                throw Failure.rateLimited(retry)
+            case .invalidKey:
+                throw Failure.invalidKey
+            case .expiredKey:
+                throw Failure.expired
+            case .maintenance:
+                throw Failure.maintenance
+            case .network:
+                throw Failure.network
+            default:
+                throw Failure.server(remote.message)
+            }
         } catch {
             throw Failure.network
         }
-        guard let http = response as? HTTPURLResponse else {
-            throw Failure.network
-        }
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        let errorCode = (json["error"] as? String)?.lowercased() ?? ""
-
-        guard (200...299).contains(http.statusCode) else {
-            switch errorCode {
-            case "revoked": throw Failure.revoked
-            case "expired": throw Failure.expired
-            case "other_device": throw Failure.otherDevice
-            case "paused", "share_detected": throw Failure.paused
-            case "banned": throw Failure.banned
-            case "maintenance": throw Failure.maintenance
-            case "udid_required": throw Failure.udidRequired
-            case "udid_invalid": throw Failure.udidInvalid
-            case "ipa_mismatch": throw Failure.ipaMismatch
-            case "rate_limited": throw Failure.rateLimited(retrySeconds(from: json))
-            case "not_found": throw Failure.notFound
-            default:
-                if http.statusCode == 404 { throw Failure.notFound }
-                if http.statusCode == 429 { throw Failure.rateLimited(retrySeconds(from: json)) }
-                throw Failure.server(
-                    (json["message"] as? String) ?? "El servidor de licencias rechazó la clave."
-                )
-            }
-        }
-
-        guard json["success"] as? Bool == true else {
-            throw Failure.invalidKey
-        }
-        let expiresAt = timeInterval(from: json["expires_at"])
-        let activatedAt = timeInterval(from: json["activated_at"])
-        let durationDays = intValue(json["duration_days"]) ?? intValue(json["days"]) ?? 30
-        let remaining = intValue(json["remaining"]) ?? 0
-        let plan = (json["plan"] as? String) ?? "default"
-        let canonicalKey = (json["key"] as? String) ?? ""
-        return Result(
-            plan: plan,
-            expiresAt: expiresAt,
-            activatedAt: activatedAt,
-            durationDays: durationDays,
-            remainingSeconds: remaining
-        )
-    }
-
-    /// Identificador estable del dispositivo (UUID persistido en Keychain).
-    private var deviceIdentifier: String {
-        let stored = KeychainStore.string(for: "license.device.udid")
-        if let stored, !stored.isEmpty { return stored }
-        let newValue = UIDevice.current.identifierForVendor?.uuidString.lowercased()
-            ?? UUID().uuidString.lowercased()
-        _ = KeychainStore.setString(newValue, for: "license.device.udid")
-        return newValue
     }
 
     /// Segundos que pide esperar el servidor en un `rate_limited` (0 = sin dato).

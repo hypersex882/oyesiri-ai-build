@@ -4,6 +4,12 @@ import SwiftUI
 struct LicenseSheet: View {
     @EnvironmentObject private var state: AppState
 
+    private var expiryText: String {
+        if state.isDemoSession { return "Demo" }
+        guard let date = state.remoteSession?.license?.expiresDate else { return "—" }
+        return Formatting.timestamp(date)
+    }
+
     private var maskedKey: String {
         let stored = state.remoteSession?.license?.keyMasked ?? ""
         return RemoteConfig.sanitizedLicenseMask(stored)
@@ -24,7 +30,7 @@ struct LicenseSheet: View {
                     }
                     .frame(minHeight: 40)
                     divider
-                    row(title: "Caduca", value: "31/12/2026", mono: false)
+                    row(title: "Caduca", value: expiryText, mono: false)
                     divider
                     row(title: "Modo", value: state.isDemoSession ? "Demostración" : "Licencia", mono: false)
                 }
@@ -52,10 +58,12 @@ struct LicenseSheet: View {
             .buttonStyle(.plain)
             .frame(minHeight: Tokens.minTouch)
 
-            Text("La clave de esta demo no se valida contra ningún servidor.")
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            if state.isDemoSession {
+                Text("La clave de esta demo no se valida contra ningún servidor.")
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

@@ -184,11 +184,11 @@ struct LoginView: View {
             statusBanner
             stepHeader(current: 2)
 
-            Text(t("Verifica tu dispositivo"))
+            Text(t("Verificación del dispositivo"))
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundStyle(Tokens.textPrimary)
 
-            Text(t("Licencia verificada. Pega el UDID de este iPhone para abrir la sesión del Estudio."))
+            Text(t("Licencia verificada. Introduce el UDID de este iPhone para abrir la sesión del Estudio."))
                 .font(Typography.body)
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -210,7 +210,7 @@ struct LoginView: View {
             .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             HStack(alignment: .center, spacing: 10) {
-                Text(t("Pega el UDID que te muestra udid.tech. Debe ser el de este iPhone."))
+                Text(t("Introduce el UDID que muestra udid.tech; debe corresponder a este iPhone."))
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -346,11 +346,11 @@ struct LoginView: View {
             statusBanner
             stepHeader(current: 3)
 
-            Text(t("Vincula tu cuenta de Free Fire"))
+            Text(t("Vinculación de la cuenta de Free Fire"))
                 .font(.system(size: 24, weight: .heavy))
                 .foregroundStyle(Tokens.textPrimary)
 
-            Text(t("Con tu UID cargamos tu outfit equipado en el preview 3D. Es el último paso: si el servidor de Free Fire no está disponible, podrás entrar sin outfit y vincularlo más tarde."))
+            Text(t("Con tu UID cargamos el equipamiento de tu cuenta en el preview 3D. Si el servicio de Free Fire no está disponible, podrás continuar sin outfit y vincularlo más tarde."))
                 .font(Typography.body)
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

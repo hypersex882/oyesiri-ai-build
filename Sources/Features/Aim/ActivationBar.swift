@@ -55,7 +55,7 @@ struct ActivationBar: View {
                         .font(.system(size: 10, weight: .heavy))
                         .kerning(1.1)
                         .foregroundStyle(stateColor)
-                    Text(state.hasActivationSelection ? t(state.activationState.detailKey) : t("Selecciona un Aim o un Holo para preparar el paquete."))
+                    Text(state.hasActivationSelection ? t(state.activationState.detailKey) : t("Selecciona una zona de Aim o un Holo para preparar el paquete."))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

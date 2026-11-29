@@ -109,7 +109,7 @@ struct HoloArmView: View {
     }
 
     private var holoStatusText: String? {
-        if !state.holoEnabled { return t("Sin holograma: se aplicará solo el AIM.") }
+        if !state.holoEnabled { return t("Sin holograma: solo se aplicará el Aim.") }
 
         guard state.remoteSession != nil, !state.isDemoSession else { return nil }
         switch state.holoSync {
@@ -150,7 +150,7 @@ struct HoloArmView: View {
         ScreenHeader(
             eyebrow: "HOLO LAB",
             title: "Holo Arma",
-            subtitle: "Elige el arte y el servidor de destino."
+            subtitle: "Selecciona el arte y el servidor de destino."
         ) {
             serverPill
         }

@@ -17,7 +17,7 @@ struct FFLinkForm: View {
 
     /// Versión reducida para la hoja del preview.
     var compact: Bool = false
-    /// Muestra "Cambiar UDID" (solo en el login).
+    /// Muestra "Cambiar dispositivo" (solo en el login).
     var showsBackToUDID: Bool = false
     /// Si se pasa, se ofrece la salida "Entrar sin outfit", pero **solo** cuando
     /// `state.ffCanSkipLink` (servidor FF degradado, timeout o 2 fallos
@@ -53,7 +53,7 @@ struct FFLinkForm: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .tint(Tokens.accentHi)
-                    Text(t("Consultando tu cuenta…"))
+                    Text(t("Consultando la cuenta de Free Fire…"))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textSecondary)
                 }
@@ -76,7 +76,7 @@ struct FFLinkForm: View {
                     message: state.ffSkipMessage
                 )
                 FFSkipButton(
-                    title: t("Entrar sin outfit (se vinculará después)"),
+                    title: t("Continuar sin outfit (podrás vincularlo después)"),
                     action: onSkip
                 )
             }
@@ -85,7 +85,7 @@ struct FFLinkForm: View {
                 Button {
                     state.backToUDID()
                 } label: {
-                    Text(t("Cambiar UDID"))
+                    Text(t("Cambiar dispositivo"))
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Tokens.textSecondary)
                         .frame(maxWidth: .infinity)

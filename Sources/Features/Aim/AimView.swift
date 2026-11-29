@@ -38,7 +38,7 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .none: return "Sin AIM: no se aplicará ningún parche de puntería."
+        case .none: return "Sin Aim seleccionado no se aplicará ningún parche de puntería."
         case .cabeza: return "El punto de mira se coloca por encima de la cabeza real del avatar."
         case .cuello: return "El punto de mira cae en el cuello, a la altura de la cabeza real."
         case .pecho: return "El punto de mira apunta al pecho, entre la columna y el cuello."
@@ -197,7 +197,7 @@ struct AimView: View {
         ScreenHeader(
             eyebrow: "AIM · ENTERPRISE",
             title: "Aim",
-            subtitle: "Ajusta la zona de apuntado y revisa el motor.",
+            subtitle: "Ajusta la zona de apuntado y comprueba el estado del motor.",
             tint: AimEnterprise.green
         ) {
             livePill
@@ -554,7 +554,7 @@ struct AimView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AimEnterprise.teal)
                         .padding(.top, 1)
-                    Text(L10n.t("Modo demo: configura la API key de Free Fire en el Estudio para ver tu outfit real.", state.language))
+                    Text(L10n.t("Vista previa de demostración. Configura la cuenta de Free Fire en el Estudio para mostrar tu equipación real.", state.language))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -23,8 +23,7 @@ enum AppUpdateService {
     static func fetch() async throws -> AppUpdateInfo {
         let response = try await APIClient.shared.get(path: RemoteConfig.appVersionPath)
         guard response.status == 200,
-              let root = response.jsonDictionary(),
-              let payload = root["update"] as? [String: Any] else {
+              let root = response.jsonDictionary() else {
             throw RemoteError(code: .badResponse, message: "Respuesta de actualización inválida.")
         }
 
@@ -44,6 +43,15 @@ enum AppUpdateService {
               key.isValidSignature(signature, for: raw) else {
             throw RemoteError(code: .badResponse,
                              message: "La actualización no está firmada por el servidor oficial.")
+        }
+
+        // Parsear el payload FIRMADO, no el campo update sin firmar: si se
+        // usara root["update"], un MITM podría cambiar minimum_build o
+        // download_url manteniendo version_b64/signature válidos.
+        guard let signedObject = try? JSONSerialization.jsonObject(with: raw),
+              let payload = signedObject as? [String: Any] else {
+            throw RemoteError(code: .badResponse,
+                             message: "El payload firmado de actualización no es válido.")
         }
 
         func int(_ key: String, _ fallback: Int) -> Int {

@@ -999,7 +999,7 @@ final class SandboxPatchEngine {
         // Ruta rapida (DESACTIVAR normal): el restore es idempotente y los
         // backups + journal permiten reintentar, asi que no se copia el estado
         // actual (snapshot) para no duplicar la E/S de todos los archivos.
-        // En "Forzar desactivacion" (allowChangedTargets) si se conserva.
+        // En "Forzar desactivación" (allowChangedTargets) si se conserva.
         let snapshots: [CurrentSnapshot]
         if allowChangedTargets {
             snapshots = try makeSnapshots(

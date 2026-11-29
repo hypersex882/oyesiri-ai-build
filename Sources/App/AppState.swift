@@ -2167,6 +2167,9 @@ final class AppState: ObservableObject {
     /// Verifica el manifest firmado de assets. Un fallo de red no bloquea;
     /// una firma o hash invÃ¡lidos sÃ­.
     func checkRemoteManifest() async {
+        // Rotación de pines: bundle firmado con pin de respaldo. Un fallo de
+        // red no bloquea; se mantienen los pines embebidos/último válido.
+        await PinBundleService.refreshIfStale()
         // Reintento desde la pantalla de bloqueo (botÃ³n Â«Volver a comprobarÂ») o
         // al volver a primer plano con el bloqueo activo: cuenta como intento
         // del usuario. La primera comprobaciÃ³n automÃ¡tica del arranque no

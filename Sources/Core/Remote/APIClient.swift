@@ -564,8 +564,11 @@ final class APIClient: NSObject, URLSessionDelegate {
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        guard !RemoteConfig.pinnedSPKI.isEmpty else {
-            completionHandler(.performDefaultHandling, nil)
+        // Bundle firmado (rotación) + pines embebidos de respaldo. Si no hay
+        // ningún pin, se falla cerrado en vez de aceptar cualquier certificado.
+        let allowedPins = PinBundleService.allowedPins()
+        guard !allowedPins.isEmpty else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
 
@@ -579,7 +582,7 @@ final class APIClient: NSObject, URLSessionDelegate {
         for index in 0..<count {
             if let certificate = SecTrustGetCertificateAtIndex(trust, index),
                let hash = Self.spkiHash(for: certificate),
-               RemoteConfig.pinnedSPKI.contains(hash) {
+               allowedPins.contains(hash) {
                 completionHandler(.useCredential, URLCredential(trust: trust))
                 return
             }

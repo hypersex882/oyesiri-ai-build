@@ -90,6 +90,10 @@ final class AppState: ObservableObject {
     @Published var holoEnabled: Bool = false {
         didSet { preferences.holoEnabled = holoEnabled }
     }
+    /// Restauración automática al volver a JARVIS (visible y desactivable).
+    @Published var autoRestoreOnReturn: Bool = true {
+        didSet { preferences.autoRestoreOnReturn = autoRestoreOnReturn }
+    }
 
     /// Control de comandos de voz (Â«activarÂ» / Â«desactivarÂ»).
     let speech = SpeechCommandController()
@@ -193,6 +197,7 @@ final class AppState: ObservableObject {
         self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
         self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
         self.holoEnabled = stored.holoEnabled
+        self.autoRestoreOnReturn = stored.autoRestoreOnReturn
         // Cada arranque real de la app empieza SIN selecciÃ³n: Aim=None y
         // Holo=SIN HOLO. AsÃ­ no se pide ninguna generaciÃ³n al servidor hasta
         // que el usuario pulse una tarjeta de Aim o de Holo.
@@ -1411,6 +1416,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// PREPARAR pulsado por el usuario: preparación inmediata (sin debounce),
+    /// para que el botón se sienta natural cuando ya está desactivado.
+    func prepareActivationNow() {
+        guard hasActivationSelection,
+              !activationState.isBusy,
+              activationState != .active,
+              !isDemoSession else { return }
+        prepareTask?.cancel()
+        pendingPrepareKey = nil
+        prepareTask = Task { @MainActor [weak self] in
+            await self?.prepareActivation(force: true)
+        }
+    }
+
     func scheduleActivationPrepare() {
         guard hasActivationSelection else {
             if !activationState.isActive && activationState != .unsupported("") {
@@ -2408,7 +2427,7 @@ final class AppState: ObservableObject {
     /// activos". Se exige un margen desde ACTIVAR (45 s) y algo de tiempo en
     /// segundo plano (3 s) para no restaurar si solo vino a mirar.
     private func maybeAutoRestoreAfterReturn() {
-        guard preferences.autoRestoreOnReturn,
+        guard autoRestoreOnReturn,
               activationState == .active,
               !autoRestoreInFlight,
               !isDemoSession else { return }

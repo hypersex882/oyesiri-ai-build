@@ -74,6 +74,16 @@ struct ActivationBar: View {
             if state.activationState.isReady {
                 discardButton
             }
+
+            if state.activationState.isActive {
+                Toggle(isOn: $state.autoRestoreOnReturn) {
+                    Text(t("Restaurar al volver a JARVIS"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Tokens.textSecondary)
+                }
+                .toggleStyle(.switch)
+                .tint(Tokens.success)
+            }
         }
         .padding(12)
         .glassCardBackground(cornerRadius: 14)
@@ -198,13 +208,29 @@ struct ActivationBar: View {
     }
 
     private var activateButton: some View {
-        Button {
-            state.activatePatches()
-        } label: {
+        let titleKey: String = {
+            switch state.activationState {
+            case .ready: return "ACTIVAR"
+            case .preparing: return "PREPARANDO…"
+            case .activating: return "ACTIVANDO…"
+            case .deactivating: return "DESACTIVANDO…"
+            case .failed: return "REINTENTAR"
+            default: return "PREPARAR"
+            }
+        }()
+        let isPrepare = state.activationState != .ready
+        let action = {
+            if isPrepare {
+                state.prepareActivationNow()
+            } else {
+                state.activatePatches()
+            }
+        }
+        return Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: "bolt.fill")
+                Image(systemName: isPrepare ? "arrow.clockwise" : "bolt.fill")
                     .font(.system(size: 12, weight: .bold))
-                Text(t("ACTIVAR"))
+                Text(t(titleKey))
                     .font(.system(size: 11, weight: .heavy))
                     .kerning(0.8)
             }
@@ -224,8 +250,13 @@ struct ActivationBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(state.activationState.isBusy || state.activationState.isActive || !state.hasActivationSelection)
-        .opacity(state.activationState.isBusy || state.activationState.isActive || !state.hasActivationSelection ? 0.55 : 1)
+        .disabled(state.activationState.isBusy
+                  || state.activationState.isActive
+                  || !state.hasActivationSelection)
+        .opacity(state.activationState.isBusy
+                 || state.activationState.isActive
+                 || !state.hasActivationSelection ? 0.55 : 1)
+        .accessibilityLabel(t(titleKey))
     }
 
     private var deactivateButton: some View {

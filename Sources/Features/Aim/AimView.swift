@@ -557,7 +557,7 @@ struct AimView: View {
     /// Con un paquete preparado o parches activos no se permite cambiar de
     /// Aim: invalidaría la ventana del 40 %. Hay que descartar/desactivar.
     private var optionLocked: Bool {
-        state.activationState.isReady || state.activationState.isActive
+        state.activationState.isReady || state.activationState.isActive || state.forceDeactivateAvailable
     }
 
     private var caption: some View {

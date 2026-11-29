@@ -118,7 +118,7 @@ struct HoloArmView: View {
     }
 
     private var optionLocked: Bool {
-        state.activationState.isReady || state.activationState.isActive
+        state.activationState.isReady || state.activationState.isActive || state.forceDeactivateAvailable
     }
 
     private func scheduleHoloSync() {

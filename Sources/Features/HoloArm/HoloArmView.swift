@@ -122,6 +122,10 @@ struct HoloArmView: View {
     }
 
     private func scheduleHoloSync() {
+        // onAppear sincroniza selectedArt/selectedGame con AppState; onChange no
+        // debe preparar si el valor ya coincide.
+        guard state.selectedHoloArt != selectedArt
+            || state.selectedHoloGame != selectedGame else { return }
         state.selectedHoloArt = selectedArt
         state.selectedHoloGame = selectedGame
         guard !state.isDemoSession, state.remoteSession != nil else { return }

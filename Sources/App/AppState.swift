@@ -1241,6 +1241,7 @@ final class AppState: ObservableObject {
         }
         preparedPackages = []
         preparedConfigKey = nil
+        remotePackageCache.removeAll()
         activationState = .inactive
         remoteSession = nil
         studioSessionAvailable = false

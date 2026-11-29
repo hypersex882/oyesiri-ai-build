@@ -160,6 +160,9 @@ struct AimView: View {
             }
         }
         .onChange(of: aim) { value in
+            // Al recrear la vista, onAppear sincroniza im con el estado; eso
+            // NO debe lanzar una preparación (solo un cambio real del usuario).
+            guard state.selectedAim != value else { return }
             state.selectedAim = value
             state.scheduleActivationPrepare()
         }

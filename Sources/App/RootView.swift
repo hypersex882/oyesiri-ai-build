@@ -24,6 +24,11 @@ struct RootView: View {
                     .zIndex(50)
             }
 
+            if scenePhase != .active {
+                PrivacyShield()
+                    .zIndex(500)
+            }
+
             if let warning = state.securityWarning {
                 SecurityBlockView(message: warning)
                     .zIndex(110)

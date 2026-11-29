@@ -298,13 +298,21 @@ final class APIClient: NSObject, URLSessionDelegate {
         if let csrf {
             request.setValue(csrf, forHTTPHeaderField: "x-csrf")
         }
-        // Firma P-256 por instalación (Secure Enclave) + timestamp/nonce.
+        // Firma P-256 por instalación (Secure Enclave) + anti-replay.
+        // v2 (0.5.3+): cubre método, ruta+query, timestamp, nonce, hash del
+        // cuerpo, device-id y build. El servidor aplica la misma normalización
+        // (query ordenada) y mantiene v1 solo para clientes antiguos.
         let signedTimestamp = String(Int(Date().timeIntervalSince1970))
         let signedNonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         let bodyData = body ?? Data()
         let bodyHash = SHA256.hash(data: bodyData).map { String(format: "%02x", $0) }.joined()
-        let canonical = "\(method.uppercased())\n\(url.path)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)"
+        let deviceID = KeychainStore.deviceUUID
+        let build = AppVersion.build
+        let query = Self.canonicalQuery(url)
+        let signedPath = url.path + (query.isEmpty ? "" : "?" + query)
+        let canonical = "v2\n\(method.uppercased())\n\(signedPath)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)\n\(deviceID)\n\(build)"
         if let signature = DeviceSigner.shared.signature(for: Data(canonical.utf8)) {
+            request.setValue("2", forHTTPHeaderField: "X-Jarvis-Sign-Version")
             request.setValue(signature.base64EncodedString(),
                              forHTTPHeaderField: "X-Jarvis-Signature")
             request.setValue(signedTimestamp, forHTTPHeaderField: "X-Jarvis-Timestamp")
@@ -529,6 +537,14 @@ final class APIClient: NSObject, URLSessionDelegate {
                 message: message ?? "El servidor respondió con un error (\(response.status))."
             )
         }
+    }
+
+    /// Query canónica (pares ordenados) para la firma v2; el servidor aplica
+    /// exactamente la misma normalización antes de verificar.
+    private static func canonicalQuery(_ url: URL) -> String {
+        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
+        guard !raw.isEmpty else { return "" }
+        return raw.split(separator: "&").map(String.init).sorted().joined(separator: "&")
     }
 
     // MARK: - Certificate pinning (SPKI SHA-256)

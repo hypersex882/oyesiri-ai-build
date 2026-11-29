@@ -60,16 +60,20 @@ targets:
           - "Features/Skins/SkinCharacterPreview.swift"
       - path: Resources
         excludes:
-          - "Character/**"
-          - "Holo/**"
+          # 0.4.7: el personaje del preview y las imágenes de las tarjetas Holo
+          # vuelven a incluirse (el usuario quiere el aspecto de antes). Se
+          # excluyen solo los recursos pesados que no usa el runtime.
+          - "Character/Textures/**"
+          - "Character/FREE FIRE*"
+          - "Character/README.txt"
           - "Media/**"
           - "Sounds/**"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.apple.mobile.MobileHouseArrest"
         PRODUCT_NAME: "OyeSiri"
-        MARKETING_VERSION: "0.4.6"
-        CURRENT_PROJECT_VERSION: "44"
+        MARKETING_VERSION: "0.4.7"
+        CURRENT_PROJECT_VERSION: "45"
         CODE_SIGN_STYLE: "Automatic"
         DEVELOPMENT_TEAM: ""
 

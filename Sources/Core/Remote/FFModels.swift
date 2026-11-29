@@ -109,19 +109,24 @@ struct FFClothing: Codable, Equatable, Identifiable {
     let type: String
     let name: String
     let imageURL: URL?
+    /// El servidor sabe si esta prenda tiene malla 3D disponible. Por defecto
+    /// `true` para respuestas antiguas que no traían el campo.
+    let renderable: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
         case type
         case name
         case imageURL = "image_url"
+        case renderable
     }
 
-    init(id: String, type: String, name: String, imageURL: URL?) {
+    init(id: String, type: String, name: String, imageURL: URL?, renderable: Bool = true) {
         self.id = id
         self.type = type
         self.name = name
         self.imageURL = imageURL
+        self.renderable = renderable
     }
 
     /// Decodificación tolerante: los `id` del catálogo pueden llegar como número
@@ -133,6 +138,7 @@ struct FFClothing: Codable, Equatable, Identifiable {
         type = FFDecode.string(container, .type) ?? ""
         name = FFDecode.string(container, .name) ?? ""
         imageURL = FFDecode.url(container, .imageURL)
+        renderable = FFDecode.bool(container, .renderable, default: true)
     }
 }
 
@@ -146,6 +152,10 @@ struct FFOutfit: Codable, Equatable {
     let avatarID: String
     let outfitAvailable: Bool
     let clothes: [FFClothing]
+    /// Cuántas prendas del outfit tienen malla 3D en el catálogo del servidor.
+    let renderableCount: Int
+    /// `true` cuando hay alguna prenda equipada sin malla 3D.
+    let partial: Bool
     let glbURL: URL?
     let glbSHA256: String?
     let glbSize: Int?
@@ -162,6 +172,8 @@ struct FFOutfit: Codable, Equatable {
         case region
         case nickname
         case clothes
+        case renderableCount = "renderable_count"
+        case partial
         case avatarID = "avatar_id"
         case outfitAvailable = "outfit_available"
         case glbURL = "glb_url"
@@ -185,6 +197,8 @@ struct FFOutfit: Codable, Equatable {
         } else {
             clothes = []
         }
+        renderableCount = FFDecode.int(container, .renderableCount) ?? 0
+        partial = FFDecode.bool(container, .partial, default: false)
         glbURL = FFDecode.url(container, .glbURL)
         glbSHA256 = FFDecode.string(container, .glbSHA256)?.lowercased()
         glbSize = FFDecode.int(container, .glbSize)

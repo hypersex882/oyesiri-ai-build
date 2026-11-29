@@ -121,6 +121,7 @@ struct AimView: View {
     @State private var aim: AimType = AimView.launchAim
     @State private var showAssistiveGuide = false
     @State private var showFFLink = false
+    @State private var showClothes = false
 
     /// Estado inicial por argumento (capturas automaticas): -aim cabeza|cuello|pecho|drag|balas_magicas
     private static var launchAimArg: AimType? {
@@ -179,6 +180,13 @@ struct AimView: View {
         .sheet(isPresented: $showFFLink) {
             FFLinkSheet()
                 .environmentObject(state)
+        }
+        .sheet(isPresented: $showClothes) {
+            EquippedClothesSheet(
+                clothes: outfit.outfit?.clothes ?? [],
+                renderableCount: outfit.renderedCount,
+                language: state.language
+            )
         }
     }
 
@@ -558,6 +566,46 @@ struct AimView: View {
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if let model = outfit.outfit, !model.clothes.isEmpty {
+                Button {
+                    showClothes = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tshirt")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(L10n.t("ROPA EQUIPADA", state.language))
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .kerning(0.8)
+                        Text("·")
+                            .foregroundStyle(Tokens.textTertiary)
+                        Text("\(model.clothes.count) · \(model.renderableCount) 3D")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Tokens.textSecondary)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Tokens.textTertiary)
+                    }
+                    .foregroundStyle(Tokens.textSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.t("Ver la ropa equipada", state.language))
+
+                if model.partial {
+                    HStack(alignment: .top, spacing: 7) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Tokens.warning)
+                            .padding(.top, 1)
+                        Text("\(model.clothes.count - model.renderableCount) · " + L10n.t("prendas sin malla 3D todavía. El catálogo sigue ampliándose.", state.language))
+                            .font(Typography.caption)
+                            .foregroundStyle(Tokens.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }

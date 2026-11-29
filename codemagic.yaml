@@ -65,7 +65,7 @@ workflows:
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.5.3-51-public-unsigned.ipa Payload
-          ls -lh Jarvis-0.5.3-51-public-unsigned.ipa
+          zip -qr Jarvis-0.5.4-52-public-unsigned.ipa Payload
+          ls -lh Jarvis-0.5.4-52-public-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

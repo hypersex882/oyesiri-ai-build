@@ -52,6 +52,17 @@ final class OutfitViewModel: ObservableObject {
         return false
     }
 
+    /// Outfit real con alguna prenda sin malla 3D (vista parcial).
+    var isPartial: Bool {
+        if case .ready(let model, _) = state { return model.partial }
+        return false
+    }
+
+    var renderedCount: Int {
+        if case .ready(let model, _) = state { return model.renderableCount }
+        return 0
+    }
+
     var failure: FFError? {
         if case .fallback(let error) = state { return error }
         return nil

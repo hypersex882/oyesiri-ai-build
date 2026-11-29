@@ -66,6 +66,7 @@ final class AuthService {
                               message: "El servidor no registró la clave Secure Enclave de esta instalación.")
         }
         SessionStore.shared.save(session)
+        await registerAgreement(session: session)
         return session
     }
 
@@ -140,7 +141,22 @@ final class AuthService {
                               message: "La sesión no está ligada a una clave Secure Enclave.")
         }
         SessionStore.shared.save(refreshed)
+        await registerAgreement(session: refreshed)
         return refreshed
+    }
+
+    /// Registra en el servidor la clave pública de acuerdo P-256 de esta
+    /// instalación. La petición va firmada con la clave de dispositivo y CSRF:
+    /// sin ellas, el servidor no cambia la clave (evita secuestro de sesión).
+    func registerAgreement(session: RemoteSession) async {
+        let key = DeviceAgreement.shared.publicKeyBase64
+        guard !key.isEmpty else { return }
+        _ = try? await client.post(
+            path: RemoteConfig.agreementPath,
+            payload: ["device_agreement_public_key": key],
+            cookies: cookies(for: session),
+            csrf: session.csrf
+        )
     }
 
     func logout(session: RemoteSession?) async {

@@ -35,6 +35,9 @@ enum RemoteConfig {
     static let challengePath = Obfuscated.string("L2FwaS9jaGFsbGVuZ2U=")
     static let authPath = Obfuscated.string("L2FwaS9hdXRo")
     static let sessionPath = Obfuscated.string("L2FwaS9zZXNzaW9u")
+    /// Límite duro del paquete cifrado y del .3106 descifrado (64 MB).
+    static let maxPackageBytes = 64 * 1024 * 1024
+    static let maxEncodedPackageBytes = 64 * 1024 * 1024 * 4 / 3 + 16
     static let agreementPath = Obfuscated.string("L2FwaS9zZXNzaW9uL2FncmVlbWVudA==")
     static let udidRequestPath = Obfuscated.string("L2FwaS91ZGlkL3JlcXVlc3Q=")
     static let udidStatusPath = Obfuscated.string("L2FwaS91ZGlkL3N0YXR1cw==")

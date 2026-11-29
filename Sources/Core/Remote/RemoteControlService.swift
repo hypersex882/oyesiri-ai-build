@@ -189,14 +189,17 @@ final class RemoteControlService {
         udid: String
     ) async throws -> Data {
         guard let sealedB64 = json["sealed_data_b64"] as? String,
+              sealedB64.utf8.count <= RemoteConfig.maxEncodedPackageBytes,
               let combined = Data(base64Encoded: sealedB64),
+              combined.count >= 13,
+              combined.count <= RemoteConfig.maxPackageBytes,
               let binding = json["binding"] as? [String: Any],
               let watermark = binding["watermark"] as? [String: Any],
               let signatureB64 = json["signature"] as? String,
               let signature = Data(base64Encoded: signatureB64) else {
             throw packageCompromised(
-                "Respuesta de paquete sin sobre/firma/marca.",
-                "El servidor no entregó un paquete sellado para este dispositivo."
+                "Respuesta de paquete sin sobre/firma/marca o de tamaño excesivo.",
+                "El servidor no entregó un paquete sellado válido para este dispositivo."
             )
         }
         guard let publicKeyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
@@ -208,16 +211,71 @@ final class RemoteControlService {
         }
 
         let scheme = (binding["scheme"] as? String) ?? "jarvis-aesgcm-v1"
+        var replayPackageID: String?
+        var replayExpiresAt: Int64 = 0
         let plain: Data
-        if scheme == "jarvis-ecdh-p256-aesgcm-v1" {
-            // E2E nuevo: el paquete se cifró a la clave pública P-256 de ESTE
-            // dispositivo. Sin la privada (Secure Enclave/Keychain) no se abre,
-            // aunque el atacante tenga el token de sesión.
+
+        if scheme == "jarvis-ecdh-p256-aesgcm-v2" {
+            guard let epkB64 = binding["ephemeral_public_key"] as? String,
+                  let epk = Data(base64Encoded: epkB64),
+                  epk.count == 65,
+                  let packageID = binding["package_id"] as? String,
+                  packageID.count == 32,
+                  packageID.unicodeScalars.allSatisfy({
+                      CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0)
+                  }),
+                  let issuedAt = int64(binding["issued_at"]),
+                  let expiresAt = int64(binding["expires_at"]),
+                  (binding["kind"] as? String) == label else {
+                throw packageCompromised(
+                    "Sobre v2 sin epk/package_id/ventana o tipo inválido.",
+                    "El paquete anti-replay del servidor no es válido."
+                )
+            }
+            let prefix = "jarvis-package-v2|\(scheme)|\(packageID)|\(issuedAt)|\(expiresAt)|\(label)\n"
+            let signedData = Data(prefix.utf8) + epk + combined
+            guard publicKey.isValidSignature(signature, for: signedData) else {
+                throw packageCompromised(
+                    "Firma Ed25519 v2 inválida.",
+                    "El paquete no tiene una firma válida del servidor."
+                )
+            }
+            let now = Int64(Date().timeIntervalSince1970)
+            guard issuedAt <= now + 60,
+                  expiresAt >= now,
+                  expiresAt > issuedAt,
+                  expiresAt - issuedAt <= 600 else {
+                throw packageCompromised(
+                    "Paquete v2 caducado o con ventana temporal inválida.",
+                    "El paquete del servidor está caducado. Vuelve a preparar."
+                )
+            }
+            do {
+                plain = try DeviceAgreement.shared.decryptPackage(
+                    ephemeralPublicKey: epk,
+                    sealed: combined,
+                    kind: label
+                )
+            } catch {
+                SecurityEventReporter.report(
+                    "package_decrypt_failed",
+                    detail: "No se pudo descifrar el paquete ECDH v2.",
+                    severity: "critical"
+                )
+                throw RemoteError(
+                    code: .compromised,
+                    message: "No se pudo descifrar el paquete E2E de este dispositivo."
+                )
+            }
+            replayPackageID = packageID
+            replayExpiresAt = expiresAt
+        } else if scheme == "jarvis-ecdh-p256-aesgcm-v1" {
+            // Compatibilidad con servidores 0.7.0 y apps build 68.
             guard let epkB64 = binding["ephemeral_public_key"] as? String,
                   let epk = Data(base64Encoded: epkB64),
                   publicKey.isValidSignature(signature, for: epk + combined) else {
                 throw packageCompromised(
-                    "Firma Ed25519 ECDH inválida o falta la clave efímera.",
+                    "Firma Ed25519 ECDH v1 inválida o falta la clave efímera.",
                     "El paquete no tiene una firma válida del servidor."
                 )
             }
@@ -230,7 +288,7 @@ final class RemoteControlService {
             } catch {
                 SecurityEventReporter.report(
                     "package_decrypt_failed",
-                    detail: "No se pudo descifrar el paquete ECDH del dispositivo.",
+                    detail: "No se pudo descifrar el paquete ECDH v1.",
                     severity: "critical"
                 )
                 throw RemoteError(
@@ -239,7 +297,7 @@ final class RemoteControlService {
                 )
             }
         } else if scheme == "jarvis-aesgcm-v1" {
-            // Compatibilidad con servidores/sesiones anteriores.
+            // Compatibilidad antigua: token de sesión + UDID.
             guard publicKey.isValidSignature(signature, for: combined) else {
                 throw packageCompromised(
                     "Firma Ed25519 v1 inválida.",
@@ -276,8 +334,42 @@ final class RemoteControlService {
             )
         }
 
+        guard plain.count <= RemoteConfig.maxPackageBytes else {
+            throw packageCompromised(
+                "El .3106 descifrado supera el límite permitido.",
+                "El paquete es demasiado grande; se rechazó por seguridad."
+            )
+        }
         try validatePackageWatermark(plain, watermark: watermark, session: session, udid: udid)
+
+        if let replayPackageID {
+            guard PackageReplayGuard.shared.accept(packageID: replayPackageID,
+                                                   expiresAt: replayExpiresAt) else {
+                SecurityEventReporter.report(
+                    "package_replay_rejected",
+                    detail: "package_id ya aceptado: \(replayPackageID)",
+                    severity: "critical"
+                )
+                throw RemoteError(
+                    code: .compromised,
+                    message: "Este paquete ya se usó (anti-replay). Vuelve a preparar."
+                )
+            }
+        }
         return plain
+    }
+
+    private func int64(_ value: Any?) -> Int64? {
+        switch value {
+        case let number as NSNumber:
+            return number.int64Value
+        case let text as String:
+            return Int64(text)
+        case let int as Int:
+            return Int64(int)
+        default:
+            return nil
+        }
     }
 
     /// Comprueba la marca de agua externa e interna (dentro del .3106). Sin

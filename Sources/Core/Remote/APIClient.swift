@@ -310,9 +310,14 @@ final class APIClient: NSObject, URLSessionDelegate {
         let build = AppVersion.build
         let query = Self.canonicalQuery(url)
         let signedPath = url.path + (query.isEmpty ? "" : "?" + query)
-        let canonical = "v2\n\(method.uppercased())\n\(signedPath)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)\n\(deviceID)\n\(build)"
+        // v3: además del cuerpo/ruta, firma Origin, Content-Type y CSRF. Así
+        // un proxy no puede cambiar esos headers sin invalidar la firma.
+        let signedOrigin = request.value(forHTTPHeaderField: "Origin") ?? ""
+        let signedContentType = request.value(forHTTPHeaderField: "Content-Type") ?? ""
+        let signedCSRF = request.value(forHTTPHeaderField: "x-csrf") ?? ""
+        let canonical = "v3\n\(method.uppercased())\n\(signedPath)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)\n\(deviceID)\n\(build)\n\(signedOrigin)\n\(signedContentType)\n\(signedCSRF)"
         if let signature = DeviceSigner.shared.signature(for: Data(canonical.utf8)) {
-            request.setValue("2", forHTTPHeaderField: "X-Jarvis-Sign-Version")
+            request.setValue("3", forHTTPHeaderField: "X-Jarvis-Sign-Version")
             request.setValue(signature.base64EncodedString(),
                              forHTTPHeaderField: "X-Jarvis-Signature")
             request.setValue(signedTimestamp, forHTTPHeaderField: "X-Jarvis-Timestamp")

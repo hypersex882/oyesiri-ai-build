@@ -38,7 +38,8 @@ final class AuthService {
 
         var payload: [String: Any] = [
             "code": key, "challenge": challenge, "nonce": nonce, "totp": "",
-            "device_public_key": DeviceSigner.shared.publicKeyBase64
+            "device_public_key": DeviceSigner.shared.publicKeyBase64,
+            "device_agreement_public_key": DeviceAgreement.shared.publicKeyBase64
         ]
         if let udid, !udid.isEmpty {
             payload["udid"] = udid

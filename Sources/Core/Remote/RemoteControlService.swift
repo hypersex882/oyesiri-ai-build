@@ -188,91 +188,153 @@ final class RemoteControlService {
         label: String,
         udid: String
     ) async throws -> Data {
-        // Paquete ligado a esta sesión/UDID: AES-GCM + AES-GCM del servidor.
-        if let sealedB64 = json["sealed_data_b64"] as? String,
-           let combined = Data(base64Encoded: sealedB64),
-           let binding = json["binding"] as? [String: Any],
-           let nonce = binding["nonce"] as? String,
-           let watermark = binding["watermark"] as? [String: Any] {
+        guard let sealedB64 = json["sealed_data_b64"] as? String,
+              let combined = Data(base64Encoded: sealedB64),
+              let binding = json["binding"] as? [String: Any],
+              let watermark = binding["watermark"] as? [String: Any],
+              let signatureB64 = json["signature"] as? String,
+              let signature = Data(base64Encoded: signatureB64) else {
+            throw packageCompromised(
+                "Respuesta de paquete sin sobre/firma/marca.",
+                "El servidor no entregó un paquete sellado para este dispositivo."
+            )
+        }
+        guard let publicKeyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
+              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData) else {
+            throw packageCompromised(
+                "Clave pública de firma de paquetes inválida.",
+                "No se pudo verificar la identidad del servidor."
+            )
+        }
+
+        let scheme = (binding["scheme"] as? String) ?? "jarvis-aesgcm-v1"
+        let plain: Data
+        if scheme == "jarvis-ecdh-p256-aesgcm-v1" {
+            // E2E nuevo: el paquete se cifró a la clave pública P-256 de ESTE
+            // dispositivo. Sin la privada (Secure Enclave/Keychain) no se abre,
+            // aunque el atacante tenga el token de sesión.
+            guard let epkB64 = binding["ephemeral_public_key"] as? String,
+                  let epk = Data(base64Encoded: epkB64),
+                  publicKey.isValidSignature(signature, for: epk + combined) else {
+                throw packageCompromised(
+                    "Firma Ed25519 ECDH inválida o falta la clave efímera.",
+                    "El paquete no tiene una firma válida del servidor."
+                )
+            }
+            do {
+                plain = try DeviceAgreement.shared.decryptPackage(
+                    ephemeralPublicKey: epk,
+                    sealed: combined,
+                    kind: label
+                )
+            } catch {
+                SecurityEventReporter.report(
+                    "package_decrypt_failed",
+                    detail: "No se pudo descifrar el paquete ECDH del dispositivo.",
+                    severity: "critical"
+                )
+                throw RemoteError(
+                    code: .compromised,
+                    message: "No se pudo descifrar el paquete E2E de este dispositivo."
+                )
+            }
+        } else if scheme == "jarvis-aesgcm-v1" {
+            // Compatibilidad con servidores/sesiones anteriores.
+            guard publicKey.isValidSignature(signature, for: combined) else {
+                throw packageCompromised(
+                    "Firma Ed25519 v1 inválida.",
+                    "El paquete no tiene una firma válida del servidor."
+                )
+            }
             let cleanUDID = udid.uppercased().filter { $0.isHexDigit }
             guard !cleanUDID.isEmpty, !session.sessionToken.isEmpty else {
-                throw RemoteError(code: .compromised,
-                                  message: "Paquete ligado sin UDID/sesión. Vuelve a iniciar sesión.")
+                throw packageCompromised(
+                    "Paquete v1 sin UDID o sin token de sesión.",
+                    "Paquete ligado sin UDID/sesión. Vuelve a iniciar sesión."
+                )
             }
-            // Firma Ed25519 del servidor: un servidor falso no puede fabricarla.
-            guard let signatureB64 = json["signature"] as? String,
-                  let signature = Data(base64Encoded: signatureB64),
-                  let publicKeyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
-                  let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData),
-                  publicKey.isValidSignature(signature, for: combined) else {
-                SecurityEventReporter.report("package_signature_invalid",
-                                             detail: "Firma Ed25519 inválida o ausente.",
-                                             severity: "critical")
-                throw RemoteError(code: .compromised,
-                                  message: "El paquete no tiene una firma válida del servidor.")
-            }
-            let material = "jarvis-package-v1|" + session.sessionToken + "|" + cleanUDID + "|" + label + "|" + nonce
-            let key = SymmetricKey(data: Data(SHA256.hash(data: Data(material.utf8))))
             do {
+                let material = "jarvis-package-v1|" + session.sessionToken + "|" + cleanUDID + "|" + label + "|" + ((binding["nonce"] as? String) ?? "")
+                let key = SymmetricKey(data: Data(SHA256.hash(data: Data(material.utf8))))
                 let box = try AES.GCM.SealedBox(combined: combined)
-                let plain = try AES.GCM.open(box, using: key)
-                let expected = String(Self.sha256(Data(cleanUDID.utf8)).prefix(32))
-                let actual = (watermark["udid_hash"] as? String) ?? ""
-                guard actual == expected else {
-                    throw RemoteError(code: .compromised,
-                                      message: "La marca de agua no corresponde a este UDID.")
-                }
-                // Verificación de sesión: impide usar un paquete de otra sesión
-                // incluso si el archivo se filtra.
-                let expectedSession = String(Self.sha256(Data(session.sessionToken.utf8)).prefix(12))
-                if let sessionHash = watermark["session_hash"] as? String,
-                   !sessionHash.isEmpty {
-                    guard sessionHash == expectedSession else {
-                        throw RemoteError(code: .compromised,
-                                          message: "El paquete pertenece a otra sesión.")
-                    }
-                }
-                // La marca también debe viajar DENTRO del .3106. Si no está,
-                // se rechaza el paquete: no aceptamos un .3106 sin sello.
-                let innerWatermark: [String: String]? = {
-                    if let decoded = try? PatchPackageCodec.decode(plain, password: nil) {
-                        return decoded.watermark
-                    }
-                    return (try? PatchPackageCodec.inspect(plain))?.watermark
-                }()
-                guard let innerWatermark,
-                      innerWatermark["udid_hash"] == expected,
-                      innerWatermark["session_hash"] == expectedSession else {
-                    throw RemoteError(code: .compromised,
-                                      message: "El paquete no contiene la marca de agua de esta sesión.")
-                }
-                return plain
-            } catch let error as RemoteError {
-                SecurityEventReporter.report("package_integrity_failed",
-                                             detail: error.message,
-                                             severity: "critical")
-                throw error
+                plain = try AES.GCM.open(box, using: key)
             } catch {
-                SecurityEventReporter.report("package_decrypt_failed",
-                                             detail: "No se pudo descifrar el paquete.",
-                                             severity: "critical")
-                throw RemoteError(code: .compromised,
-                                  message: "No se pudo descifrar el paquete ligado a esta sesión.")
+                SecurityEventReporter.report(
+                    "package_decrypt_failed",
+                    detail: "No se pudo descifrar el paquete v1.",
+                    severity: "critical"
+                )
+                throw RemoteError(
+                    code: .compromised,
+                    message: "No se pudo descifrar el paquete ligado a esta sesión."
+                )
+            }
+        } else {
+            throw packageCompromised(
+                "Esquema de paquete desconocido: \(scheme).",
+                "El servidor usó un formato de paquete no soportado."
+            )
+        }
+
+        try validatePackageWatermark(plain, watermark: watermark, session: session, udid: udid)
+        return plain
+    }
+
+    /// Comprueba la marca de agua externa e interna (dentro del .3106). Sin
+    /// ella no se acepta el paquete: evita reutilizar paquetes de otra sesión.
+    private func validatePackageWatermark(
+        _ plain: Data,
+        watermark: [String: Any],
+        session: RemoteSession,
+        udid: String
+    ) throws {
+        let cleanUDID = udid.uppercased().filter { $0.isHexDigit }
+        guard !cleanUDID.isEmpty, !session.sessionToken.isEmpty else {
+            throw packageCompromised(
+                "Marca de agua sin UDID/sesión.",
+                "Paquete ligado sin UDID/sesión. Vuelve a iniciar sesión."
+            )
+        }
+        let expected = String(Self.sha256(Data(cleanUDID.utf8)).prefix(32))
+        let actual = (watermark["udid_hash"] as? String) ?? ""
+        guard actual == expected else {
+            throw packageCompromised(
+                "La marca de agua externa no corresponde al UDID.",
+                "La marca de agua no corresponde a este UDID."
+            )
+        }
+        let expectedSession = String(Self.sha256(Data(session.sessionToken.utf8)).prefix(12))
+        if let sessionHash = watermark["session_hash"] as? String, !sessionHash.isEmpty {
+            guard sessionHash == expectedSession else {
+                throw packageCompromised(
+                    "La marca de agua externa pertenece a otra sesión.",
+                    "El paquete pertenece a otra sesión."
+                )
             }
         }
-        // Endurecimiento: la app NO acepta un paquete sin sobre cifrado,
-        // firma Ed25519 y marca de agua. Se elimina el fallback a data_b64 o
-        // download_url para que una respuesta manipulada no pueda inyectar un
-        // paquete no firmado.
+        let innerWatermark: [String: String]? = {
+            if let decoded = try? PatchPackageCodec.decode(plain, password: nil) {
+                return decoded.watermark
+            }
+            return (try? PatchPackageCodec.inspect(plain))?.watermark
+        }()
+        guard let innerWatermark,
+              innerWatermark["udid_hash"] == expected,
+              innerWatermark["session_hash"] == expectedSession else {
+            throw packageCompromised(
+                "El .3106 no contiene la marca de agua interna de esta sesión.",
+                "El paquete no contiene la marca de agua de esta sesión."
+            )
+        }
+    }
+
+    private func packageCompromised(_ detail: String, _ message: String) -> RemoteError {
         SecurityEventReporter.report(
-            "package_unsealed_rejected",
-            detail: "El servidor no devolvió sealed_data_b64 para \(label).",
+            "package_integrity_failed",
+            detail: detail,
             severity: "critical"
         )
-        throw RemoteError(
-            code: .compromised,
-            message: "El servidor no entregó un paquete sellado para este dispositivo."
-        )
+        return RemoteError(code: .compromised, message: message)
     }
 
     private func download(url: URL, session: RemoteSession, label: String) async throws -> Data {

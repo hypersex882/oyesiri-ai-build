@@ -28,21 +28,22 @@ enum AppUpdateService {
             throw RemoteError(code: .badResponse, message: "Respuesta de actualización inválida.")
         }
 
-        // El servidor firma el gate de actualización con Ed25519. Si viene
-        // firmado, la firma es obligatoria: un MITM no puede bajar minimum_build
-        // ni cambiar download_url sin romperla.
-        if let rawB64 = root["version_b64"] as? String,
-           let signatureB64 = root["version_signature"] as? String,
-           !rawB64.isEmpty, !signatureB64.isEmpty {
-            guard let raw = Data(base64Encoded: rawB64),
-                  let signature = Data(base64Encoded: signatureB64) else {
-                throw RemoteError(code: .badResponse, message: "Firma de actualización inválida.")
-            }
-            guard let keyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
-                  let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
-                  key.isValidSignature(signature, for: raw) else {
-                throw RemoteError(code: .badResponse, message: "La actualización no está firmada por el servidor oficial.")
-            }
+        // El gate de actualización SIEMPRE debe venir firmado con Ed25519.
+        // Antes, si faltaban los campos de firma, se aceptaba el payload sin
+        // verificar: un MITM podía quitarlos y alterar minimum_build/download_url.
+        guard let rawB64 = root["version_b64"] as? String,
+              let signatureB64 = root["version_signature"] as? String,
+              !rawB64.isEmpty, !signatureB64.isEmpty,
+              let raw = Data(base64Encoded: rawB64),
+              let signature = Data(base64Encoded: signatureB64) else {
+            throw RemoteError(code: .badResponse,
+                             message: "La actualización no viene firmada por el servidor.")
+        }
+        guard let keyData = Data(base64Encoded: RemoteConfig.packageSigningPublicKey),
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
+              key.isValidSignature(signature, for: raw) else {
+            throw RemoteError(code: .badResponse,
+                             message: "La actualización no está firmada por el servidor oficial.")
         }
 
         func int(_ key: String, _ fallback: Int) -> Int {

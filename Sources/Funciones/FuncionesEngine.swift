@@ -984,10 +984,19 @@ final class FuncionesEngine: ObservableObject {
     /// Aplica un paquete importado con el motor real (backup + verificación).
     func applyPackage(_ package: LocalPackage) async -> String? {
         guard !isWorkingPackage else { return "Hay un paquete aplicándose." }
+        // No pisar un journal de Aim/Holo: si hay parches preparados o activos,
+        // aplicar un .3106 local podría descartar los backups de la sesión
+        // anterior y dejar el juego sin restauración fiable.
+        guard !SandboxPatchEngine.shared.hasJournal else {
+            return "Hay una sesión de parches activa. Desactívala antes de aplicar un .3106 local."
+        }
         isWorkingPackage = true
         packageStatus = "Preparando \(package.name)…"
         let result = await Task.detached(priority: .userInitiated) { () -> String? in
             do {
+                guard !SandboxPatchEngine.shared.hasJournal else {
+                    throw FuncionesError.io("Hay una sesión de parches activa. Desactívala primero.")
+                }
                 let data = try Data(contentsOf: URL(fileURLWithPath: package.path))
                 let decoded = try PatchPackageCodec.decode(data, password: nil)
                 guard !decoded.project.rules.isEmpty else {

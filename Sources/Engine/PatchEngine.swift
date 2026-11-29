@@ -692,12 +692,10 @@ final class SandboxPatchEngine {
                     written.append(record)
                     throw error
                 }
-                guard try SafeFileWriter.sha256File(at: target) == record.replacementSHA256 else {
-                    written.append(record)
-                    throw PatchEngineError.writeFailed(
-                        "la verificación SHA-256 falló en \(record.relativePath)"
-                    )
-                }
+                // Optimización: la verificación SHA-256 completa se hace una
+                // sola vez en el bucle final (abajo). Aquí basta el tamaño para
+                // detectar una escritura truncada y evitar leer dos veces cada
+                // archivo en la ruta crítica del 40 %.
                 let attributes = try? fileManager.attributesOfItem(atPath: target.path)
                 let size = (attributes?[.size] as? NSNumber)?.int64Value
                 guard size == Int64(rule.replacementData.count) else {

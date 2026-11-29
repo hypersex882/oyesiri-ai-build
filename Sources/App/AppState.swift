@@ -107,6 +107,9 @@ final class AppState: ObservableObject {
     private var activatedAt: Date?
     private var backgroundedAt: Date?
     private var autoRestoreInFlight = false
+    /// Inicio del último comando ACTIVAR/DESACTIVAR (Atajo/Back Tap/voz) para
+    /// medir la latencia real en el log sin instrumentar cada llamada.
+    private var externalCommandStartedAt: Date?
 
     /// A-3: DESACTIVAR fallÃ³ por destinos cambiados (o la sesiÃ³n quedÃ³ a medias).
     /// Habilita el botÃ³n Â«Forzar desactivaciÃ³nÂ» en Aim sin ir a DiagnÃ³stico.
@@ -1619,6 +1622,11 @@ final class AppState: ObservableObject {
                 if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
                 ConfirmationVoice.shared.speak("Parches activados", voiceActive: voiceEnabled)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
+                if let started = self.externalCommandStartedAt {
+                    let ms = Int(Date().timeIntervalSince(started) * 1000)
+                    self.appendLog("Activación completada en \(ms) ms", kind: .info)
+                    self.externalCommandStartedAt = nil
+                }
                 self.showToast("ACTIVO Â· entra al juego", style: .success)
             } catch {
                 if let engineError = error as? PatchEngineError,
@@ -1871,6 +1879,11 @@ final class AppState: ObservableObject {
         if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { appendLog("Audio desactivar: \(audioError)", kind: .warning) }
         ConfirmationVoice.shared.speak("Parches desactivados", voiceActive: voiceEnabled)
         appendLog("Original restaurado y verificado", kind: .success)
+        if let started = externalCommandStartedAt {
+            let ms = Int(Date().timeIntervalSince(started) * 1000)
+            appendLog("Desactivación completada en \(ms) ms", kind: .info)
+            externalCommandStartedAt = nil
+        }
         showToast("Desactivado Â· juego original", style: .info)
     }
 
@@ -2069,7 +2082,13 @@ final class AppState: ObservableObject {
     /// desbloquear kernel, manifest): los reintentos automÃ¡ticos de fondo no
     /// inflan el contador.
     private func enforceSecurityGate(action: String, countsAttempt: Bool) -> Bool {
-        let assessment = SecurityGuard.freshAssessment()
+        // En la ruta crítica del 40 % (Atajo/Back Tap) se reaprovecha la
+        // evaluación de seguridad de los últimos 2,5 s en vez de repetir todos
+        // los checks de disco en el hilo principal. Un tamper real se detecta
+        // igualmente al volver a primer plano/launch y antes de login.
+        let assessment = (action == "activate")
+            ? SecurityGuard.evaluate()
+            : SecurityGuard.freshAssessment()
         guard !assessment.isClean else {
             if manifestSecurityBlock {
                 manifestSecurityBlock = false
@@ -2327,6 +2346,7 @@ final class AppState: ObservableObject {
     }
 
     func performExternalCommand(_ command: VoiceCommand) {
+        externalCommandStartedAt = Date()
         appendLog("Siri/Atajos: \(command == .activate ? "activar" : "desactivar") recibido", kind: .info)
         handleVoiceCommand(command)
     }

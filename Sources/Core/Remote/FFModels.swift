@@ -100,6 +100,8 @@ struct FFOutfit: Codable, Equatable {
     let glbURL: URL?
     let glbSHA256: String?
     let glbSize: Int?
+    /// El servidor tiene catálogo pero aún no el GLB de esta combinación.
+    let glbPending: Bool
     let updatedAt: TimeInterval?
     /// Modo DEMO explícito del servidor (`"demo": true`). No es un error: la UI
     /// lo muestra como `DEMO · OUTFIT` y el outfit se renderiza igual.
@@ -116,6 +118,7 @@ struct FFOutfit: Codable, Equatable {
         case glbURL = "glb_url"
         case glbSHA256 = "glb_sha256"
         case glbSize = "glb_size"
+        case glbPending = "glb_pending"
         case updatedAt = "updated_at"
         case demo
     }
@@ -136,6 +139,7 @@ struct FFOutfit: Codable, Equatable {
         glbURL = FFDecode.url(container, .glbURL)
         glbSHA256 = FFDecode.string(container, .glbSHA256)?.lowercased()
         glbSize = FFDecode.int(container, .glbSize)
+        glbPending = FFDecode.bool(container, .glbPending, default: false)
         updatedAt = FFDecode.double(container, .updatedAt)
         demo = FFDecode.bool(container, .demo, default: false)
     }
@@ -147,6 +151,9 @@ struct FFOutfit: Codable, Equatable {
         let ids = clothes.map(\.id).filter { !$0.isEmpty }.sorted().joined(separator: ",")
         return "v1|\(avatarID)|\(ids)"
     }
+
+    /// El servidor puede ensamblar el GLB bajo demanda (glb_pending).
+    var awaitsServerAssembly: Bool { ok && !outfitAvailable && glbPending }
 
     /// Solo se descarga un GLB si el descriptor es coherente y seguro.
     var isGLBUsable: Bool {

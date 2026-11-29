@@ -144,9 +144,25 @@ final class OutfitViewModel: ObservableObject {
 
         do {
             // 2) Descriptor del servidor.
-            let outfit = try await service.fetchOutfit(uid: uid, region: region, session: session)
+            var outfit = try await service.fetchOutfit(uid: uid, region: region, session: session)
             try Task.checkCancellation()
             nickname = outfit.nickname
+
+            // 2b) Catálogo disponible pero GLB pendiente de ensamblar: se pide
+            // el ensamblado UNA vez y se re-consulta el descriptor.
+            if outfit.awaitsServerAssembly {
+                state = .loading(cached: false)
+                let built = await service.triggerServerAssembly(session: session)
+                try Task.checkCancellation()
+                if built,
+                   let refreshed = try? await service.fetchOutfit(
+                       uid: uid, region: region, session: session
+                   ),
+                   refreshed.isGLBUsable {
+                    outfit = refreshed
+                    nickname = refreshed.nickname
+                }
+            }
 
             guard outfit.isGLBUsable else {
                 state = .fallback(.glbUnavailable)

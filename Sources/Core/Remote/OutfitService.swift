@@ -128,6 +128,30 @@ actor OutfitService {
     /// Último outfit cacheado para una cuenta (arranque sin red). Devuelve solo
     /// la URL local y la fecha: no hay UID, nickname, avatar ni prendas que
     /// puedan persistirse fuera de Keychain.
+    /// El servidor devuelve glb_pending cuando hay catálogo de piezas pero el
+    /// GLB de esa combinación todavía no se ha ensamblado. El ensamblado se
+    /// dispara con GET /api/ff/outfit.glb (autenticado): este método lo pide
+    /// una vez y descarta los bytes; después el descriptor se re-consulta y la
+    /// descarga normal valida hash/tamaño y cachea. Best-effort: si aún no se
+    /// puede ensamblar, devuelve false sin romper el preview.
+    func triggerServerAssembly(session: RemoteSession?) async -> Bool {
+        guard let session else { return false }
+        do {
+            let temporary = try await client.download(
+                path: RemoteConfig.ffGLBPath,
+                queryItems: [],
+                cookies: AuthService.shared.cookies(for: session),
+                accepts: APIClient.binaryAccept,
+                maxBytes: OutfitLimits.maxGLBBytes,
+                timeout: OutfitLimits.resourceTimeout
+            )
+            cleanUp(temporary)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func lastCachedOutfit(uid: String, region: FFRegion) async -> CachedOutfit? {
         await cache.lastOutfit(uid: uid, region: region)
     }

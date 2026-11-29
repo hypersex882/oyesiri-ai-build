@@ -1,7 +1,7 @@
-import Darwin
+﻿import Darwin
 import Foundation
 
-// MARK: - Modelos públicos
+// MARK: - Modelos pÃºblicos
 
 /// Paquete preparado en memoria (nunca se guarda en disco).
 struct PreparedPatchPackage {
@@ -10,28 +10,28 @@ struct PreparedPatchPackage {
     let sha256: String
 }
 
-/// Métricas de una preparación: peso real del paquete frente al original,
-/// diferencias de tamaño anómalas y espacio libre en el volumen. Se calculan
+/// MÃ©tricas de una preparaciÃ³n: peso real del paquete frente al original,
+/// diferencias de tamaÃ±o anÃ³malas y espacio libre en el volumen. Se calculan
 /// antes de publicar el journal, para abortar si no hay espacio.
 struct PatchPrepareMetrics: Equatable {
     let ruleCount: Int
     let replacementBytes: Int64
     let originalBytes: Int64
-    /// Rutas (bundleID/relativePath) donde el reemplazo cambia de tamaño de
-    /// forma anómala respecto al original.
+    /// Rutas (bundleID/relativePath) donde el reemplazo cambia de tamaÃ±o de
+    /// forma anÃ³mala respecto al original.
     let abnormalSizeChanges: [String]
     let freeBytes: Int64
 }
 
-/// Por qué un destino no coincide con lo que el parche escribió.
+/// Por quÃ© un destino no coincide con lo que el parche escribiÃ³.
 enum PatchTargetChangeKind: Equatable {
     /// Existe pero su contenido no es ni el original ni el del parche.
     case modified
-    /// Existía al preparar/activar y ahora no está.
+    /// ExistÃ­a al preparar/activar y ahora no estÃ¡.
     case missing
 }
 
-/// Destino que cambió (o desapareció) después de aplicar el parche.
+/// Destino que cambiÃ³ (o desapareciÃ³) despuÃ©s de aplicar el parche.
 struct PatchTargetChange: Equatable {
     let bundleID: String
     let relativePath: String
@@ -48,14 +48,14 @@ struct PatchTargetChange: Equatable {
     }
 }
 
-/// Resultado de inspeccionar una restauración antes de tocar nada.
+/// Resultado de inspeccionar una restauraciÃ³n antes de tocar nada.
 struct PatchRestoreInspection: Equatable {
     let changedTargets: [PatchTargetChange]
 
     var isUnchanged: Bool { changedTargets.isEmpty }
 }
 
-/// Errores del motor de parches. Mensajes en español, sin rutas absolutas.
+/// Errores del motor de parches. Mensajes en espaÃ±ol, sin rutas absolutas.
 enum PatchEngineError: LocalizedError {
     case unsupportedOS(String)
     case missingAppGroup
@@ -80,32 +80,32 @@ enum PatchEngineError: LocalizedError {
     case appGroupRequired
     /// El contenedor no se pudo verificar (sin grant o `lstat` denegado).
     case containerUnverified(String)
-    /// El journal lo escribió una versión más nueva de la app: no se toca.
+    /// El journal lo escribiÃ³ una versiÃ³n mÃ¡s nueva de la app: no se toca.
     case journalUnsupportedVersion(Int)
 
     var errorDescription: String? {
         switch self {
         case .unsupportedOS(let detail):
             let clean = detail.hasSuffix(".") ? String(detail.dropLast()) : detail
-            return "Este iOS no es compatible con la inyección: \(clean)."
+            return "Este iOS no es compatible con la inyecciÃ³n: \(clean)."
         case .missingAppGroup:
             return "Falta el App Group en la firma. iOS 26.7+ y 27.x lo necesitan para inyectar."
         case .accessDenied:
             return "No se pudo obtener acceso al contenedor del juego."
         case .containerUnavailable(let bundleID):
-            return "No se encontró el contenedor de \(bundleID). ¿Está instalado el juego?"
+            return "No se encontrÃ³ el contenedor de \(bundleID). Â¿EstÃ¡ instalado el juego?"
         case .containerUnavailableDetail(let detail):
             return detail
         case .containerChanged(let bundleID):
-            return "El contenedor de \(bundleID) cambió desde que se preparó el paquete (¿reinstalaste el juego?). Vuelve a preparar y pulsa ACTIVAR en el partido."
+            return "El contenedor de \(bundleID) cambiÃ³ desde que se preparÃ³ el paquete (Â¿reinstalaste el juego?). Vuelve a preparar y pulsa ACTIVAR en el partido."
         case .unsafePath:
             return "El paquete contiene una ruta no segura."
         case .alreadyActive:
-            return "Ya hay una sesión de parches abierta. Desactívala o descártala antes de preparar otra."
+            return "Ya hay una sesiÃ³n de parches abierta. DesactÃ­vala o descÃ¡rtala antes de preparar otra."
         case .noPreparedSession:
-            return "No hay una preparación lista. Vuelve a intentarlo."
+            return "No hay una preparaciÃ³n lista. Vuelve a intentarlo."
         case .invalidPackage:
-            return "El paquete del servidor no es válido."
+            return "El paquete del servidor no es vÃ¡lido."
         case .writeFailed(let detail):
             return "No se pudo escribir el parche: \(detail)"
         case .restoreFailed(let detail):
@@ -113,31 +113,31 @@ enum PatchEngineError: LocalizedError {
         case .duplicateTarget(let display):
             return "El paquete tiene dos reglas que escriben el mismo archivo (\(display)). No se ha tocado nada."
         case .targetChanged(let display):
-            return "El archivo \(display) cambió desde que se preparó el paquete. No se ha escrito nada: vuelve a preparar y pulsa ACTIVAR."
+            return "El archivo \(display) cambiÃ³ desde que se preparÃ³ el paquete. No se ha escrito nada: vuelve a preparar y pulsa ACTIVAR."
         case .restoreTargetsChanged(let paths):
             let preview = paths.prefix(3).joined(separator: ", ")
-            let extra = paths.count > 3 ? " y \(paths.count - 3) más" : ""
-            return "Algunos archivos del juego cambiaron después de aplicar el parche: \(preview)\(extra). No se ha tocado nada; usa «Forzar restauración» si aceptas perder esos cambios."
+            let extra = paths.count > 3 ? " y \(paths.count - 3) mÃ¡s" : ""
+            return "Algunos archivos del juego cambiaron despuÃ©s de aplicar el parche: \(preview)\(extra). No se ha tocado nada; usa Â«Forzar restauraciÃ³nÂ» si aceptas perder esos cambios."
         case .journalCorrupt:
-            return "El registro del motor está dañado. No se ha borrado ninguna copia: puedes archivar el registro dañado y volver a preparar el paquete."
+            return "El registro del motor estÃ¡ daÃ±ado. No se ha borrado ninguna copia: puedes archivar el registro daÃ±ado y volver a preparar el paquete."
         case .grantFailed(let code, let detail):
             let reason = GrantRetry.failureMessage(code: code)
             let suffix = detail.isEmpty ? "" : " (\(detail))"
             return "No se pudo obtener acceso al contenedor del juego. \(reason)\(suffix)"
         case .symbolicLinkUnsupported(let display):
-            return "El paquete apunta a un enlace simbólico (\(display)); por seguridad no se escribe a través de enlaces."
+            return "El paquete apunta a un enlace simbÃ³lico (\(display)); por seguridad no se escribe a travÃ©s de enlaces."
         case .targetNotRegularFile(let display):
             return "El destino \(display) no es un archivo regular: no se puede parchear."
         case .appGroupRequired:
             return "iOS 26.7+ y 27.x necesitan un App Group en la firma para inyectar. Firma la app con un perfil que lo incluya."
         case .containerUnverified(let bundleID):
-            return "No se pudo verificar el contenedor de \(bundleID) (acceso insuficiente). Revisa Funciones → Diagnóstico, reinicia la caché de acceso y vuelve a intentarlo."
+            return "No se pudo verificar el contenedor de \(bundleID) (acceso insuficiente). Revisa Funciones â†’ DiagnÃ³stico, reinicia la cachÃ© de acceso y vuelve a intentarlo."
         case .journalUnsupportedVersion(let version):
-            return "El registro del motor es de una versión más nueva (v\(version)). Actualiza JARVIS sin borrar datos: no se ha tocado nada."
+            return "El registro del motor es de una versiÃ³n mÃ¡s nueva (v\(version)). Actualiza JARVIS sin borrar datos: no se ha tocado nada."
         }
     }
 
-    /// Resumen corto para logs de diagnóstico (puede incluir el código de grant).
+    /// Resumen corto para logs de diagnÃ³stico (puede incluir el cÃ³digo de grant).
     var diagnosticSummary: String? {
         switch self {
         case .grantFailed(let code, let detail):
@@ -155,13 +155,13 @@ enum PatchEngineError: LocalizedError {
 /// Aplica/restaura paquetes `.3106` con backup verificado y journal
 /// crash-safe, sin dejar archivos del parche en la app.
 ///
-/// Garantías (paridad con 3106 3.2.8):
-/// - Journal JSON **atómico y con fsync** (`schemaVersion = 3`) con estados
-///   `prepared → applying → active → restoring → restored` y `rolledBack`.
+/// GarantÃ­as (paridad con 3106 3.2.8):
+/// - Journal JSON **atÃ³mico y con fsync** (`schemaVersion = 3`) con estados
+///   `prepared â†’ applying â†’ active â†’ restoring â†’ restored` y `rolledBack`.
 /// - Backups en `Application Support/OyeSiriEngine/Backups/<txnID>/<ruleID>.bak`
 ///   (mismo layout que las sesiones anteriores) y journal en
 ///   `Application Support/OyeSiriEngine/journal.json`.
-/// - Migración de journals v2: una sesión antigua se puede recuperar sin
+/// - MigraciÃ³n de journals v2: una sesiÃ³n antigua se puede recuperar sin
 ///   perder los backups.
 /// - `prepare` no escribe en el contenedor: solo valida symlinks/tipo, copia
 ///   originales y deja el plan de directorios en el journal.
@@ -218,11 +218,11 @@ final class SandboxPatchEngine {
         let records: [Record]
         var createdDirectories: [DirectoryRecord]
         let containerFingerprints: [String: String]
-        /// `true` cuando la transacción llegó a escribir en el destino. Es la
-        /// distinción explícita que hace inequívoco un journal `prepared`
+        /// `true` cuando la transacciÃ³n llegÃ³ a escribir en el destino. Es la
+        /// distinciÃ³n explÃ­cita que hace inequÃ­voco un journal `prepared`
         /// (P1-6/B-1): `nil` = journal legacy/migrado sin el campo.
         var wroteTargets: Bool?
-        /// SHA-256 de los campos críticos del journal (M-1). Detecta bit-flips
+        /// SHA-256 de los campos crÃ­ticos del journal (M-1). Detecta bit-flips
         /// y ediciones manuales; `nil` en journals migrados.
         var integrity: String?
     }
@@ -296,10 +296,10 @@ final class SandboxPatchEngine {
     private let fileManager = FileManager.default
     private let stateLock = NSLock()
 
-    /// Informe de la última recuperación/limpieza automática. La app lo
+    /// Informe de la Ãºltima recuperaciÃ³n/limpieza automÃ¡tica. La app lo
     /// propaga al log y a un aviso al arrancar.
     private(set) var lastRecoveryReport: String?
-    /// Últimas métricas de prepare (pesos/diferencias/espacio), para diagnóstico.
+    /// Ãšltimas mÃ©tricas de prepare (pesos/diferencias/espacio), para diagnÃ³stico.
     private(set) var lastPrepareMetrics: PatchPrepareMetrics?
 
     // MARK: - Rutas (mismas que las sesiones anteriores)
@@ -342,13 +342,13 @@ final class SandboxPatchEngine {
         backupsRoot.appendingPathComponent(journal.transactionID.uuidString, isDirectory: true)
     }
 
-    // MARK: - Estado público
+    // MARK: - Estado pÃºblico
 
     var hasJournal: Bool {
         fileManager.fileExists(atPath: journalURL.path)
     }
 
-    /// `true` si hay una sesión con escrituras (activa o a medias). Las
+    /// `true` si hay una sesiÃ³n con escrituras (activa o a medias). Las
     /// preparaciones sin escribir no cuentan como activas.
     var isActive: Bool {
         guard let data = try? Data(contentsOf: journalURL),
@@ -363,13 +363,13 @@ final class SandboxPatchEngine {
         }
     }
 
-    /// Estado real de la sesión para la UI (M-4): distingue corrupción,
-    /// escrituras sin verificar y recuperación pendiente; no adivina.
+    /// Estado real de la sesiÃ³n para la UI (M-4): distingue corrupciÃ³n,
+    /// escrituras sin verificar y recuperaciÃ³n pendiente; no adivina.
     var statusSummary: String {
         guard fileManager.fileExists(atPath: journalURL.path) else { return "Limpio" }
         guard let data = try? Data(contentsOf: journalURL),
               let journal = try? decodeJournal(data) else {
-            return "Registro dañado (revisa Diagnóstico)"
+            return "Registro daÃ±ado (revisa DiagnÃ³stico)"
         }
         switch journal.status {
         case .prepared:
@@ -378,11 +378,11 @@ final class SandboxPatchEngine {
             }
             return "Preparado (sin escribir)"
         case .applying:
-            return "Aplicando (recuperación pendiente)"
+            return "Aplicando (recuperaciÃ³n pendiente)"
         case .active:
             return "Activo (escrito en el juego)"
         case .restoring:
-            return "Restaurando (recuperación pendiente)"
+            return "Restaurando (recuperaciÃ³n pendiente)"
         case .restored:
             return "Restaurado (cierre pendiente)"
         case .rolledBack:
@@ -399,7 +399,7 @@ final class SandboxPatchEngine {
     // MARK: - prepare
 
     /// Resuelve contenedores, valida destinos, hace backup de los originales y
-    /// deja el journal `prepared` (con `createdDirectories`) — todo con fsync.
+    /// deja el journal `prepared` (con `createdDirectories`) â€” todo con fsync.
     /// No crea directorios ni escribe nada en el contenedor del juego.
     func prepare(packages: [PreparedPatchPackage]) throws {
         stateLock.lock()
@@ -407,7 +407,7 @@ final class SandboxPatchEngine {
         try prepareLocked(packages: packages)
     }
 
-    /// P1-6/B-1: descarta una preparación que **demostrablemente no escribió**
+    /// P1-6/B-1: descarta una preparaciÃ³n que **demostrablemente no escribiÃ³**
     /// (journal v3 con `wroteTargets == false`, o legacy sin escrituras) y
     /// vuelve a preparar, guardando el estado actual del juego como nuevo
     /// original. Es la salida al drift entre preparar y activar.
@@ -418,7 +418,7 @@ final class SandboxPatchEngine {
         if fileManager.fileExists(atPath: journalURL.path) {
             let discarded = discardPreparedLocked(context: "re-preparar")
             guard discarded, !fileManager.fileExists(atPath: journalURL.path) else {
-                // Hay una sesión con escrituras (o de versión desconocida): no
+                // Hay una sesiÃ³n con escrituras (o de versiÃ³n desconocida): no
                 // se puede re-baselar; el usuario debe restaurar/archivar.
                 throw PatchEngineError.alreadyActive
             }
@@ -446,9 +446,9 @@ final class SandboxPatchEngine {
         }
         guard !bundleIDs.isEmpty else { throw PatchEngineError.invalidPackage }
 
-        // 2) Contenedores → grants de raíz → huella CON acceso (A-1). El
-        //    fingerprint se captura después del grant: si se tomara antes, en
-        //    worse_query sería "unknown" y la detección de reinstalación quedaría
+        // 2) Contenedores â†’ grants de raÃ­z â†’ huella CON acceso (A-1). El
+        //    fingerprint se captura despuÃ©s del grant: si se tomara antes, en
+        //    worse_query serÃ­a "unknown" y la detecciÃ³n de reinstalaciÃ³n quedarÃ­a
         //    desactivada.
         var roots: [String: URL] = [:]
         for bundleID in bundleIDs {
@@ -491,14 +491,14 @@ final class SandboxPatchEngine {
             directoryPaths: Set(plannedDirectories.map(\.target.path))
         )
 
-        // 5) Transacción: copia de originales verificada + journal prepared.
+        // 5) TransacciÃ³n: copia de originales verificada + journal prepared.
         let transactionID = UUID()
         let transactionDirectory = backupsRoot
             .appendingPathComponent(transactionID.uuidString, isDirectory: true)
         do {
             try fileManager.createDirectory(at: transactionDirectory, withIntermediateDirectories: true)
         } catch {
-            throw PatchEngineError.writeFailed("no se pudo crear la carpeta de la transacción")
+            throw PatchEngineError.writeFailed("no se pudo crear la carpeta de la transacciÃ³n")
         }
 
         do {
@@ -519,7 +519,7 @@ final class SandboxPatchEngine {
                 records: records,
                 transactionDirectory: transactionDirectory
             )
-            // M-2: los backups (y el directorio de la transacción) deben ser
+            // M-2: los backups (y el directorio de la transacciÃ³n) deben ser
             // durables ANTES de publicar el journal que los declara.
             syncDirectory(transactionDirectory)
             syncDirectory(backupsRoot)
@@ -539,13 +539,13 @@ final class SandboxPatchEngine {
             lastPrepareMetrics = metrics
         } catch {
             // Nunca se deja un journal a medias: si no se pudo escribir, se
-            // descarta la transacción recién creada (nada se escribió aún).
+            // descarta la transacciÃ³n reciÃ©n creada (nada se escribiÃ³ aÃºn).
             try? fileManager.removeItem(at: transactionDirectory)
             throw error
         }
     }
 
-    // MARK: - Métricas de prepare (pesos / diferencias / espacio)
+    // MARK: - MÃ©tricas de prepare (pesos / diferencias / espacio)
 
     private static let maximumTotalReplacementBytes: Int64 = 512 * 1024 * 1024
     private static let prepareFreeSpaceReserveBytes: Int64 = 256 * 1024 * 1024
@@ -583,7 +583,7 @@ final class SandboxPatchEngine {
 
         guard replacementBytes <= Self.maximumTotalReplacementBytes else {
             throw PatchEngineError.writeFailed(
-                "el paquete supera el límite total de escritura (\(replacementBytes) B)"
+                "el paquete supera el lÃ­mite total de escritura (\(replacementBytes) B)"
             )
         }
 
@@ -635,7 +635,7 @@ final class SandboxPatchEngine {
         }
         guard rules.count == journal.records.count else { throw PatchEngineError.invalidPackage }
 
-        // El contenido en memoria debe ser exactamente el que se respaldó.
+        // El contenido en memoria debe ser exactamente el que se respaldÃ³.
         for record in journal.records {
             guard let rule = rules[record.ruleID] else { throw PatchEngineError.invalidPackage }
             let ruleBundleID = try canonicalBundle(rule.bundleID)
@@ -647,7 +647,7 @@ final class SandboxPatchEngine {
             }
         }
 
-        // F-2/A-1: la huella se verifica CON el grant de raíz ya adquirido.
+        // F-2/A-1: la huella se verifica CON el grant de raÃ­z ya adquirido.
         let resolved = try resolveRoots(journal)
         let roots = resolved.roots
         defer {
@@ -659,9 +659,9 @@ final class SandboxPatchEngine {
         // P1-6: drift entre preparar y activar. Se aborta ANTES de escribir.
         try verifyNoDrift(journal: journal, roots: roots)
 
-        // El estado intermedio se persiste con fsync antes de la 1ª escritura:
-        // un crash a partir de aquí ya sabe que hay que restaurar. `wroteTargets`
-        // es la marca explícita de que esta transacción pudo escribir (B-1).
+        // El estado intermedio se persiste con fsync antes de la 1Âª escritura:
+        // un crash a partir de aquÃ­ ya sabe que hay que restaurar. `wroteTargets`
+        // es la marca explÃ­cita de que esta transacciÃ³n pudo escribir (B-1).
         journal.status = .applying
         journal.wroteTargets = true
         try writeJournal(journal)
@@ -692,22 +692,22 @@ final class SandboxPatchEngine {
                     written.append(record)
                     throw error
                 }
-                // Optimización: la verificación SHA-256 completa se hace una
-                // sola vez en el bucle final (abajo). Aquí basta el tamaño para
+                // OptimizaciÃ³n: la verificaciÃ³n SHA-256 completa se hace una
+                // sola vez en el bucle final (abajo). AquÃ­ basta el tamaÃ±o para
                 // detectar una escritura truncada y evitar leer dos veces cada
-                // archivo en la ruta crítica del 40 %.
+                // archivo en la ruta crÃ­tica del 40 %.
                 let attributes = try? fileManager.attributesOfItem(atPath: target.path)
                 let size = (attributes?[.size] as? NSNumber)?.int64Value
                 guard size == Int64(rule.replacementData.count) else {
                     written.append(record)
                     throw PatchEngineError.writeFailed(
-                        "el tamaño escrito no coincide en \(record.relativePath)"
+                        "el tamaÃ±o escrito no coincide en \(record.relativePath)"
                     )
                 }
                 written.append(record)
             }
 
-            // Verificación final de todos los destinos.
+            // VerificaciÃ³n final de todos los destinos.
             for record in journal.records {
                 guard let root = roots[record.bundleID] else {
                     throw PatchEngineError.invalidPackage
@@ -715,7 +715,7 @@ final class SandboxPatchEngine {
                 let target = try targetURL(relativePath: record.relativePath, containerRoot: root)
                 guard try SafeFileWriter.sha256File(at: target) == record.replacementSHA256 else {
                     throw PatchEngineError.writeFailed(
-                        "la verificación final falló en \(record.relativePath)"
+                        "la verificaciÃ³n final fallÃ³ en \(record.relativePath)"
                     )
                 }
             }
@@ -731,7 +731,7 @@ final class SandboxPatchEngine {
                 transactionDirectory: transactionDirectory,
                 createdDirectories: journal.createdDirectories
             )
-            // B-1: un rollback fallido NO es una "preparación" (pudo escribir y
+            // B-1: un rollback fallido NO es una "preparaciÃ³n" (pudo escribir y
             // no pudo revertir). Se conserva `applying` (y todos los backups)
             // para que restore/recoverFrom lo reintenten; nunca se degrada a
             // `prepared`, que significa "cero escrituras".
@@ -740,13 +740,13 @@ final class SandboxPatchEngine {
             do {
                 try writeJournal(journal)
             } catch {
-                lastRecoveryReport = "No se pudo registrar el resultado del rollback (\(rolledBack ? "revertido" : "pendiente")); el journal anterior sigue en disco y la recuperación del siguiente arranque lo reintentará."
+                lastRecoveryReport = "No se pudo registrar el resultado del rollback (\(rolledBack ? "revertido" : "pendiente")); el journal anterior sigue en disco y la recuperaciÃ³n del siguiente arranque lo reintentarÃ¡."
             }
             if rolledBack {
                 throw failure
             }
             throw PatchEngineError.writeFailed(
-                "la activación falló y la reversión no se pudo verificar. Los originales siguen guardados: usa DESACTIVAR o «Forzar restauración»; si no funciona, Diagnóstico → «Archivar registro del motor»."
+                "la activaciÃ³n fallÃ³ y la reversiÃ³n no se pudo verificar. Los originales siguen guardados: usa DESACTIVAR o Â«Forzar restauraciÃ³nÂ»; si no funciona, DiagnÃ³stico â†’ Â«Archivar registro del motorÂ»."
             )
         }
     }
@@ -754,7 +754,7 @@ final class SandboxPatchEngine {
     // MARK: - inspectRestore
 
     /// Clasifica el estado actual de cada destino sin tocar nada. Falla cerrado
-    /// ante journal corrupto, contenedor cambiado o backup dañado.
+    /// ante journal corrupto, contenedor cambiado o backup daÃ±ado.
     func inspectRestore() throws -> PatchRestoreInspection {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -792,7 +792,7 @@ final class SandboxPatchEngine {
 
     // MARK: - restore
 
-    /// Restauración fail-closed: si algún destino cambió desde la activación,
+    /// RestauraciÃ³n fail-closed: si algÃºn destino cambiÃ³ desde la activaciÃ³n,
     /// lanza `restoreTargetsChanged` y no toca nada.
     func restore() throws {
         try restore(allowChangedTargets: false)
@@ -808,13 +808,13 @@ final class SandboxPatchEngine {
 
     // MARK: - recoverIfNeeded
 
-    /// Al arrancar: reanuda una restauración a medias o descarta una
-    /// preparación que demostrablemente no escribió nada. Nunca borra backups
+    /// Al arrancar: reanuda una restauraciÃ³n a medias o descarta una
+    /// preparaciÃ³n que demostrablemente no escribiÃ³ nada. Nunca borra backups
     /// de un estado dudoso: en ese caso rellena `lastRecoveryReport`.
     ///
     /// Las comprobaciones del estado `prepared` se hacen **con root grants**
-    /// (B-2); si no, en worse_query el `lstat` se deniega y el motor quedaría
-    /// bloqueado sin poder limpiar la preparación.
+    /// (B-2); si no, en worse_query el `lstat` se deniega y el motor quedarÃ­a
+    /// bloqueado sin poder limpiar la preparaciÃ³n.
     @discardableResult
     func recoverIfNeeded() -> Bool {
         stateLock.lock()
@@ -830,47 +830,47 @@ final class SandboxPatchEngine {
         do {
             journal = try decodeJournal(data)
         } catch PatchEngineError.journalUnsupportedVersion(let version) {
-            lastRecoveryReport = "El registro del motor es de una versión más nueva (v\(version)). Actualiza JARVIS: no se ha tocado nada."
+            lastRecoveryReport = "El registro del motor es de una versiÃ³n mÃ¡s nueva (v\(version)). Actualiza JARVIS: no se ha tocado nada."
             return false
         } catch {
-            lastRecoveryReport = "El registro del motor está dañado. No se ha borrado ninguna copia; abre Diagnóstico para archivar el registro o vuelve a preparar el paquete."
+            lastRecoveryReport = "El registro del motor estÃ¡ daÃ±ado. No se ha borrado ninguna copia; abre DiagnÃ³stico para archivar el registro o vuelve a preparar el paquete."
             return false
         }
 
         switch journal.status {
         case .restored, .rolledBack:
             removeTransaction(journal)
-            lastRecoveryReport = "Se limpió un registro de parches que ya estaba cerrado."
+            lastRecoveryReport = "Se limpiÃ³ un registro de parches que ya estaba cerrado."
             return true
         case .prepared:
             // B-1: `wroteTargets == false` garantiza cero escrituras (la marca
-            // se persiste ANTES del primer write). No hace falta heurístico.
+            // se persiste ANTES del primer write). No hace falta heurÃ­stico.
             if journal.wroteTargets == false {
                 removeTransaction(journal)
-                lastRecoveryReport = "Se descartó una preparación que no había escrito nada en el juego."
+                lastRecoveryReport = "Se descartÃ³ una preparaciÃ³n que no habÃ­a escrito nada en el juego."
                 return true
             }
             switch journalHasNoWrites(journal) {
             case .some(true):
                 removeTransaction(journal)
-                lastRecoveryReport = "Se descartó una preparación que no había escrito nada en el juego."
+                lastRecoveryReport = "Se descartÃ³ una preparaciÃ³n que no habÃ­a escrito nada en el juego."
                 return true
             case .some(false):
-                return recoverWritten(journal, context: "preparación pendiente")
+                return recoverWritten(journal, context: "preparaciÃ³n pendiente")
             case .none:
-                lastRecoveryReport = "No se pudo comprobar la preparación pendiente; no se ha borrado nada y las copias siguen guardadas."
+                lastRecoveryReport = "No se pudo comprobar la preparaciÃ³n pendiente; no se ha borrado nada y las copias siguen guardadas."
                 return false
             }
         case .applying, .active, .restoring:
-            return recoverWritten(journal, context: "sesión de parches anterior")
+            return recoverWritten(journal, context: "sesiÃ³n de parches anterior")
         }
     }
 
     // MARK: - discardPrepared
 
-    /// Descarta una preparación SIN tocar el juego. Devuelve `true` solo si el
-    /// journal quedó limpio/archivado; si hay cualquier indicio de escritura (o
-    /// la versión es desconocida) no borra nada y lo informa en
+    /// Descarta una preparaciÃ³n SIN tocar el juego. Devuelve `true` solo si el
+    /// journal quedÃ³ limpio/archivado; si hay cualquier indicio de escritura (o
+    /// la versiÃ³n es desconocida) no borra nada y lo informa en
     /// `lastRecoveryReport` (A-3).
     @discardableResult
     func discardPrepared() -> Bool {
@@ -889,18 +889,18 @@ final class SandboxPatchEngine {
         do {
             journal = try decodeJournal(data)
         } catch PatchEngineError.journalUnsupportedVersion(let version) {
-            lastRecoveryReport = "El registro es de una versión más nueva (v\(version)); actualiza la app. No se ha borrado nada."
+            lastRecoveryReport = "El registro es de una versiÃ³n mÃ¡s nueva (v\(version)); actualiza la app. No se ha borrado nada."
             return false
         } catch {
             // Journal corrupto: se archiva con sus backups (nunca se borra).
             archiveCurrentJournal()
             guard !fileManager.fileExists(atPath: journalURL.path) else {
                 if lastRecoveryReport == nil {
-                    lastRecoveryReport = "El registro está dañado y no se pudo archivar; no se ha borrado nada."
+                    lastRecoveryReport = "El registro estÃ¡ daÃ±ado y no se pudo archivar; no se ha borrado nada."
                 }
                 return false
             }
-            lastRecoveryReport = "El registro estaba dañado: se archivó con sus copias, sin borrar nada."
+            lastRecoveryReport = "El registro estaba daÃ±ado: se archivÃ³ con sus copias, sin borrar nada."
             return true
         }
         switch journal.status {
@@ -910,20 +910,20 @@ final class SandboxPatchEngine {
             if journal.wroteTargets == false {
                 return finishRemoval(journal)
             }
-            // Solo para journals legacy (sin `wroteTargets`) se usa el heurístico.
+            // Solo para journals legacy (sin `wroteTargets`) se usa el heurÃ­stico.
             if journal.wroteTargets == nil, journalHasNoWrites(journal) == .some(true) {
                 return finishRemoval(journal)
             }
-            lastRecoveryReport = "No se descartó la preparación porque pudo haber escrituras (\(context)). Usa DESACTIVAR, «Forzar restauración» o Diagnóstico → «Archivar registro del motor»."
+            lastRecoveryReport = "No se descartÃ³ la preparaciÃ³n porque pudo haber escrituras (\(context)). Usa DESACTIVAR, Â«Forzar restauraciÃ³nÂ» o DiagnÃ³stico â†’ Â«Archivar registro del motorÂ»."
             return false
         case .applying, .active, .restoring:
-            lastRecoveryReport = "No se descartó la sesión porque hay escrituras en el juego. Usa DESACTIVAR, «Forzar restauración» o Diagnóstico → «Archivar registro del motor»."
+            lastRecoveryReport = "No se descartÃ³ la sesiÃ³n porque hay escrituras en el juego. Usa DESACTIVAR, Â«Forzar restauraciÃ³nÂ» o DiagnÃ³stico â†’ Â«Archivar registro del motorÂ»."
             return false
         }
     }
 
-    /// Borra la transacción y comprueba que el journal desapareció de verdad
-    /// (A-3: `discardPrepared` no debe devolver éxito si sigue bloqueando).
+    /// Borra la transacciÃ³n y comprueba que el journal desapareciÃ³ de verdad
+    /// (A-3: `discardPrepared` no debe devolver Ã©xito si sigue bloqueando).
     private func finishRemoval(_ journal: Journal) -> Bool {
         removeTransaction(journal)
         guard !fileManager.fileExists(atPath: journalURL.path) else {
@@ -938,23 +938,23 @@ final class SandboxPatchEngine {
     // MARK: - Archivado de emergencia
 
     /// Mueve el journal (y sus backups) a `OyeSiriEngine/Archived/<timestamp>/`
-    /// sin borrar nada. Es la salida explícita cuando restore no puede completar
+    /// sin borrar nada. Es la salida explÃ­cita cuando restore no puede completar
     /// (A-4): el juego queda en un estado conocido y las copias se conservan
-    /// para inspección manual, pero el motor deja de bloquearse.
+    /// para inspecciÃ³n manual, pero el motor deja de bloquearse.
     func archiveCorruptJournal() {
         stateLock.lock()
         defer { stateLock.unlock() }
         archiveCurrentJournal()
     }
 
-    /// Alias explícito para la UI de recuperación (mismo comportamiento).
+    /// Alias explÃ­cito para la UI de recuperaciÃ³n (mismo comportamiento).
     func archiveJournalForRecovery() {
         stateLock.lock()
         defer { stateLock.unlock() }
         archiveCurrentJournal()
     }
 
-    // MARK: - Flujo de restauración interno
+    // MARK: - Flujo de restauraciÃ³n interno
 
     private func restoreLocked(allowChangedTargets: Bool) throws {
         guard fileManager.fileExists(atPath: journalURL.path) else { return }
@@ -992,15 +992,24 @@ final class SandboxPatchEngine {
             throw PatchEngineError.restoreTargetsChanged(changes.map(\.displayPath))
         }
 
-        // Snapshot del estado actual ANTES de tocar ningún destino: si algo
+        // Snapshot del estado actual ANTES de tocar ningÃºn destino: si algo
         // falla, se puede volver al estado previo sin perder datos.
         let recoveryDirectory = transactionDirectory
             .appendingPathComponent(".recovery-\(UUID().uuidString)", isDirectory: true)
-        let snapshots = try makeSnapshots(
-            resolved: resolved,
-            roots: roots,
-            recoveryDirectory: recoveryDirectory
-        )
+        // Ruta rapida (DESACTIVAR normal): el restore es idempotente y los
+        // backups + journal permiten reintentar, asi que no se copia el estado
+        // actual (snapshot) para no duplicar la E/S de todos los archivos.
+        // En "Forzar desactivacion" (allowChangedTargets) si se conserva.
+        let snapshots: [CurrentSnapshot]
+        if allowChangedTargets {
+            snapshots = try makeSnapshots(
+                resolved: resolved,
+                roots: roots,
+                recoveryDirectory: recoveryDirectory
+            )
+        } else {
+            snapshots = []
+        }
 
         do {
             journal.status = .restoring
@@ -1008,7 +1017,7 @@ final class SandboxPatchEngine {
         } catch {
             try? fileManager.removeItem(at: recoveryDirectory)
             throw PatchEngineError.restoreFailed(
-                "no se pudo escribir el registro de restauración; no se ha tocado ningún archivo"
+                "no se pudo escribir el registro de restauraciÃ³n; no se ha tocado ningÃºn archivo"
             )
         }
 
@@ -1027,34 +1036,34 @@ final class SandboxPatchEngine {
             let failure = error
             let recovered = recoverSnapshots(snapshots)
             if !recovered {
-                lastRecoveryReport = "La restauración falló y no se pudo volver al estado previo. No se ha borrado nada: las copias y el snapshot están en el registro del motor."
+                lastRecoveryReport = "La restauraciÃ³n fallÃ³ y no se pudo volver al estado previo. No se ha borrado nada: las copias y el snapshot estÃ¡n en el registro del motor."
             } else {
                 try? fileManager.removeItem(at: recoveryDirectory)
             }
             // Se conserva journal + backups (status restoring) para reintentar.
             journal.status = .restoring
             if !writeJournalRetrying(journal) {
-                lastRecoveryReport = "No se pudo actualizar el registro tras el fallo de restauración; el siguiente arranque lo reintentará."
+                lastRecoveryReport = "No se pudo actualizar el registro tras el fallo de restauraciÃ³n; el siguiente arranque lo reintentarÃ¡."
             }
             throw PatchEngineError.restoreFailed(
                 "no se pudieron restaurar todos los originales. Las copias se conservan para reintentar. Detalle: \((failure as? LocalizedError)?.errorDescription ?? "error de E/S")"
             )
         }
 
-        // M-3: todas las escrituras están verificadas. Un fallo al publicar
+        // M-3: todas las escrituras estÃ¡n verificadas. Un fallo al publicar
         // `.restored` NO debe revertir un restore correcto: se reintenta una vez
         // y, si persiste, se conserva `.restoring` (idempotente al arrancar).
         journal.status = .restored
         if !writeJournalRetrying(journal) {
             journal.status = .restoring
             _ = writeJournalRetrying(journal)
-            lastRecoveryReport = "Los originales se restauraron y verificaron, pero no se pudo guardar el estado final; se reintentará en el próximo arranque."
+            lastRecoveryReport = "Los originales se restauraron y verificaron, pero no se pudo guardar el estado final; se reintentarÃ¡ en el prÃ³ximo arranque."
             throw PatchEngineError.restoreFailed(
-                "los originales ya están restaurados y verificados, pero no se pudo guardar el registro del motor (se reintentará al arrancar)"
+                "los originales ya estÃ¡n restaurados y verificados, pero no se pudo guardar el registro del motor (se reintentarÃ¡ al arrancar)"
             )
         }
 
-        // Solo ahora que todo verificó: carpetas creadas (si siguen vacías),
+        // Solo ahora que todo verificÃ³: carpetas creadas (si siguen vacÃ­as),
         // backups y journal.
         removeEmptyCreatedDirectories(journal.createdDirectories, roots: roots, quiet: false)
         removeTransaction(journal)
@@ -1079,8 +1088,8 @@ final class SandboxPatchEngine {
                     "la copia de seguridad de \(item.record.relativePath) no coincide"
                 )
             }
-            // M-9/A-4: el juego pudo borrar la jerarquía; se recrea pidiendo el
-            // grant del ancestro existente más cercano y validando cada nivel.
+            // M-9/A-4: el juego pudo borrar la jerarquÃ­a; se recrea pidiendo el
+            // grant del ancestro existente mÃ¡s cercano y validando cada nivel.
             try ensureParentDirectories(
                 for: item.target,
                 relativePath: item.record.relativePath,
@@ -1092,7 +1101,7 @@ final class SandboxPatchEngine {
             }
             guard try SafeFileWriter.sha256File(at: item.target) == expected else {
                 throw PatchEngineError.restoreFailed(
-                    "la verificación de \(item.record.relativePath) falló tras restaurar"
+                    "la verificaciÃ³n de \(item.record.relativePath) fallÃ³ tras restaurar"
                 )
             }
         } else {
@@ -1110,9 +1119,9 @@ final class SandboxPatchEngine {
         }
     }
 
-    /// M-9: garantiza que existe el árbol del padre del destino. Recrea los
-    /// niveles que falten pidiendo el grant del **ancestro existente más
-    /// cercano** (el grant del padre directo fallaría si no existe) y valida
+    /// M-9: garantiza que existe el Ã¡rbol del padre del destino. Recrea los
+    /// niveles que falten pidiendo el grant del **ancestro existente mÃ¡s
+    /// cercano** (el grant del padre directo fallarÃ­a si no existe) y valida
     /// que los niveles existentes sean directorios reales (sin symlink).
     private func ensureParentDirectories(
         for target: URL,
@@ -1162,7 +1171,7 @@ final class SandboxPatchEngine {
         }
     }
 
-    // MARK: - Snapshot de recuperación del restore
+    // MARK: - Snapshot de recuperaciÃ³n del restore
 
     private func makeSnapshots(
         resolved: [ResolvedRecord],
@@ -1267,14 +1276,14 @@ final class SandboxPatchEngine {
         return recovered
     }
 
-    // MARK: - Recuperación por estado
+    // MARK: - RecuperaciÃ³n por estado
 
-    /// `true` si todos los destinos están demostrablemente sin escribir
-    /// (coinciden con el original o siguen sin existir donde no existían).
+    /// `true` si todos los destinos estÃ¡n demostrablemente sin escribir
+    /// (coinciden con el original o siguen sin existir donde no existÃ­an).
     /// `nil` si no se pudo comprobar.
     ///
     /// B-2: las comprobaciones se hacen **con root grants**; sin ellos, en
-    /// worse_query el `lstat` se deniega y el motor nunca podría limpiar.
+    /// worse_query el `lstat` se deniega y el motor nunca podrÃ­a limpiar.
     private func journalHasNoWrites(_ journal: Journal) -> Bool? {
         do {
             return try withRootLeases(for: journal) { roots -> Bool? in
@@ -1330,9 +1339,9 @@ final class SandboxPatchEngine {
         }
     }
 
-    /// Solo se fuerza la restauración si TODOS los destinos son legibles como
+    /// Solo se fuerza la restauraciÃ³n si TODOS los destinos son legibles como
     /// archivo regular (o no existen): nunca se deja el juego a medias.
-    /// B-2: con root grants, igual que la inspección.
+    /// B-2: con root grants, igual que la inspecciÃ³n.
     private func canForceRestore(_ journal: Journal) -> Bool {
         do {
             return try withRootLeases(for: journal) { roots -> Bool in
@@ -1362,7 +1371,7 @@ final class SandboxPatchEngine {
 
     private func recoveryFailureMessage(_ error: Error) -> String {
         let detail = (error as? LocalizedError)?.errorDescription ?? "error desconocido"
-        return "La recuperación automática no pudo completarse: \(detail) Las copias de seguridad siguen guardadas."
+        return "La recuperaciÃ³n automÃ¡tica no pudo completarse: \(detail) Las copias de seguridad siguen guardadas."
     }
 
     // MARK: - Plan de prepare
@@ -1537,8 +1546,8 @@ final class SandboxPatchEngine {
 
     // MARK: - Drift / directorios / rollback de activate
 
-    /// P1-6: si un destino ya no es el original que se respaldó, se aborta sin
-    /// escribir. También falla si apareció contenido donde no existía nada.
+    /// P1-6: si un destino ya no es el original que se respaldÃ³, se aborta sin
+    /// escribir. TambiÃ©n falla si apareciÃ³ contenido donde no existÃ­a nada.
     private func verifyNoDrift(journal: Journal, roots: [String: URL]) throws {
         for record in journal.records {
             guard let root = roots[record.bundleID] else {
@@ -1635,7 +1644,7 @@ final class SandboxPatchEngine {
                     continue
                 }
                 do {
-                    // M-9: el juego pudo borrar la jerarquía; se recrea antes.
+                    // M-9: el juego pudo borrar la jerarquÃ­a; se recrea antes.
                     try ensureParentDirectories(
                         for: target,
                         relativePath: record.relativePath,
@@ -1672,7 +1681,7 @@ final class SandboxPatchEngine {
         return verified
     }
 
-    /// P0-6: solo elimina carpetas creadas por el parche que siguen **vacías** y
+    /// P0-6: solo elimina carpetas creadas por el parche que siguen **vacÃ­as** y
     /// son directorios reales (nunca `removeItem` recursivo).
     @discardableResult
     private func removeEmptyCreatedDirectories(
@@ -1694,7 +1703,7 @@ final class SandboxPatchEngine {
             let contents = (try? fileManager.contentsOfDirectory(atPath: target.path)) ?? []
             guard contents.isEmpty else {
                 if !quiet {
-                    lastRecoveryReport = "Se conservó la carpeta \(directory.relativePath) porque el juego añadió archivos."
+                    lastRecoveryReport = "Se conservÃ³ la carpeta \(directory.relativePath) porque el juego aÃ±adiÃ³ archivos."
                 }
                 continue
             }
@@ -1705,15 +1714,15 @@ final class SandboxPatchEngine {
         return clean
     }
 
-    // MARK: - Resolución de journal
+    // MARK: - ResoluciÃ³n de journal
 
     /// Resuelve los contenedores implicados **y adquiere sus root grants** antes
     /// de calcular/verificar el fingerprint (A-1). El llamador debe liberar
-    /// `leases` al terminar la operación.
+    /// `leases` al terminar la operaciÃ³n.
     private func resolveRoots(
         _ journal: Journal
     ) throws -> (roots: [String: URL], leases: [Int64]) {
-        // Solo los bundles que participan en la transacción: `containerFingerprints`
+        // Solo los bundles que participan en la transacciÃ³n: `containerFingerprints`
         // puede traer bundles declarativos que no se tocan.
         var expectations: [String: Set<String>] = [:]
         for record in journal.records {
@@ -1786,9 +1795,9 @@ final class SandboxPatchEngine {
                     allowMissingParents: allowMissingParents
                 )
             } catch let validationError {
-                // A-4: si el destino (o su jerarquía) ya no existe —p. ej. el
-                // juego borró un directorio planificado— no se puede validar,
-                // pero tampoco se puede escribir: se registra y el catálogo de
+                // A-4: si el destino (o su jerarquÃ­a) ya no existe â€”p. ej. el
+                // juego borrÃ³ un directorio planificadoâ€” no se puede validar,
+                // pero tampoco se puede escribir: se registra y el catÃ¡logo de
                 // cambios decide (`missing`/`restoreTargetsChanged`/forzar/
                 // archivar). Con ancestros existentes, el error sigue siendo fatal.
                 let kind = EngineTargetValidator.kind(of: target)
@@ -1808,7 +1817,7 @@ final class SandboxPatchEngine {
                       let digest = try? SafeFileWriter.sha256File(at: backup),
                       digest == expected else {
                     throw PatchEngineError.restoreFailed(
-                        "la copia de seguridad de \(record.relativePath) está dañada o no existe"
+                        "la copia de seguridad de \(record.relativePath) estÃ¡ daÃ±ada o no existe"
                     )
                 }
             }
@@ -1817,16 +1826,16 @@ final class SandboxPatchEngine {
         return resolved
     }
 
-    /// Clasificación fail-closed: solo se considera "sin cambios" el destino que
+    /// ClasificaciÃ³n fail-closed: solo se considera "sin cambios" el destino que
     /// coincide con el replacement o con el original (restore idempotente).
     private func changedTargets(in resolved: [ResolvedRecord]) throws -> [PatchTargetChange] {
         var changes: [PatchTargetChange] = []
         for item in resolved {
             switch EngineTargetValidator.kind(of: item.target) {
             case .missing:
-                // Si el archivo no existía al preparar, "no existe" es el
+                // Si el archivo no existÃ­a al preparar, "no existe" es el
                 // estado restaurado correcto; solo es un cambio si el original
-                // existía y ha desaparecido.
+                // existÃ­a y ha desaparecido.
                 if item.record.originalExisted {
                     changes.append(
                         PatchTargetChange(
@@ -1860,11 +1869,11 @@ final class SandboxPatchEngine {
         return changes
     }
 
-    // MARK: - Journal: lectura, escritura, migración y archivado
+    // MARK: - Journal: lectura, escritura, migraciÃ³n y archivado
 
     private func writeJournal(_ journal: Journal) throws {
-        // M-1: el journal se firma con un SHA-256 de sus campos críticos para
-        // detectar corrupción/edición. Se recalcula en cada escritura.
+        // M-1: el journal se firma con un SHA-256 de sus campos crÃ­ticos para
+        // detectar corrupciÃ³n/ediciÃ³n. Se recalcula en cada escritura.
         var signed = journal
         signed.integrity = Self.integrityToken(for: signed)
         let encoder = JSONEncoder()
@@ -1893,7 +1902,7 @@ final class SandboxPatchEngine {
             try? fileManager.removeItem(at: tmp)
             throw PatchEngineError.writeFailed("no se pudo sincronizar el registro del motor")
         }
-        // Publicación atómica: el journal anterior nunca queda a medias.
+        // PublicaciÃ³n atÃ³mica: el journal anterior nunca queda a medias.
         guard rename(tmp.path, journalURL.path) == 0 else {
             try? fileManager.removeItem(at: tmp)
             throw PatchEngineError.writeFailed("no se pudo publicar el registro del motor")
@@ -1903,8 +1912,8 @@ final class SandboxPatchEngine {
 
     /// Intenta publicar el journal hasta `attempts` veces sin lanzar; devuelve
     /// `false` y anota el problema en `lastRecoveryReport`. Se usa en los
-    /// caminos donde el estado del juego ya está resuelto y no se debe revertir
-    /// por un fallo de publicación (M-3/M-8).
+    /// caminos donde el estado del juego ya estÃ¡ resuelto y no se debe revertir
+    /// por un fallo de publicaciÃ³n (M-3/M-8).
     @discardableResult
     private func writeJournalRetrying(_ journal: Journal, attempts: Int = 2) -> Bool {
         var lastError: Error?
@@ -1923,7 +1932,7 @@ final class SandboxPatchEngine {
         return false
     }
 
-    /// SHA-256 de los campos críticos del journal. Excluye `createdAt` (dato
+    /// SHA-256 de los campos crÃ­ticos del journal. Excluye `createdAt` (dato
     /// informativo) para que el token sea determinista tras el round-trip JSON.
     private static func integrityToken(for journal: Journal) -> String {
         var parts: [String] = []
@@ -1969,8 +1978,8 @@ final class SandboxPatchEngine {
         let schemaVersion: Int
     }
 
-    /// Lectura estricta (M-1): versión 3 exacta con `integrity` verificada,
-    /// versión 2 (o 1) se migra, versión futura lanza
+    /// Lectura estricta (M-1): versiÃ³n 3 exacta con `integrity` verificada,
+    /// versiÃ³n 2 (o 1) se migra, versiÃ³n futura lanza
     /// `journalUnsupportedVersion` y el resto es `journalCorrupt`.
     private func decodeJournal(_ data: Data) throws -> Journal {
         let decoder = JSONDecoder()
@@ -1999,9 +2008,9 @@ final class SandboxPatchEngine {
         throw PatchEngineError.journalCorrupt
     }
 
-    /// Migración del journal v2 de JARVIS 0.4.4: conserva backups y estado para
-    /// que una sesión antigua se pueda restaurar tras actualizar la app.
-    /// Un `status` desconocido es corrupción (no se asume `prepared`).
+    /// MigraciÃ³n del journal v2 de JARVIS 0.4.4: conserva backups y estado para
+    /// que una sesiÃ³n antigua se pueda restaurar tras actualizar la app.
+    /// Un `status` desconocido es corrupciÃ³n (no se asume `prepared`).
     private func migrate(_ legacy: LegacyJournal) throws -> Journal {
         let status: TransactionStatus
         switch legacy.status {
@@ -2052,8 +2061,8 @@ final class SandboxPatchEngine {
         )
     }
 
-    /// Un journal cerrado (o dañado) no debe bloquear el motor para siempre:
-    /// se archiva completo, sin borrar backups. Una versión futura NO se toca.
+    /// Un journal cerrado (o daÃ±ado) no debe bloquear el motor para siempre:
+    /// se archiva completo, sin borrar backups. Una versiÃ³n futura NO se toca.
     private func clearClosedOrCorruptJournalIfNeeded() throws {
         guard fileManager.fileExists(atPath: journalURL.path) else { return }
         guard let data = try? Data(contentsOf: journalURL) else {
@@ -2149,8 +2158,8 @@ final class SandboxPatchEngine {
                 }
             }
         } else if fileManager.fileExists(atPath: backupsRoot.path) {
-            // Sin poder leer el journal no se sabe qué carpeta es: se archiva
-            // el árbol completo de backups (mover, nunca borrar).
+            // Sin poder leer el journal no se sabe quÃ© carpeta es: se archiva
+            // el Ã¡rbol completo de backups (mover, nunca borrar).
             do {
                 try fileManager.moveItem(
                     at: backupsRoot,
@@ -2177,7 +2186,7 @@ final class SandboxPatchEngine {
         if movedSomething, lastRecoveryReport == nil {
             lastRecoveryReport = "Registro del motor archivado en Archived/\(destination.lastPathComponent) (no se ha borrado nada)."
         } else if !movedSomething, lastRecoveryReport == nil {
-            lastRecoveryReport = "No había registro que archivar."
+            lastRecoveryReport = "No habÃ­a registro que archivar."
         }
     }
 
@@ -2187,19 +2196,19 @@ final class SandboxPatchEngine {
             do {
                 try fileManager.removeItem(at: transactionDirectory)
             } catch {
-                lastRecoveryReport = "Se restauró el juego pero no se pudieron borrar las copias antiguas (quedan como basura recuperable)."
+                lastRecoveryReport = "Se restaurÃ³ el juego pero no se pudieron borrar las copias antiguas (quedan como basura recuperable)."
             }
         }
         if fileManager.fileExists(atPath: journalURL.path) {
             do {
                 try fileManager.removeItem(at: journalURL)
             } catch {
-                lastRecoveryReport = "Se restauró el juego pero no se pudo borrar el registro antiguo."
+                lastRecoveryReport = "Se restaurÃ³ el juego pero no se pudo borrar el registro antiguo."
             }
         }
     }
 
-    /// BAJA-1: nombre de archivado único (milisegundos + UUID corto) para que
+    /// BAJA-1: nombre de archivado Ãºnico (milisegundos + UUID corto) para que
     /// dos archivos del mismo segundo no compartan destino.
     private static func archiveTimestamp() -> String {
         let formatter = DateFormatter()
@@ -2222,8 +2231,8 @@ final class SandboxPatchEngine {
             }
             return
         }
-        // M-10: `appGroupRequired` solo si la versión tendría motor pero le
-        // falta el App Group; en el resto el motivo real es la versión.
+        // M-10: `appGroupRequired` solo si la versiÃ³n tendrÃ­a motor pero le
+        // falta el App Group; en el resto el motivo real es la versiÃ³n.
         let version = SupportPolicy.iosVersion
         let needsAppGroup =
             SupportPolicy.supportsWorseQuery(
@@ -2255,20 +2264,20 @@ final class SandboxPatchEngine {
         let handle = GrantRetry.grant(path: root.path, writable: true)
         if handle >= 0 { return handle }
         if ExploitSupport.backend == .badQuery {
-            // bad_query histórico tolera handles negativos: el token real se
+            // bad_query histÃ³rico tolera handles negativos: el token real se
             // pide por directorio antes de cada escritura.
             return -1
         }
         throw PatchEngineError.grantFailed(
             code: handle,
-            detail: "raíz del contenedor de \(bundleID)"
+            detail: "raÃ­z del contenedor de \(bundleID)"
         )
     }
 
-    /// Huella del contenedor: `st_dev-st_ino` + SHA-256 del path canónico.
+    /// Huella del contenedor: `st_dev-st_ino` + SHA-256 del path canÃ³nico.
     /// A-1: exige el root grant ya adquirido; sin acceso lanza error de
-    /// verificación en vez de devolver "unknown" (que desactivaría la detección
-    /// de reinstalación).
+    /// verificaciÃ³n en vez de devolver "unknown" (que desactivarÃ­a la detecciÃ³n
+    /// de reinstalaciÃ³n).
     private func containerFingerprint(_ root: URL, bundleID: String) throws -> String {
         let canonical = PatchPathValidator.canonicalFileURL(root)
         var info = stat()
@@ -2279,7 +2288,7 @@ final class SandboxPatchEngine {
         return "\(info.st_dev)-\(info.st_ino)-\(digest.prefix(16))"
     }
 
-    /// `expected` vacío o "unknown" solo puede venir de un journal legacy v2:
+    /// `expected` vacÃ­o o "unknown" solo puede venir de un journal legacy v2:
     /// se tolera. `current` nunca es "unknown" (se lanza antes).
     private func fingerprintMatches(expected: String, current: String) -> Bool {
         if expected.isEmpty || expected == "unknown" { return true }

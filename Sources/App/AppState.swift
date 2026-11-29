@@ -1,8 +1,8 @@
-import Foundation
+﻿import Foundation
 import SwiftUI
 import UIKit
 
-/// Estado observable de la app (P0: sesión mock, datos mock y UI).
+/// Estado observable de la app (P0: sesiÃ³n mock, datos mock y UI).
 final class AppState: ObservableObject {
 
     // MARK: - Dependencias y preferencias
@@ -10,7 +10,7 @@ final class AppState: ObservableObject {
     let environment: AppEnvironment
     var preferences = Preferences()
 
-    // MARK: - Sesión y licencia
+    // MARK: - SesiÃ³n y licencia
 
     @Published var isLoggedIn: Bool = false
     @Published var isDemoSession: Bool = false
@@ -21,7 +21,7 @@ final class AppState: ObservableObject {
     @Published var licenseKey: String = ""
     @Published var licenseMessage: String?
     /// Bloqueo temporal de licencia (persistente en Keychain): fin del bloqueo
-    /// y segundos restantes para la cuenta atrás de la interfaz.
+    /// y segundos restantes para la cuenta atrÃ¡s de la interfaz.
     @Published private(set) var licenseLockoutUntil: Date?
     @Published private(set) var licenseLockoutRemaining: Int = 0
     private var licenseLockoutTimer: Task<Void, Never>?
@@ -50,24 +50,24 @@ final class AppState: ObservableObject {
 
     @Published var ffUIDInput: String = ""
     @Published var ffRegion: FFRegion = .br
-    /// Opción geográfica elegida en el login (EE. UU., Sudamérica, etc.).
+    /// OpciÃ³n geogrÃ¡fica elegida en el login (EE. UU., SudamÃ©rica, etc.).
     @Published var ffRegionChoice: FFRegionChoice = .fallback
-    /// Detección automática de la región al vincular (0.5.0+).
+    /// DetecciÃ³n automÃ¡tica de la regiÃ³n al vincular (0.5.0+).
     @Published var ffRegionAuto: Bool = true
-    /// Región real que reporta el proveedor (US/ID/IND…).
+    /// RegiÃ³n real que reporta el proveedor (US/ID/INDâ€¦).
     @Published var ffAccountRegion: String?
-    /// Origen de la detección: upstream/cache/demo/manual.
+    /// Origen de la detecciÃ³n: upstream/cache/demo/manual.
     @Published var ffRegionSource: String?
     @Published var ffLinkBusy: Bool = false
     @Published var ffLinkError: String?
-    /// Error tipado del último intento de vínculo. Es lo que decide si se
-    /// ofrece la salida "Entrar sin outfit": servidor FF no configurado, caído,
-    /// limitando consultas, catálogo pendiente, timeout o UDID no verificable.
-    /// Un UID inválido o rechazado (`uid_not_found`, `region_invalid`,
+    /// Error tipado del Ãºltimo intento de vÃ­nculo. Es lo que decide si se
+    /// ofrece la salida "Entrar sin outfit": servidor FF no configurado, caÃ­do,
+    /// limitando consultas, catÃ¡logo pendiente, timeout o UDID no verificable.
+    /// Un UID invÃ¡lido o rechazado (`uid_not_found`, `region_invalid`,
     /// `already_linked` con otro UID) **no** permite entrar.
     @Published private(set) var ffLinkFailure: FFError?
-    /// Fallos consecutivos de red/servidor (no de validación). A partir de 2 se
-    /// ofrece "Entrar sin outfit" aunque el error sea genérico (B-FF2).
+    /// Fallos consecutivos de red/servidor (no de validaciÃ³n). A partir de 2 se
+    /// ofrece "Entrar sin outfit" aunque el error sea genÃ©rico (B-FF2).
     @Published private(set) var ffLinkTransientFailures: Int = 0
     @Published var ffIdentity: FFIdentity?
     @Published var ffNeedsLink: Bool = false
@@ -91,7 +91,7 @@ final class AppState: ObservableObject {
         didSet { preferences.holoEnabled = holoEnabled }
     }
 
-    /// Control de comandos de voz («activar» / «desactivar»).
+    /// Control de comandos de voz (Â«activarÂ» / Â«desactivarÂ»).
     let speech = SpeechCommandController()
 
     /// Paquetes .3106 SOLO en memoria, ya preparados (backup de originales).
@@ -103,28 +103,28 @@ final class AppState: ObservableObject {
     private var prepareQueued = false
     private var prepareBlockedUntil: Date = .distantPast
 
-    /// A-3: DESACTIVAR falló por destinos cambiados (o la sesión quedó a medias).
-    /// Habilita el botón «Forzar desactivación» en Aim sin ir a Diagnóstico.
+    /// A-3: DESACTIVAR fallÃ³ por destinos cambiados (o la sesiÃ³n quedÃ³ a medias).
+    /// Habilita el botÃ³n Â«Forzar desactivaciÃ³nÂ» en Aim sin ir a DiagnÃ³stico.
     @Published private(set) var forceDeactivateAvailable: Bool = false
 
     // MARK: - Seguridad (anti-tamper)
 
     /// La parada dura solo se programa una vez por proceso.
     private var hardStopScheduled = false
-    /// Enfriamiento por acción: un bucle de UI no debe inflar el contador de
-    /// intentos ni escalar a parada dura; un atacante que reintenta, sí.
+    /// Enfriamiento por acciÃ³n: un bucle de UI no debe inflar el contador de
+    /// intentos ni escalar a parada dura; un atacante que reintenta, sÃ­.
     private var lastViolationAttempt: [String: Date] = [:]
     /// Un fallo del manifest firmado mantiene la app bloqueada hasta verificarse.
     private var manifestSecurityBlock = false
-    /// El bloqueo remoto (kill-switch) ya se atendió en este proceso.
+    /// El bloqueo remoto (kill-switch) ya se atendiÃ³ en este proceso.
     private var killSwitchHandled = false
     /// Heartbeat del kill-switch: reintenta la sonda de panic cada 240 s
-    /// mientras haya sesión y la app esté activa.
+    /// mientras haya sesiÃ³n y la app estÃ© activa.
     private var killSwitchHeartbeatTask: Task<Void, Never>?
     private var heartbeatObservers: [NSObjectProtocol] = []
     private static let killSwitchHeartbeatInterval: UInt64 = 240 * 1_000_000_000
 
-    // MARK: - Navegación y avisos
+    // MARK: - NavegaciÃ³n y avisos
 
     @Published var selectedTab: AppTab = .aim
     @Published var themeMode: ThemeMode
@@ -176,8 +176,8 @@ final class AppState: ObservableObject {
         self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
         self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
         self.holoEnabled = stored.holoEnabled
-        // Cada arranque real de la app empieza SIN selección: Aim=None y
-        // Holo=SIN HOLO. Así no se pide ninguna generación al servidor hasta
+        // Cada arranque real de la app empieza SIN selecciÃ³n: Aim=None y
+        // Holo=SIN HOLO. AsÃ­ no se pide ninguna generaciÃ³n al servidor hasta
         // que el usuario pulse una tarjeta de Aim o de Holo.
         self.selectedAim = .none
         self.holoEnabled = false
@@ -204,7 +204,7 @@ final class AppState: ObservableObject {
         refreshKernelState()
         if !isDemoSession {
             ExploitSupport.prepare()
-            // Recuperación de una sesión de parches anterior (crash-safe): se
+            // RecuperaciÃ³n de una sesiÃ³n de parches anterior (crash-safe): se
             // ejecuta fuera del hilo principal y, si deja informe, se propaga
             // al log y a un aviso (antes el resultado se descartaba en silencio).
             Task { @MainActor [weak self] in
@@ -213,7 +213,7 @@ final class AppState: ObservableObject {
                 }.value
                 guard let self else { return }
                 // M-4: el estado de Aim se reconstruye del journal real (si la
-                // recuperación falló, la sesión sigue viva y hay que verlo).
+                // recuperaciÃ³n fallÃ³, la sesiÃ³n sigue viva y hay que verlo).
                 self.refreshPatchEngineStateFromJournal()
                 if let report = SandboxPatchEngine.shared.lastRecoveryReport {
                     self.appendLog("Motor: \(report)", kind: .warning)
@@ -221,7 +221,7 @@ final class AppState: ObservableObject {
                 }
             }
         }
-        // Se adjunta al final: todos los campos ya están inicializados y un
+        // Se adjunta al final: todos los campos ya estÃ¡n inicializados y un
         // comando externo de Siri/Atajos puede ejecutarse con seguridad.
         JarvisCommandCenter.shared.attach(self)
         installHeartbeatObservers()
@@ -236,10 +236,10 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Restaura la sesión guardada en Keychain y la revalida en segundo plano.
+    /// Restaura la sesiÃ³n guardada en Keychain y la revalida en segundo plano.
     private func restoreRemoteSession() {
-        // El bloqueo de arranque ya se decidió en enforceLaunchSecurity(); si
-        // hay bloqueo no se restaura sesión ni se toca la red.
+        // El bloqueo de arranque ya se decidiÃ³ en enforceLaunchSecurity(); si
+        // hay bloqueo no se restaura sesiÃ³n ni se toca la red.
         if securityWarning != nil { return }
         guard !isDemoSession else { return }
         guard let stored = SessionStore.shared.load() else { return }
@@ -247,7 +247,7 @@ final class AppState: ObservableObject {
             SessionStore.shared.clear()
             return
         }
-        // Una sesión antigua sin Estudio no puede preparar AIM/Holo. Se pide
+        // Una sesiÃ³n antigua sin Estudio no puede preparar AIM/Holo. Se pide
         // login de nuevo para abrir POST /api/session correctamente.
         guard stored.studioAvailable else {
             SessionStore.shared.clear()
@@ -283,7 +283,7 @@ final class AppState: ObservableObject {
                     self.studioSessionAvailable = false
                 }
             } catch {
-                // Sin conexión: se mantiene la sesión hasta que caduque.
+                // Sin conexiÃ³n: se mantiene la sesiÃ³n hasta que caduque.
             }
         }
     }
@@ -302,14 +302,14 @@ final class AppState: ObservableObject {
             isLoggedIn = true
             isDemoSession = true
             licenseStep = .success
-            // Solo para capturas de CI: no existe un botón de demo en la app.
+            // Solo para capturas de CI: no existe un botÃ³n de demo en la app.
             let now = Date().timeIntervalSince1970
             remoteSession = RemoteSession(
                 sessionToken: "qa", deviceToken: "qa", csrf: "qa", role: "user",
                 owner: false, name: "Cliente Estudio IPA",
                 license: RemoteLicense(
                     plan: "Private External", note: "Cliente Estudio IPA",
-                    expiresAt: now + 30 * 86400, keyMasked: "••••••••C63A"
+                    expiresAt: now + 30 * 86400, keyMasked: "â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢C63A"
                 ),
                 expiresAt: now + 7 * 86400, sessionId: "qa",
                 savedAt: now, studioAvailable: false
@@ -389,7 +389,7 @@ final class AppState: ObservableObject {
         busyPatchID != nil || installingWallpaperID != nil || cacheScanning || cacheCleaning
     }
 
-    // MARK: - Navegación y hojas
+    // MARK: - NavegaciÃ³n y hojas
 
     func select(tab: AppTab) {
         selectedTab = tab
@@ -462,7 +462,7 @@ final class AppState: ObservableObject {
         LicenseLockout.message(remaining: TimeInterval(max(0, licenseLockoutRemaining)))
     }
 
-    /// Relee el bloqueo persistido en Keychain y arranca o para la cuenta atrás.
+    /// Relee el bloqueo persistido en Keychain y arranca o para la cuenta atrÃ¡s.
     func refreshLicenseLockout() {
         if let status = LicenseLockout.current() {
             licenseLockoutUntil = status.until
@@ -515,9 +515,9 @@ final class AppState: ObservableObject {
         )
     }
 
-    /// Error genérico de credenciales: nunca revela formato ni estructura.
+    /// Error genÃ©rico de credenciales: nunca revela formato ni estructura.
     private var genericLicenseError: String {
-        "Clave incorrecta. Revísala en el panel."
+        "Clave incorrecta. RevÃ­sala en el panel."
     }
 
     /// Normaliza errores de red/credenciales para que un mensaje crudo del
@@ -530,13 +530,13 @@ final class AppState: ObservableObject {
             case .rateLimited(_):
                 return "Demasiados intentos. Espera unos minutos."
             case .server, .badResponse, .unknown:
-                return "No se pudo validar la clave. Inténtalo de nuevo."
+                return "No se pudo validar la clave. IntÃ©ntalo de nuevo."
             default:
                 break
             }
         }
         return (error as? LocalizedError)?.errorDescription
-            ?? "No se pudo validar la clave. Inténtalo de nuevo."
+            ?? "No se pudo validar la clave. IntÃ©ntalo de nuevo."
     }
 
     func submitLicense() {
@@ -548,7 +548,7 @@ final class AppState: ObservableObject {
         guard enforceSecurityGate(action: "login", countsAttempt: true) else { return }
         let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else {
-            // Un campo vacío NO cuenta como intento ni activa el bloqueo.
+            // Un campo vacÃ­o NO cuenta como intento ni activa el bloqueo.
             loginError = "Escribe tu clave de licencia."
             return
         }
@@ -565,16 +565,16 @@ final class AppState: ObservableObject {
             guard let self else { return }
             do {
                 let verified = try await LicenseValidator.shared.validate(key: key)
-                // Validación correcta: se limpia cualquier bloqueo/contador.
+                // ValidaciÃ³n correcta: se limpia cualquier bloqueo/contador.
                 LicenseLockout.clear()
                 self.refreshLicenseLockout()
                 self.verifiedLicensePlan = verified.plan
                 self.licenseStep = .idle
-                self.licenseMessage = "Licencia verificada · paso 2: UDID"
+                self.licenseMessage = "Licencia verificada Â· paso 2: UDID"
                 self.loginStage = .udid
                 self.udidAccessStatus = "unknown"
-                self.appendLog("Licencia validada · ahora verifica el UDID", kind: .success)
-                self.showToast("Licencia verificada · ahora el UDID", style: .success)
+                self.appendLog("Licencia validada Â· ahora verifica el UDID", kind: .success)
+                self.showToast("Licencia verificada Â· ahora el UDID", style: .success)
             } catch let failure as LicenseValidator.Failure {
                 self.applyLicenseFailure(failure)
                 switch failure {
@@ -592,13 +592,13 @@ final class AppState: ObservableObject {
                 }
             } catch {
                 self.licenseStep = .offline
-                self.loginError = "No se pudo validar la licencia. Revisa tu conexión."
+                self.loginError = "No se pudo validar la licencia. Revisa tu conexiÃ³n."
             }
         }
     }
 
     /// Paso 2: registra el UDID pegado (obtenido en udid.tech) y abre la
-    /// sesión del Estudio con licencia + UDID.
+    /// sesiÃ³n del Estudio con licencia + UDID.
     func submitUDID() {
         guard !udidBusy else { return }
         loginError = nil
@@ -614,15 +614,15 @@ final class AppState: ObservableObject {
             return
         }
         guard !udid.isEmpty else {
-            loginError = "Pega tu UDID o pulsa «Obtener UDID»."
+            loginError = "Pega tu UDID o pulsa Â«Obtener UDIDÂ»."
             return
         }
         guard udid.count >= 16, udid.count <= 64 else {
-            loginError = "UDID no válido. Debe tener 24 o 40 caracteres hexadecimales."
+            loginError = "UDID no vÃ¡lido. Debe tener 24 o 40 caracteres hexadecimales."
             return
         }
         guard let session = remoteSession else {
-            // Aún no hay sesión local: se crea al abrir la del Estudio.
+            // AÃºn no hay sesiÃ³n local: se crea al abrir la del Estudio.
             udidBusy = true
             Task { @MainActor [weak self] in
                 await self?.performUDIDLogin(key: key, udid: udid)
@@ -686,14 +686,14 @@ final class AppState: ObservableObject {
         studioSessionAvailable = true
         verifiedUDID = udid
         studioAccessError = nil
-        // Login completado con licencia válida: no debe quedar bloqueo alguno.
+        // Login completado con licencia vÃ¡lida: no debe quedar bloqueo alguno.
         LicenseLockout.clear()
         refreshLicenseLockout()
         udidInput = ""
         udidBusy = false
-        appendLog("UDID aprobado · sesión del Estudio abierta", kind: .success)
-        // El login NO termina aquí: el tercer paso (UID de Free Fire) es
-        // obligatorio. La sesión ya está guardada, así que matar la app en este
+        appendLog("UDID aprobado Â· sesiÃ³n del Estudio abierta", kind: .success)
+        // El login NO termina aquÃ­: el tercer paso (UID de Free Fire) es
+        // obligatorio. La sesiÃ³n ya estÃ¡ guardada, asÃ­ que matar la app en este
         // punto no pierde el acceso.
         prepareFFLinkStep()
     }
@@ -706,9 +706,9 @@ final class AppState: ObservableObject {
         ffRegion = stored?.regionValue
             ?? FFRegion.from(preferences.ffRegionRaw)
             ?? .br
-        // La opción guardada solo vale si pertenece al mismo grupo que la
+        // La opciÃ³n guardada solo vale si pertenece al mismo grupo que la
         // identidad; si no (p. ej. cuenta SG con preferencia BR por defecto),
-        // se usa la primera opción de ese grupo.
+        // se usa la primera opciÃ³n de ese grupo.
         let storedChoice = FFRegionChoice.choice(for: preferences.ffRegionChoiceRaw)
         ffRegionChoice = (storedChoice?.region == ffRegion ? storedChoice : nil)
             ?? FFRegionChoice.first(for: ffRegion)
@@ -721,21 +721,21 @@ final class AppState: ObservableObject {
         ffLinkTransientFailures = 0
         ffLinkBusy = false
         ffNeedsLink = (stored == nil)
-        // Se baja el banner "ACCESO CONCEDIDO" a idle: si no, se dibujaría
+        // Se baja el banner "ACCESO CONCEDIDO" a idle: si no, se dibujarÃ­a
         // encima de la tarjeta del UID.
         licenseStep = .idle
-        licenseMessage = "Dispositivo verificado · paso 3: Free Fire"
+        licenseMessage = "Dispositivo verificado Â· paso 3: Free Fire"
         loginStage = .freeFire
     }
 
     private func udidStatusMessage(_ status: String) -> String {
         switch status {
         case "pending":
-            return "UDID pendiente de aprobación. Envíaselo al dueño del Estudio y vuelve a pulsar «Verificar»."
+            return "UDID pendiente de aprobaciÃ³n. EnvÃ­aselo al dueÃ±o del Estudio y vuelve a pulsar Â«VerificarÂ»."
         case "denied":
-            return "El dueño del Estudio denegó este UDID. Contacta con soporte."
+            return "El dueÃ±o del Estudio denegÃ³ este UDID. Contacta con soporte."
         case "unknown":
-            return "UDID registrado. El dueño del Estudio debe aprobarlo antes de entrar."
+            return "UDID registrado. El dueÃ±o del Estudio debe aprobarlo antes de entrar."
         default:
             return "UDID no aprobado."
         }
@@ -768,8 +768,8 @@ final class AppState: ObservableObject {
                 if notify {
                     let label: String
                     switch access.status {
-                    case "approved": label = "UDID aprobado · pulsa Verificar"
-                    case "pending": label = "UDID pendiente de aprobación"
+                    case "approved": label = "UDID aprobado Â· pulsa Verificar"
+                    case "pending": label = "UDID pendiente de aprobaciÃ³n"
                     case "denied": label = "UDID denegado"
                     default: label = "UDID sin solicitud"
                     }
@@ -787,8 +787,8 @@ final class AppState: ObservableObject {
 
     // MARK: - Paso 3: UID de Free Fire
 
-    /// Solo dígitos, máximo 15, mientras el usuario escribe. El pegado se
-    /// valida con `FFUID.isValid` antes de llamar a la red, así que un
+    /// Solo dÃ­gitos, mÃ¡ximo 15, mientras el usuario escribe. El pegado se
+    /// valida con `FFUID.isValid` antes de llamar a la red, asÃ­ que un
     /// `12a345` falla en vez de convertirse en `12345`.
     func updateFFUID(_ value: String) {
         ffUIDInput = FFUID.digitsOnly(value)
@@ -813,8 +813,8 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Selección geográfica concreta (EE. UU., Norteamérica, Sudamérica…): al
-    /// servidor le llega el grupo canónico, pero se conserva la elección.
+    /// SelecciÃ³n geogrÃ¡fica concreta (EE. UU., NorteamÃ©rica, SudamÃ©ricaâ€¦): al
+    /// servidor le llega el grupo canÃ³nico, pero se conserva la elecciÃ³n.
     func updateFFRegionChoice(_ choice: FFRegionChoice) {
         ffRegionChoice = choice
         ffRegion = choice.region
@@ -829,7 +829,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Vuelve a la detección automática de región (sin combo manual).
+    /// Vuelve a la detecciÃ³n automÃ¡tica de regiÃ³n (sin combo manual).
     func setFFRegionAuto(_ enabled: Bool) {
         ffRegionAuto = enabled
         preferences.ffRegionAuto = enabled
@@ -840,21 +840,21 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// ¿Se puede ofrecer la salida "Entrar sin outfit"?
+    /// Â¿Se puede ofrecer la salida "Entrar sin outfit"?
     ///
     /// - `true` para cualquier estado degradado del servidor FF
     ///   (`apiNotConfigured`, `unavailable`, `upstream` 502/504, `rateLimited`
     ///   429/cuota, `catalogPending`, timeout, UDID no verificable).
-    /// - `true` también si el link ya falló **2 veces** por red/servidor.
-    /// - `false` para UID inválido, `uid_not_found`, `region_invalid` y
-    ///   `already_linked` con otro UID: ahí el usuario debe corregir o soporte.
+    /// - `true` tambiÃ©n si el link ya fallÃ³ **2 veces** por red/servidor.
+    /// - `false` para UID invÃ¡lido, `uid_not_found`, `region_invalid` y
+    ///   `already_linked` con otro UID: ahÃ­ el usuario debe corregir o soporte.
     var ffCanSkipLink: Bool {
         guard let failure = ffLinkFailure else { return false }
         if failure.allowsOfflineSkip { return true }
         return failure.countsTowardSkipEscalation && ffLinkTransientFailures >= 2
     }
 
-    /// Título del aviso de salida. La clave se localiza aquí para no duplicar
+    /// TÃ­tulo del aviso de salida. La clave se localiza aquÃ­ para no duplicar
     /// el mapa en la vista.
     var ffSkipTitle: String {
         if ffLinkFailure == FFError.timedOut {
@@ -862,22 +862,22 @@ final class AppState: ObservableObject {
         }
         if (ffLinkFailure == FFError.network || ffLinkFailure == FFError.server),
            ffLinkTransientFailures >= 2 {
-            return L10n.t("SIN CONEXIÓN CON FF", language)
+            return L10n.t("SIN CONEXIÃ“N CON FF", language)
         }
         return L10n.t("SERVIDOR FF NO DISPONIBLE", language)
     }
 
-    /// Mensaje de la salida. Explica siempre que el outfit se activará más
+    /// Mensaje de la salida. Explica siempre que el outfit se activarÃ¡ mÃ¡s
     /// tarde y que se puede vincular desde Aim.
     var ffSkipMessage: String {
         let key: String
         if ffLinkFailure == FFError.timedOut {
-            key = "El servidor de Free Fire tardó demasiado en responder. Puedes entrar sin outfit: se activará más adelante y podrás vincular tu UID desde Aim."
+            key = "El servidor de Free Fire tardÃ³ demasiado en responder. Puedes entrar sin outfit: se activarÃ¡ mÃ¡s adelante y podrÃ¡s vincular tu UID desde Aim."
         } else if (ffLinkFailure == FFError.network || ffLinkFailure == FFError.server),
                   ffLinkTransientFailures >= 2 {
-            key = "No pudimos conectar con Free Fire tras 2 intentos. Puedes entrar sin outfit: el outfit se activará cuando vincules tu UID desde Aim."
+            key = "No pudimos conectar con Free Fire tras 2 intentos. Puedes entrar sin outfit: el outfit se activarÃ¡ cuando vincules tu UID desde Aim."
         } else {
-            key = "El servidor de Free Fire no está disponible ahora mismo. Puedes entrar sin outfit: se activará cuando el servicio se recupere y podrás vincular tu UID desde Aim."
+            key = "El servidor de Free Fire no estÃ¡ disponible ahora mismo. Puedes entrar sin outfit: se activarÃ¡ cuando el servicio se recupere y podrÃ¡s vincular tu UID desde Aim."
         }
         return L10n.t(key, language)
     }
@@ -908,7 +908,7 @@ final class AppState: ObservableObject {
         }
 
         guard let session = remoteSession else {
-            // Estado imposible en el flujo normal (el paso 2 abre la sesión):
+            // Estado imposible en el flujo normal (el paso 2 abre la sesiÃ³n):
             // si ocurre, no se deja al usuario encerrado en el paso 3.
             ffNeedsLink = (ffIdentity == nil)
             finishLogin()
@@ -942,11 +942,11 @@ final class AppState: ObservableObject {
                     regionSource: link.regionSource,
                     isDemo: link.demo
                 )
-                // 0.5.1: el UID se guarda SIEMPRE en Keychain (también en
+                // 0.5.1: el UID se guarda SIEMPRE en Keychain (tambiÃ©n en
                 // demo) para no pedirlo otra vez; `isDemo` permite refrescar la
                 // identidad cuando el servidor tenga API key real.
                 if link.demo {
-                    self.appendLog("Free Fire en modo DEMO · UID guardado", kind: .warning)
+                    self.appendLog("Free Fire en modo DEMO Â· UID guardado", kind: .warning)
                 } else {
                     // Sin UID (ni siquiera enmascarado) en logs.
                     self.appendLog("Free Fire vinculado", kind: .success)
@@ -961,7 +961,7 @@ final class AppState: ObservableObject {
                 if error == .alreadyLinked,
                    let stored = self.ffIdentity ?? FFIdentityStore.load(),
                    stored.matches(uid: uid, region: self.ffRegion) {
-                    // El servidor ya tenía este mismo UID: la operación es
+                    // El servidor ya tenÃ­a este mismo UID: la operaciÃ³n es
                     // idempotente y no debe bloquear.
                     self.adoptFFIdentity(stored)
                     self.finishLogin()
@@ -976,8 +976,86 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// VinculaciÃ³n/actualizaciÃ³n desde la app ya iniciada (hoja de Aim).
+    ///
+    /// `submitFFUID` estÃ¡ pensado para el login (y se bloquea si `isLoggedIn`);
+    /// este mÃ©todo permite revincular la cuenta cuando el Estudio ya tiene API
+    /// real, para salir del modo DEMO sin cerrar sesiÃ³n.
+    func submitOrRelinkFFUID() {
+        if isLoggedIn {
+            relinkFFUID()
+        } else {
+            submitFFUID()
+        }
+    }
+
+    func relinkFFUID() {
+        guard !ffLinkBusy else { return }
+        ffLinkError = nil
+        ffLinkFailure = nil
+
+        let uid = FFUID.normalize(ffUIDInput)
+        guard FFUID.isValid(uid) else {
+            registerFFLinkFailure(.invalidUID)
+            return
+        }
+        guard let session = remoteSession else {
+            ffLinkError = "La sesiÃ³n del Estudio no estÃ¡ disponible."
+            return
+        }
+
+        ffLinkBusy = true
+        ffLinkTask?.cancel()
+        ffLinkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.ffLinkBusy = false }
+            do {
+                let link = try await FFAccountService.shared.link(
+                    uid: uid,
+                    regionCode: self.ffRegionAuto ? "auto" : self.ffRegion.serverCode,
+                    session: session
+                )
+                try Task.checkCancellation()
+                let detected = FFRegion.from(link.region) ?? self.ffRegion
+                self.ffRegion = detected
+                self.ffRegionChoice = FFRegionChoice.first(for: detected) ?? self.ffRegionChoice
+                self.ffAccountRegion = link.accountRegion
+                self.ffRegionSource = link.regionSource ?? "manual"
+                let identity = FFIdentity(
+                    uid: FFUID.normalize(link.uid),
+                    region: detected.serverCode,
+                    nickname: link.nickname,
+                    avatarID: link.avatarID,
+                    linkedAt: link.linkedAt ?? Date().timeIntervalSince1970,
+                    accountRegion: link.accountRegion,
+                    regionSource: link.regionSource,
+                    isDemo: link.demo
+                )
+                FFIdentityStore.save(identity)
+                self.adoptFFIdentity(identity)
+                self.appendLog(link.demo
+                               ? "Free Fire en modo DEMO Â· UID guardado"
+                               : "Cuenta de Free Fire actualizada",
+                               kind: link.demo ? .warning : .success)
+                self.showToast(link.demo
+                               ? "AÃºn en modo DEMO Â· configura la API en el Estudio"
+                               : "Cuenta de Free Fire lista",
+                               style: link.demo ? .info : .success)
+            } catch is CancellationError {
+                return
+            } catch let error as FFError {
+                if error == .cancelled { return }
+                self.registerFFLinkFailure(error)
+            } catch let remote as RemoteError {
+                self.registerFFLinkFailure(FFError.from(remote: remote))
+            } catch {
+                self.registerFFLinkFailure(.server)
+            }
+        }
+    }
+
     /// Salida operativa del paso 3. Solo debe invocarse cuando `ffCanSkipLink`
-    /// es true: el resto de errores (UID inválido, no encontrado, región mala,
+    /// es true: el resto de errores (UID invÃ¡lido, no encontrado, regiÃ³n mala,
     /// ya vinculado a otro UID) no permiten entrar.
     func skipFFUID() {
         guard ffCanSkipLink else { return }
@@ -988,11 +1066,11 @@ final class AppState: ObservableObject {
         ffLinkFailure = nil
         ffLinkTransientFailures = 0
         ffNeedsLink = (ffIdentity == nil)
-        appendLog("Free Fire sin vincular · se pedirá desde Aim", kind: .warning)
+        appendLog("Free Fire sin vincular Â· se pedirÃ¡ desde Aim", kind: .warning)
         finishLogin()
     }
 
-    /// "Cambiar UDID": vuelve al paso 2 sin cerrar la sesión ya abierta.
+    /// "Cambiar UDID": vuelve al paso 2 sin cerrar la sesiÃ³n ya abierta.
     func backToUDID() {
         ffLinkTask?.cancel()
         ffLinkTask = nil
@@ -1019,7 +1097,7 @@ final class AppState: ObservableObject {
 
     private func registerFFLinkFailure(_ error: FFError) {
         // El paso 3 NO toca licenseStep, NO registra LicenseLockout y NO cierra
-        // la sesión: un fallo de red o del servidor FF nunca bloquea el acceso
+        // la sesiÃ³n: un fallo de red o del servidor FF nunca bloquea el acceso
         // salvo que el usuario no tenga la salida operativa disponible.
         if error.countsTowardSkipEscalation {
             ffLinkTransientFailures += 1
@@ -1033,8 +1111,8 @@ final class AppState: ObservableObject {
         appendLog("Free Fire no vinculado (no bloqueante)", kind: .warning)
     }
 
-    /// Limpieza del estado FF en memoria (demo/reset). No purga la caché de
-    /// outfits: `signOut` es el único punto que borra identidad y caché.
+    /// Limpieza del estado FF en memoria (demo/reset). No purga la cachÃ© de
+    /// outfits: `signOut` es el Ãºnico punto que borra identidad y cachÃ©.
     func resetFFState() {
         ffLinkTask?.cancel()
         ffLinkTask = nil
@@ -1057,7 +1135,7 @@ final class AppState: ObservableObject {
         case .network, .rateLimited(_), .maintenance, .udidRequired, .server(_):
             licenseStep = .offline
         }
-        appendLog("Validación rechazada", kind: .warning)
+        appendLog("ValidaciÃ³n rechazada", kind: .warning)
     }
 
     private func finishLogin() {
@@ -1078,7 +1156,7 @@ final class AppState: ObservableObject {
         ffLinkBusy = false
         ffLinkTask?.cancel()
         ffLinkTask = nil
-        // Si no hay identidad FF, Aim mostrará el botón para vincular.
+        // Si no hay identidad FF, Aim mostrarÃ¡ el botÃ³n para vincular.
         ffNeedsLink = (ffIdentity == nil)
         licenseStep = .idle
         licenseMessage = nil
@@ -1087,14 +1165,14 @@ final class AppState: ObservableObject {
         refreshLicenseLockout()
         selectedTab = .aim
         preferences.demoSession = false
-        appendLog("Acceso concedido · servidor verificado", kind: .success)
+        appendLog("Acceso concedido Â· servidor verificado", kind: .success)
         showToast("Acceso concedido", style: .success)
         startBootSequence()
         startKillSwitchHeartbeat()
         scheduleActivationPrepare()
     }
 
-    /// Pantalla de inicialización posterior al login. Da tiempo a que el
+    /// Pantalla de inicializaciÃ³n posterior al login. Da tiempo a que el
     /// tablero y la vista 3D de AIM se construyan antes de mostrar la interfaz.
     func startBootSequence() {
         guard !isDemoSession else { return }
@@ -1106,7 +1184,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             let steps: [(String, Double, UInt64)] = [
                 ("Verificando licencia", 0.18, 160_000_000),
-                ("Abriendo sesión segura", 0.48, 210_000_000),
+                ("Abriendo sesiÃ³n segura", 0.48, 210_000_000),
                 ("Iniciando motor JARVIS", 0.76, 220_000_000),
                 ("Interfaz lista", 1.0, 170_000_000)
             ]
@@ -1158,7 +1236,7 @@ final class AppState: ObservableObject {
         udidAccessStatus = "unknown"
         udidAccessRequired = false
         udidBusy = false
-        // Free Fire: identidad fuera de Keychain y caché de outfits borrada
+        // Free Fire: identidad fuera de Keychain y cachÃ© de outfits borrada
         // (nunca debe verse el outfit de la cuenta anterior).
         ffLinkTask?.cancel()
         ffLinkTask = nil
@@ -1176,45 +1254,45 @@ final class AppState: ObservableObject {
         holoSync = .idle
         SessionStore.shared.clear()
         dismissSheet()
-        appendLog("Sesión cerrada", kind: .info)
+        appendLog("SesiÃ³n cerrada", kind: .info)
         Task { await AuthService.shared.logout(session: current) }
     }
 
-    // MARK: - Activación real (paquetes .3106 + motor)
+    // MARK: - ActivaciÃ³n real (paquetes .3106 + motor)
 
     var hasActivationSelection: Bool {
         selectedAim != .none || holoEnabled
     }
 
-    // MARK: - Información real de la pantalla de inicialización
+    // MARK: - InformaciÃ³n real de la pantalla de inicializaciÃ³n
 
     var bootLicensePlan: String {
         remoteSession?.license?.plan ?? "Sin plan"
     }
 
     var bootLicenseMasked: String {
-        remoteSession?.license?.keyMasked ?? "—"
+        remoteSession?.license?.keyMasked ?? "â€”"
     }
 
     var bootUDIDMasked: String {
         let clean = Self.normalizeUDID(verifiedUDID)
-        guard clean.count > 6 else { return clean.isEmpty ? "—" : clean }
-        return "••••••" + clean.suffix(6)
+        guard clean.count > 6 else { return clean.isEmpty ? "â€”" : clean }
+        return "â€¢â€¢â€¢â€¢â€¢â€¢" + clean.suffix(6)
     }
 
     var bootDeviceLine: String {
-        "\(RealDevice.modelLabel) · iOS \(RealDevice.systemVersion)"
+        "\(RealDevice.modelLabel) Â· iOS \(RealDevice.systemVersion)"
     }
 
     var bootServerLine: String {
-        (studioSessionAvailable ? "CONECTADO" : "SIN SESIÓN") + " · " + (RemoteConfig.studioBase.host ?? "estudio")
+        (studioSessionAvailable ? "CONECTADO" : "SIN SESIÃ“N") + " Â· " + (RemoteConfig.studioBase.host ?? "estudio")
     }
 
     var bootEngineLine: String {
         switch ExploitSupport.backend {
-        case .kernel: return kernelUnlocked ? "MOTOR CLÁSICO · ACTIVO" : "MOTOR CLÁSICO · BLOQUEADO"
-        case .badQuery: return "MOTOR A · MHA"
-        case .worseQuery: return "MOTOR B · APP GROUP"
+        case .kernel: return kernelUnlocked ? "MOTOR CLÃSICO Â· ACTIVO" : "MOTOR CLÃSICO Â· BLOQUEADO"
+        case .badQuery: return "MOTOR A Â· MHA"
+        case .worseQuery: return "MOTOR B Â· APP GROUP"
         case .unsupported: return "NO DISPONIBLE"
         }
     }
@@ -1222,7 +1300,7 @@ final class AppState: ObservableObject {
     var bootSelectionLine: String {
         let aim = selectedAim == .none ? "None" : selectedAim.title
         let holo = holoEnabled ? selectedHoloArt.title : "Sin holo"
-        return "AIM: \(aim) · HOLO: \(holo)"
+        return "AIM: \(aim) Â· HOLO: \(holo)"
     }
 
     var bootVoiceLine: String {
@@ -1234,7 +1312,7 @@ final class AppState: ObservableObject {
     }
 
     var bootLicenseExpiry: String {
-        guard let expires = remoteSession?.license?.expiresAt else { return "—" }
+        guard let expires = remoteSession?.license?.expiresAt else { return "â€”" }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "es_ES")
         formatter.dateFormat = "dd MMM yyyy"
@@ -1242,7 +1320,7 @@ final class AppState: ObservableObject {
     }
 
     var bootAppLine: String {
-        "JARVIS v\(AppVersion.text) · \(RealDevice.systemLine)"
+        "JARVIS v\(AppVersion.text) Â· \(RealDevice.systemLine)"
     }
 
     var bootPackagesLine: String {
@@ -1258,8 +1336,8 @@ final class AppState: ObservableObject {
         ExploitSupport.backend != .unsupported
     }
 
-    /// Lanza la preparación en segundo plano cuando cambia la selección.
-    /// Así al pulsar ACTIVAR en el 40% solo queda escribir (rápido).
+    /// Lanza la preparaciÃ³n en segundo plano cuando cambia la selecciÃ³n.
+    /// AsÃ­ al pulsar ACTIVAR en el 40% solo queda escribir (rÃ¡pido).
     func scheduleActivationPrepare() {
         guard hasActivationSelection else {
             if !activationState.isActive && activationState != .unsupported("") {
@@ -1268,10 +1346,10 @@ final class AppState: ObservableObject {
             return
         }
         guard !isDemoSession, remoteSession != nil else { return }
-        // M-4/M-11: si Paquetes u otra pantalla cambió el journal, Aim se alinea
+        // M-4/M-11: si Paquetes u otra pantalla cambiÃ³ el journal, Aim se alinea
         // antes de decidir si hay que preparar.
         refreshPatchEngineStateFromJournal()
-        // Preparar es una acción automática de fondo: se bloquea si hay tamper
+        // Preparar es una acciÃ³n automÃ¡tica de fondo: se bloquea si hay tamper
         // pero NO cuenta como intento del usuario.
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
             activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
@@ -1304,7 +1382,7 @@ final class AppState: ObservableObject {
     }
 
     /// Genera los paquetes en el servidor, los decodifica y hace el backup de
-    /// los originales. No escribe nada en el juego todavía.
+    /// los originales. No escribe nada en el juego todavÃ­a.
     private func prepareActivation(force: Bool) async {
         guard !preparing else {
             prepareQueued = true
@@ -1326,7 +1404,7 @@ final class AppState: ObservableObject {
             await ensureStudioSession()
         }
         guard !isDemoSession, studioSessionAvailable, let session = remoteSession else {
-            let detail = studioAccessError ?? "El servidor del Estudio no abrió sesión."
+            let detail = studioAccessError ?? "El servidor del Estudio no abriÃ³ sesiÃ³n."
             activationState = .failed("Estudio: \(detail) Vuelve a validar tu licencia.")
             return
         }
@@ -1334,16 +1412,16 @@ final class AppState: ObservableObject {
             activationState = .unsupported(engineUnavailableMessage)
             return
         }
-        // B-1: si hay una sesión activa/a medias no tiene sentido pedir otro
-        // paquete al servidor: se falla rápido y se ofrece desactivar.
+        // B-1: si hay una sesiÃ³n activa/a medias no tiene sentido pedir otro
+        // paquete al servidor: se falla rÃ¡pido y se ofrece desactivar.
         if SandboxPatchEngine.shared.isActive {
             activationState = .failed(
-                "Hay parches activos de una sesión anterior. Desactívalos (o pulsa «Forzar desactivación») antes de preparar otro paquete."
+                "Hay parches activos de una sesiÃ³n anterior. DesactÃ­valos (o pulsa Â«Forzar desactivaciÃ³nÂ») antes de preparar otro paquete."
             )
             return
         }
         guard !requiresKernelUnlock else {
-            activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. El motor clásico tarda 10–30 s y hay que hacerlo una vez por lanzamiento.")
+            activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. El motor clÃ¡sico tarda 10â€“30 s y hay que hacerlo una vez por lanzamiento.")
             return
         }
         guard hasActivationSelection else {
@@ -1405,7 +1483,7 @@ final class AppState: ObservableObject {
                 }
                 let engine = SandboxPatchEngine.shared
                 if engine.hasJournal, !engine.isActive {
-                    // B-1: una preparación sin escrituras se puede descartar; si
+                    // B-1: una preparaciÃ³n sin escrituras se puede descartar; si
                     // no fuera seguro, `reprepare` la reintenta/decide.
                     _ = engine.discardPrepared()
                 }
@@ -1425,9 +1503,9 @@ final class AppState: ObservableObject {
             let aimRules = selectedAim == .none ? 0 : packages[0].project.rules.count
             let holoStart = selectedAim == .none ? 0 : 1
             let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
-            self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") · Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
+            self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
-            self.showToast("Listo · pulsa ACTIVAR en el 40%", style: .success)
+            self.showToast("Listo Â· pulsa ACTIVAR en el 40%", style: .success)
             if self.preparedConfigKey != self.activationConfigKey {
                 self.scheduleActivationPrepare()
             }
@@ -1450,7 +1528,7 @@ final class AppState: ObservableObject {
             self.activationState = .failed(message)
             self.aimSync = .failed(message)
             self.holoSync = .failed(message)
-            self.appendLog("Preparación fallida: \(message)", kind: .warning)
+            self.appendLog("PreparaciÃ³n fallida: \(message)", kind: .warning)
             Task.detached(priority: .utility) {
                 // Solo limpia si es demostrablemente seguro; si hay escrituras,
                 // `discardPrepared` se niega y deja el journal intacto (B-1).
@@ -1459,7 +1537,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// ACTIVAR: aplica los parches ya preparados. Rápido (solo escrituras).
+    /// ACTIVAR: aplica los parches ya preparados. RÃ¡pido (solo escrituras).
     func activatePatches() {
         guard enforceSecurityGate(action: "activate", countsAttempt: true) else {
             activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
@@ -1469,7 +1547,7 @@ final class AppState: ObservableObject {
         // M-4/M-11: alinea Aim con el journal real antes de decidir.
         refreshPatchEngineStateFromJournal()
         guard !isDemoSession, remoteSession != nil else {
-            activationState = .failed("No hay sesión del Estudio. Vuelve a validar tu licencia.")
+            activationState = .failed("No hay sesiÃ³n del Estudio. Vuelve a validar tu licencia.")
             return
         }
         guard hasActivationSelection else {
@@ -1481,7 +1559,7 @@ final class AppState: ObservableObject {
             return
         }
         guard !requiresKernelUnlock else {
-            activationState = .failed("Desbloquea el motor kernel antes de activar (botón DESBLOQUEAR en Aim).")
+            activationState = .failed("Desbloquea el motor kernel antes de activar (botÃ³n DESBLOQUEAR en Aim).")
             return
         }
         guard remoteSession?.license?.isActive != false else {
@@ -1489,13 +1567,13 @@ final class AppState: ObservableObject {
             return
         }
 
-        // Regla de seguridad: ACTIVAR solo escribe si el paquete está PREPARADO.
-        // Si aún no lo está, solo se prepara (nada se escribe en el juego).
+        // Regla de seguridad: ACTIVAR solo escribe si el paquete estÃ¡ PREPARADO.
+        // Si aÃºn no lo estÃ¡, solo se prepara (nada se escribe en el juego).
         guard activationState.isReady,
               !preparedPackages.isEmpty,
               preparedConfigKey == activationConfigKey else {
-            appendLog("Activación bloqueada: el paquete no está PREPARADO. Se prepara ahora sin escribir en el juego.", kind: .info)
-            showToast("Preparando paquete · espera PREPARADO y pulsa ACTIVAR", style: .info)
+            appendLog("ActivaciÃ³n bloqueada: el paquete no estÃ¡ PREPARADO. Se prepara ahora sin escribir en el juego.", kind: .info)
+            showToast("Preparando paquete Â· espera PREPARADO y pulsa ACTIVAR", style: .info)
             scheduleActivationPrepare()
             return
         }
@@ -1507,7 +1585,7 @@ final class AppState: ObservableObject {
             guard !self.preparedPackages.isEmpty,
                   self.preparedConfigKey == self.activationConfigKey,
                   self.activationState.isReady else {
-                self.appendLog("La preparación cambió antes de activar; vuelve a intentarlo.", kind: .warning)
+                self.appendLog("La preparaciÃ³n cambiÃ³ antes de activar; vuelve a intentarlo.", kind: .warning)
                 self.scheduleActivationPrepare()
                 return
             }
@@ -1521,22 +1599,22 @@ final class AppState: ObservableObject {
                 if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
                 ConfirmationVoice.shared.speak("Parches activados", voiceActive: voiceEnabled)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
-                self.showToast("ACTIVO · entra al juego", style: .success)
+                self.showToast("ACTIVO Â· entra al juego", style: .success)
             } catch {
                 if let engineError = error as? PatchEngineError,
                    case .targetChanged = engineError {
-                    // B-1/P1-6: el juego cambió un archivo entre preparar y
+                    // B-1/P1-6: el juego cambiÃ³ un archivo entre preparar y
                     // activar. En vez de dejar al usuario en un bucle, se
-                    // re-prepara automáticamente con el estado actual como
+                    // re-prepara automÃ¡ticamente con el estado actual como
                     // nuevo original (y se le dice con honestidad).
                     await self.reprepareAfterDrift(packages: packages)
                     return
                 }
                 let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo aplicar el parche."
                 self.activationState = .failed(message)
-                self.appendLog("Falló la activación: \(message)", kind: .warning)
-                // Si el journal quedó con escrituras (applying/active), se
-                // ofrece la desactivación forzada desde Aim (A-3).
+                self.appendLog("FallÃ³ la activaciÃ³n: \(message)", kind: .warning)
+                // Si el journal quedÃ³ con escrituras (applying/active), se
+                // ofrece la desactivaciÃ³n forzada desde Aim (A-3).
                 if SandboxPatchEngine.shared.isActive {
                     self.forceDeactivateAvailable = true
                 }
@@ -1554,24 +1632,24 @@ final class AppState: ObservableObject {
             preparedPackages = packages
             preparedConfigKey = key
             activationState = .ready
-            let message = "El juego modificó un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
+            let message = "El juego modificÃ³ un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
             appendLog(message, kind: .warning)
-            showToast("Re-preparado con el estado actual · pulsa ACTIVAR", style: .info)
+            showToast("Re-preparado con el estado actual Â· pulsa ACTIVAR", style: .info)
             if preparedConfigKey != activationConfigKey {
                 scheduleActivationPrepare()
             }
         } catch {
             let detail = (error as? LocalizedError)?.errorDescription ?? "No se pudo re-preparar."
             activationState = .failed(detail)
-            appendLog("Re-preparación fallida: \(detail)", kind: .warning)
-            showToast("No se pudo re-preparar · revisa Diagnóstico", style: .error)
+            appendLog("Re-preparaciÃ³n fallida: \(detail)", kind: .warning)
+            showToast("No se pudo re-preparar Â· revisa DiagnÃ³stico", style: .error)
         }
     }
 
     /// Descarta el paquete PREPARADO sin tocar el juego.
     /// No es DESACTIVAR: no hay nada escrito que restaurar.
     ///
-    /// A-3: el aviso de éxito solo se muestra si el motor confirma el descarte;
+    /// A-3: el aviso de Ã©xito solo se muestra si el motor confirma el descarte;
     /// si se niega (indicios de escritura) se avisa y se conserva el estado.
     func discardPreparation() {
         guard activationState.isReady, !activationState.isBusy else { return }
@@ -1586,21 +1664,21 @@ final class AppState: ObservableObject {
                 self.preparedPackages = []
                 self.preparedConfigKey = nil
                 self.activationState = .inactive
-                self.appendLog("Preparación descartada · nada escrito en el juego", kind: .info)
-                self.showToast("Preparación descartada · nada escrito en el juego", style: .info)
+                self.appendLog("PreparaciÃ³n descartada Â· nada escrito en el juego", kind: .info)
+                self.showToast("PreparaciÃ³n descartada Â· nada escrito en el juego", style: .info)
             } else {
                 let report = SandboxPatchEngine.shared.lastRecoveryReport
-                    ?? "El motor no pudo descartar la preparación."
+                    ?? "El motor no pudo descartar la preparaciÃ³n."
                 self.activationState = .failed(report)
-                self.appendLog("No se descartó la preparación: \(report)", kind: .warning)
-                self.showToast("No se descartó la preparación · revisa Diagnóstico", style: .error)
+                self.appendLog("No se descartÃ³ la preparaciÃ³n: \(report)", kind: .warning)
+                self.showToast("No se descartÃ³ la preparaciÃ³n Â· revisa DiagnÃ³stico", style: .error)
             }
         }
     }
 
     /// M-4/M-11: alinea `activationState` y los paquetes en memoria con el
     /// journal real del motor. Se llama al arrancar (tras recoverIfNeeded),
-    /// al preparar/activar y después de operar desde Funciones → Paquetes.
+    /// al preparar/activar y despuÃ©s de operar desde Funciones â†’ Paquetes.
     func refreshPatchEngineStateFromJournal() {
         let engine = SandboxPatchEngine.shared
         if engine.hasJournal {
@@ -1611,7 +1689,7 @@ final class AppState: ObservableObject {
             } else if !activationState.isBusy, !activationState.isReady {
                 activationState = .failed(
                     engine.lastRecoveryReport
-                        ?? "Hay una sesión de parches pendiente. Revisa Funciones → Diagnóstico."
+                        ?? "Hay una sesiÃ³n de parches pendiente. Revisa Funciones â†’ DiagnÃ³stico."
                 )
             }
         } else {
@@ -1628,9 +1706,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Kernel (iOS 17 / 18.0–18.7.1)
+    // MARK: - Kernel (iOS 17 / 18.0â€“18.7.1)
 
-    /// True cuando el backend es la cadena kernel y esta sesión aún no se ha
+    /// True cuando el backend es la cadena kernel y esta sesiÃ³n aÃºn no se ha
     /// desbloqueado (el acceso dura lo que dura el proceso).
     var requiresKernelUnlock: Bool {
         ExploitSupport.backend == .kernel && !kernelUnlocked
@@ -1648,9 +1726,9 @@ final class AppState: ObservableObject {
         }
         kernelUnlocked = KernelSupport.hasAccess
         if kernelUnlocked {
-            kernelUnlockMessage = "Acceso kernel activo en esta sesión."
+            kernelUnlockMessage = "Acceso kernel activo en esta sesiÃ³n."
         } else if kernelUnlockMessage.isEmpty {
-            kernelUnlockMessage = "iOS 17/18: desbloquea el motor una vez por lanzamiento (10–30 s)."
+            kernelUnlockMessage = "iOS 17/18: desbloquea el motor una vez por lanzamiento (10â€“30 s)."
         }
     }
 
@@ -1669,7 +1747,7 @@ final class AppState: ObservableObject {
         }
         kernelUnlockRunning = true
         kernelUnlockError = nil
-        kernelUnlockMessage = "Ejecutando la cadena kernel… puede tardar 10–30 s. No cierres la app."
+        kernelUnlockMessage = "Ejecutando la cadena kernelâ€¦ puede tardar 10â€“30 s. No cierres la app."
         appendLog("Kernel: iniciando cadena", kind: .info)
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -1697,7 +1775,7 @@ final class AppState: ObservableObject {
                 self.kernelUnlocked = false
                 self.kernelUnlockError = reason
                 self.kernelUnlockMessage = reason
-                self.appendLog("Kernel falló: \(reason)", kind: .warning)
+                self.appendLog("Kernel fallÃ³: \(reason)", kind: .warning)
                 self.showToast("No se pudo desbloquear", style: .error)
             }
         }
@@ -1705,7 +1783,7 @@ final class AppState: ObservableObject {
 
     /// DESACTIVAR: restaura los originales y borra backups/journal.
     ///
-    /// Fail-closed: si algún archivo del juego cambió después de aplicar el
+    /// Fail-closed: si algÃºn archivo del juego cambiÃ³ despuÃ©s de aplicar el
     /// parche, `restore()` lanza `restoreTargetsChanged` y NO toca nada. En ese
     /// caso se ofrece `forceDeactivatePatches()` (pierde esos cambios externos).
     func deactivatePatches() {
@@ -1713,7 +1791,7 @@ final class AppState: ObservableObject {
         if activationState == .inactive { return }
 
         if activationState.isReady {
-            // Solo había preparación (sin escribir): se descarta.
+            // Solo habÃ­a preparaciÃ³n (sin escribir): se descarta.
             discardPreparation()
             return
         }
@@ -1736,7 +1814,7 @@ final class AppState: ObservableObject {
 
     /// DESACTIVAR forzado: restaura aunque el destino haya cambiado (pierde los
     /// cambios externos del juego). Solo tras el aviso de destinos cambiados.
-    /// A-3: también se ofrece cuando la sesión quedó a medias (applying).
+    /// A-3: tambiÃ©n se ofrece cuando la sesiÃ³n quedÃ³ a medias (applying).
     func forceDeactivatePatches() {
         guard !activationState.isBusy else { return }
         guard SandboxPatchEngine.shared.hasJournal else {
@@ -1753,7 +1831,7 @@ final class AppState: ObservableObject {
                 try await Task.detached(priority: .userInitiated) {
                     try SandboxPatchEngine.shared.restore(allowChangedTargets: true)
                 }.value
-                self.appendLog("Restauración forzada: se descartaron cambios del juego en los archivos parcheados", kind: .warning)
+                self.appendLog("RestauraciÃ³n forzada: se descartaron cambios del juego en los archivos parcheados", kind: .warning)
                 self.applyDeactivateSuccess()
             } catch {
                 self.handleDeactivateFailure(error)
@@ -1761,7 +1839,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Camino de éxito común de DESACTIVAR / restauración forzada.
+    /// Camino de Ã©xito comÃºn de DESACTIVAR / restauraciÃ³n forzada.
     private func applyDeactivateSuccess() {
         preparedPackages = []
         preparedConfigKey = nil
@@ -1770,33 +1848,33 @@ final class AppState: ObservableObject {
         if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { appendLog("Audio desactivar: \(audioError)", kind: .warning) }
         ConfirmationVoice.shared.speak("Parches desactivados", voiceActive: voiceEnabled)
         appendLog("Original restaurado y verificado", kind: .success)
-        showToast("Desactivado · juego original", style: .info)
+        showToast("Desactivado Â· juego original", style: .info)
     }
 
     /// Mensaje claro para destinos cambiados; el resto de errores, tal cual.
-    /// En todos los casos con journal vivo se habilita «Forzar desactivación»
-    /// en Aim (A-3), sin obligar a ir a Funciones → Diagnóstico.
+    /// En todos los casos con journal vivo se habilita Â«Forzar desactivaciÃ³nÂ»
+    /// en Aim (A-3), sin obligar a ir a Funciones â†’ DiagnÃ³stico.
     private func handleDeactivateFailure(_ error: Error) {
         if let engineError = error as? PatchEngineError,
            case .restoreTargetsChanged(let paths) = engineError {
             let preview = paths.prefix(3).joined(separator: ", ")
-            let message = "Algunos archivos del juego cambiaron tras aplicar el parche (\(preview)). No se ha tocado nada; pulsa «Forzar desactivación» si aceptas perder esos cambios."
+            let message = "Algunos archivos del juego cambiaron tras aplicar el parche (\(preview)). No se ha tocado nada; pulsa Â«Forzar desactivaciÃ³nÂ» si aceptas perder esos cambios."
             activationState = .failed(message)
             forceDeactivateAvailable = SandboxPatchEngine.shared.hasJournal
-            appendLog("Restauración bloqueada: \(paths.count) archivo(s) cambiados", kind: .warning)
-            showToast("Archivos cambiados · pulsa Forzar desactivación", style: .error)
+            appendLog("RestauraciÃ³n bloqueada: \(paths.count) archivo(s) cambiados", kind: .warning)
+            showToast("Archivos cambiados Â· pulsa Forzar desactivaciÃ³n", style: .error)
             return
         }
         let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo restaurar."
         activationState = .failed(message)
         forceDeactivateAvailable = SandboxPatchEngine.shared.hasJournal
-        appendLog("Falló la restauración: \(message)", kind: .warning)
-        showToast("No se pudo restaurar · revisa Diagnóstico", style: .error)
+        appendLog("FallÃ³ la restauraciÃ³n: \(message)", kind: .warning)
+        showToast("No se pudo restaurar Â· revisa DiagnÃ³stico", style: .error)
     }
 
-    /// Reintenta abrir la sesión del Estudio con la clave que el usuario acaba
-    /// de validar (solo en memoria). Así ACTIVAR no se bloquea si el primer
-    /// intento falló o si el servidor estaba ocupado.
+    /// Reintenta abrir la sesiÃ³n del Estudio con la clave que el usuario acaba
+    /// de validar (solo en memoria). AsÃ­ ACTIVAR no se bloquea si el primer
+    /// intento fallÃ³ o si el servidor estaba ocupado.
     private func ensureStudioSession() async {
         guard !studioSessionAvailable else { return }
         refreshLicenseLockout()
@@ -1822,7 +1900,7 @@ final class AppState: ObservableObject {
             studioSessionAvailable = true
             studioAccessError = nil
             SessionStore.shared.save(merged)
-            appendLog("Sesión del Estudio restablecida", kind: .success)
+            appendLog("SesiÃ³n del Estudio restablecida", kind: .success)
         } catch {
             if let remote = error as? RemoteError {
                 switch remote.code {
@@ -1839,26 +1917,26 @@ final class AppState: ObservableObject {
             }
             let detail = safeLoginError(error)
             studioAccessError = detail
-            appendLog("Sesión del Estudio: \(detail)", kind: .warning)
+            appendLog("SesiÃ³n del Estudio: \(detail)", kind: .warning)
         }
     }
 
     private var engineUnavailableMessage: String {
         if ExploitSupport.backend == .unsupported,
            ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            return "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion): firma la app con un perfil que incluya App Group (iOS 26.7+ y 27.x). En 26.0–26.6.1 funciona sin App Group."
+            return "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion): firma la app con un perfil que incluya App Group (iOS 26.7+ y 27.x). En 26.0â€“26.6.1 funciona sin App Group."
         }
-        return "Este iOS no es compatible con la inyección: \(ExploitSupport.backendDescription)."
+        return "Este iOS no es compatible con la inyecciÃ³n: \(ExploitSupport.backendDescription)."
     }
 
     // MARK: - Actualizaciones
 
     /// Verifica el manifest firmado de assets. Un fallo de red no bloquea;
-    /// una firma o hash inválidos sí.
+    /// una firma o hash invÃ¡lidos sÃ­.
     func checkRemoteManifest() async {
-        // Reintento desde la pantalla de bloqueo (botón «Volver a comprobar») o
+        // Reintento desde la pantalla de bloqueo (botÃ³n Â«Volver a comprobarÂ») o
         // al volver a primer plano con el bloqueo activo: cuenta como intento
-        // del usuario. La primera comprobación automática del arranque no
+        // del usuario. La primera comprobaciÃ³n automÃ¡tica del arranque no
         // cuenta (manifestChecked == false) para no escalar en el primer aviso.
         if securityWarning != nil, manifestChecked, !manifestSecurityBlock {
             _ = enforceSecurityGate(action: "retry", countsAttempt: true)
@@ -1868,7 +1946,7 @@ final class AppState: ObservableObject {
             let assessment = SecurityGuard.freshAssessment()
             await MainActor.run {
                 self.manifestChecked = true
-                // Solo se retira el bloqueo si venía del manifest y el entorno
+                // Solo se retira el bloqueo si venÃ­a del manifest y el entorno
                 // local vuelve a estar limpio (nunca se pisa un tamper real).
                 if assessment.isClean {
                     if self.manifestSecurityBlock {
@@ -1876,7 +1954,7 @@ final class AppState: ObservableObject {
                         self.securityWarning = nil
                     }
                 } else {
-                    // El manifest firmado cargó y aun así hay señales: tamper real.
+                    // El manifest firmado cargÃ³ y aun asÃ­ hay seÃ±ales: tamper real.
                     _ = self.enforceSecurityGate(action: "manifest", countsAttempt: true)
                 }
             }
@@ -1896,7 +1974,7 @@ final class AppState: ObservableObject {
                 switch error {
                 case .assetsMismatch:
                     // Los assets locales no coinciden con el manifest firmado:
-                    // es manipulación del bundle, se gestiona como tamper real.
+                    // es manipulaciÃ³n del bundle, se gestiona como tamper real.
                     _ = self.enforceSecurityGate(action: "manifest", countsAttempt: true)
                 case .invalidSignature, .badResponse:
                     // Fallo remoto/de red: bloqueo suave sin contar intentos.
@@ -1907,13 +1985,13 @@ final class AppState: ObservableObject {
                 }
             }
         } catch {
-            // Sin red o servidor caído: se mantiene la comprobación local.
+            // Sin red o servidor caÃ­do: se mantiene la comprobaciÃ³n local.
         }
     }
 
-    /// Comprueba /api/app/version. Si la build instalada es menor que el mínimo
-    /// (o la actualización es forzada), RootView bloquea la app con la pantalla
-    /// de actualización. Un fallo de red no bloquea el uso normal.
+    /// Comprueba /api/app/version. Si la build instalada es menor que el mÃ­nimo
+    /// (o la actualizaciÃ³n es forzada), RootView bloquea la app con la pantalla
+    /// de actualizaciÃ³n. Un fallo de red no bloquea el uso normal.
     func checkForUpdate() async {
         guard !updateCheckInFlight else { return }
         updateCheckInFlight = true
@@ -1922,8 +2000,8 @@ final class AppState: ObservableObject {
             let info = try await AppUpdateService.fetch()
             let current = Int(AppVersion.build) ?? 1
             await MainActor.run {
-                // Política estricta: cualquier build anterior a la última queda
-                // bloqueada. No se permite seguir usando una versión vieja.
+                // PolÃ­tica estricta: cualquier build anterior a la Ãºltima queda
+                // bloqueada. No se permite seguir usando una versiÃ³n vieja.
                 if current < info.latestBuild || current < info.minimumBuild {
                     self.requiredUpdate = info
                     self.availableUpdate = nil
@@ -1933,9 +2011,9 @@ final class AppState: ObservableObject {
                 }
             }
         } catch {
-            // Sin red o servidor caído: no se bloquea la app por una actualización.
+            // Sin red o servidor caÃ­do: no se bloquea la app por una actualizaciÃ³n.
             await MainActor.run {
-                self.appendLog("No se pudo comprobar actualización", kind: .info)
+                self.appendLog("No se pudo comprobar actualizaciÃ³n", kind: .info)
             }
         }
         // Kill-switch remoto: el Estudio puede bloquear la app (flag panic del
@@ -1959,12 +2037,12 @@ final class AppState: ObservableObject {
 
     // MARK: - Seguridad (anti-tamper)
 
-    /// Decide si una operación sensible puede continuar.
+    /// Decide si una operaciÃ³n sensible puede continuar.
     ///
-    /// Si hay tamper: bloquea la UI con mensaje genérico, reporta al Estudio y,
-    /// cuando toca (2º+ intento y cruce de señales), programa la parada dura.
+    /// Si hay tamper: bloquea la UI con mensaje genÃ©rico, reporta al Estudio y,
+    /// cuando toca (2Âº+ intento y cruce de seÃ±ales), programa la parada dura.
     /// `countsAttempt` solo se activa con acciones del usuario (login, activar,
-    /// desbloquear kernel, manifest): los reintentos automáticos de fondo no
+    /// desbloquear kernel, manifest): los reintentos automÃ¡ticos de fondo no
     /// inflan el contador.
     private func enforceSecurityGate(action: String, countsAttempt: Bool) -> Bool {
         let assessment = SecurityGuard.freshAssessment()
@@ -1982,7 +2060,7 @@ final class AppState: ObservableObject {
         if countsAttempt, shouldCountAttempt(action: action) {
             violations = SecurityGuard.registerViolation()
         }
-        // Telemetría ampliada (firmante + entorno + evidencias) en cada evento.
+        // TelemetrÃ­a ampliada (firmante + entorno + evidencias) en cada evento.
         let telemetry = AudienceTelemetry.make(
             action: action,
             blockCode: SecurityGuard.blockCode(for: assessment),
@@ -2009,8 +2087,8 @@ final class AppState: ObservableObject {
         return false
     }
 
-    /// Cada acción cuenta como mucho una vez cada 15 s: un bucle de UI no
-    /// escala a parada dura, pero un atacante que reintenta sí.
+    /// Cada acciÃ³n cuenta como mucho una vez cada 15 s: un bucle de UI no
+    /// escala a parada dura, pero un atacante que reintenta sÃ­.
     private func shouldCountAttempt(action: String) -> Bool {
         let now = Date()
         if let last = lastViolationAttempt[action],
@@ -2023,7 +2101,7 @@ final class AppState: ObservableObject {
 
     /// Programa la parada dura (reporte ya hecho; termina el proceso en Release
     /// con tamper re-confirmado, en DEBUG solo deja la pantalla bloqueada).
-    /// La telemetría completa viaja en el POST previo al `abort()`.
+    /// La telemetrÃ­a completa viaja en el POST previo al `abort()`.
     private func scheduleHardStop(action: String, telemetry: AudienceTelemetry? = nil) {
         guard !hardStopScheduled else { return }
         hardStopScheduled = true
@@ -2072,9 +2150,9 @@ final class AppState: ObservableObject {
             severity: "critical",
             telemetry: telemetry
         )
-        // Arranque: 1ª vez pantalla bloqueada; 2ª+ y cruce CONFIRMADO (>=2
-        // señales independientes), parada dura. Nunca con una sola señal para
-        // no dejar la app inarrancable por un único falso positivo.
+        // Arranque: 1Âª vez pantalla bloqueada; 2Âª+ y cruce CONFIRMADO (>=2
+        // seÃ±ales independientes), parada dura. Nunca con una sola seÃ±al para
+        // no dejar la app inarrancable por un Ãºnico falso positivo.
         if violations >= 2,
            SecurityGuard.shouldHardStop(
                assessment: assessment, violations: violations, requireConfirmed: true
@@ -2083,7 +2161,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Kill-switch remoto (`panic` del Estudio): cierra sesión y bloquea de
+    /// Kill-switch remoto (`panic` del Estudio): cierra sesiÃ³n y bloquea de
     /// forma suave (sin crash).
     private func applyKillSwitch(_ message: String) {
         guard !killSwitchHandled else { return }
@@ -2116,7 +2194,7 @@ final class AppState: ObservableObject {
     // MARK: - Heartbeat del kill-switch (cada 240 s)
 
     /// Observa primer/segundo plano para pausar el heartbeat con la app en
-    /// background (iOS suspende el proceso; no tiene sentido sondear allí).
+    /// background (iOS suspende el proceso; no tiene sentido sondear allÃ­).
     private func installHeartbeatObservers() {
         let center = NotificationCenter.default
         heartbeatObservers.append(center.addObserver(
@@ -2137,7 +2215,7 @@ final class AppState: ObservableObject {
         })
     }
 
-    /// Arranca el heartbeat si hay sesión válida, la app no está en demo y no
+    /// Arranca el heartbeat si hay sesiÃ³n vÃ¡lida, la app no estÃ¡ en demo y no
     /// se ha aplicado ya un kill-switch. Idempotente.
     private func startKillSwitchHeartbeat() {
         guard killSwitchHeartbeatTask == nil,
@@ -2186,7 +2264,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             let granted = await self.speech.requestPermissions()
             guard granted else {
-                self.showToast("Permiso de micrófono o voz denegado", style: .error)
+                self.showToast("Permiso de micrÃ³fono o voz denegado", style: .error)
                 return
             }
             self.voiceEnabled = true
@@ -2196,7 +2274,7 @@ final class AppState: ObservableObject {
                 }
             }
             self.appendLog("Comandos de voz activados (siguen en segundo plano)", kind: .info)
-            self.showToast("Voz activa · sigue escuchando en Free Fire", style: .success)
+            self.showToast("Voz activa Â· sigue escuchando en Free Fire", style: .success)
         }
     }
 
@@ -2206,8 +2284,8 @@ final class AppState: ObservableObject {
     }
 
     private func handleVoiceCommand(_ command: VoiceCommand) {
-        // Confirmación inmediata aunque el audio de confirmación falle o iOS lo
-        // silencie en segundo plano. La activación NO depende del sonido.
+        // ConfirmaciÃ³n inmediata aunque el audio de confirmaciÃ³n falle o iOS lo
+        // silencie en segundo plano. La activaciÃ³n NO depende del sonido.
         UINotificationFeedbackGenerator().notificationOccurred(command == .activate ? .success : .warning)
         switch command {
         case .activate:
@@ -2228,7 +2306,7 @@ final class AppState: ObservableObject {
                 UIApplication.shared.endBackgroundTask(id)
                 id = .invalid
             }
-            self?.appendLog("El sistema interrumpió una tarea en segundo plano.", kind: .warning)
+            self?.appendLog("El sistema interrumpiÃ³ una tarea en segundo plano.", kind: .warning)
         }
         return id
     }
@@ -2243,12 +2321,12 @@ final class AppState: ObservableObject {
     func checkAccess() {
         guard accessStatus != .pending else { return }
         accessStatus = .pending
-        showToast("Comprobando acceso…")
+        showToast("Comprobando accesoâ€¦")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
             guard let self = self else { return }
             self.accessStatus = .ready
             self.appendLog("Acceso al sistema comprobado", kind: .success)
-            self.showToast("Acceso comprobado · todo listo", style: .success)
+            self.showToast("Acceso comprobado Â· todo listo", style: .success)
         }
     }
 
@@ -2261,7 +2339,7 @@ final class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self = self else { return }
             self.filesLoading = false
-            self.appendLog("Contenedor abierto · \(container.name)", kind: .info)
+            self.appendLog("Contenedor abierto Â· \(container.name)", kind: .info)
         }
     }
 
@@ -2310,7 +2388,7 @@ final class AppState: ObservableObject {
         present(.risk(RiskRequest(
             id: UUID(),
             title: "Restaurar originales",
-            message: "Se restaurarán los archivos originales guardados de «\(patch.name)». Simulado en esta demo.",
+            message: "Se restaurarÃ¡n los archivos originales guardados de Â«\(patch.name)Â». Simulado en esta demo.",
             confirmTitle: "Restaurar",
             kind: .restorePatch,
             patchID: patch.id
@@ -2320,8 +2398,8 @@ final class AppState: ObservableObject {
     func requestReset() {
         present(.risk(RiskRequest(
             id: UUID(),
-            title: "¿Restaurar la demo?",
-            message: "Se borrarán los cambios de la sesión: parches, fondos, backups y registros. Volverás al login.",
+            title: "Â¿Restaurar la demo?",
+            message: "Se borrarÃ¡n los cambios de la sesiÃ³n: parches, fondos, backups y registros. VolverÃ¡s al login.",
             confirmTitle: "Restaurar demo",
             kind: .resetDemo,
             patchID: nil
@@ -2331,9 +2409,9 @@ final class AppState: ObservableObject {
     func requestSignOut() {
         present(.risk(RiskRequest(
             id: UUID(),
-            title: "¿Cerrar sesión?",
-            message: "Volverás al login. Los datos de esta demo se conservan hasta que restaures la demo.",
-            confirmTitle: "Cerrar sesión",
+            title: "Â¿Cerrar sesiÃ³n?",
+            message: "VolverÃ¡s al login. Los datos de esta demo se conservan hasta que restaures la demo.",
+            confirmTitle: "Cerrar sesiÃ³n",
             kind: .signOut,
             patchID: nil
         )))

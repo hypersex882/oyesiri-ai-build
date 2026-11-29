@@ -22,6 +22,13 @@ struct FFLinkSheet: View {
                     dismiss()
                 }
             }
+            .onChange(of: state.ffIdentity?.isDemo) { value in
+                // Re-vinculación de DEMO a cuenta real (mismo UID): se cierra
+                // la hoja y el preview recarga el outfit real.
+                if value == false {
+                    dismiss()
+                }
+            }
     }
 
     private var sheetContent: some View {

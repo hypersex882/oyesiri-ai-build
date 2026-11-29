@@ -334,12 +334,19 @@ struct AimView: View {
             }
         case .ready:
             // `demo` es un éxito del servidor (modo DEMO explícito), no un
-            // error: se marca el chip para que nadie confunda el outfit.
-            outfitChipLabel(
-                L10n.t(outfit.chipTitle, state.language),
-                icon: outfit.isDemo ? "testtube.2" : "checkmark.seal.fill",
-                tint: outfit.isDemo ? AimEnterprise.teal : AimEnterprise.green
-            )
+            // error. El chip es interactivo para revincular la cuenta cuando
+            // el Estudio ya tiene API real (salir de DEMO sin cerrar sesión).
+            Button {
+                showFFLink = true
+            } label: {
+                outfitChipLabel(
+                    L10n.t(outfit.chipTitle, state.language),
+                    icon: outfit.isDemo ? "testtube.2" : "checkmark.seal.fill",
+                    tint: outfit.isDemo ? AimEnterprise.teal : AimEnterprise.green
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.t("Vincular o actualizar la cuenta de Free Fire", state.language))
         case .fallback:
             Button {
                 outfit.retry()
@@ -562,7 +569,7 @@ struct AimView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AimEnterprise.teal)
                         .padding(.top, 1)
-                    Text(L10n.t("Vista previa de demostración. Configura la cuenta de Free Fire en el Estudio para mostrar tu equipación real.", state.language))
+                    Text(L10n.t("Vista previa de demostración. Cuando la cuenta de Free Fire esté configurada en el Estudio, toca el chip DEMO · OUTFIT para vincular tu cuenta real.", state.language))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -60,11 +60,11 @@ struct FFLinkForm: View {
             }
 
             PrimaryButton(
-                t("Vincular y entrar"),
+                t(state.isLoggedIn ? "Actualizar cuenta" : "Vincular y entrar"),
                 systemImage: "person.crop.circle.badge.checkmark"
             ) {
                 uidFocused = false
-                state.submitFFUID()
+                state.submitOrRelinkFFUID()
             }
             .disabled(!canSubmit)
             .opacity(canSubmit ? 1 : 0.55)

@@ -61,9 +61,6 @@ enum PreparedPackageStore {
               let sealed = try? AES.GCM.seal(raw, using: key).combined else {
             throw CocoaError(.fileWriteUnknown)
         }
-        writeLock.lock()
-        defer { writeLock.unlock() }
-        guard generation == expected else { return }
         let fm = FileManager.default
         try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         var values = URLResourceValues()
@@ -72,10 +69,19 @@ enum PreparedPackageStore {
         try? dir.setResourceValues(values)
         let tmp = directoryURL.appendingPathComponent("packages.tmp")
         if fm.fileExists(atPath: tmp.path) { try? fm.removeItem(at: tmp) }
+        // La escritura grande del temporal va FUERA del lock: así clear() no
+        // bloquea el hilo principal esperando a que se escriban varios MB.
         try sealed.write(to: tmp, options: [.atomic])
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tmp.path)
-        if fm.fileExists(atPath: fileURL.path) { try? fm.removeItem(at: fileURL) }
-        try fm.moveItem(at: tmp, to: fileURL)
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        let valid = generation == expected
+        if valid {
+            if fm.fileExists(atPath: fileURL.path) { try? fm.removeItem(at: fileURL) }
+            try fm.moveItem(at: tmp, to: fileURL)
+        } else {
+            try? fm.removeItem(at: tmp)
+        }
     }
 
     static func load() -> PreparedPackageEnvelope? {

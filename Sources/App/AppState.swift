@@ -1371,6 +1371,8 @@ final class AppState: ObservableObject {
     /// Atajo ACTIVAR siga funcionando si iOS mató JARVIS. Solo se acepta si el
     /// journal del motor sigue en `prepared` (sin escrituras).
     private func restorePreparedPackagesIfAvailable() {
+        // En sesión DEMO nunca se carga un paquete de parches.
+        guard !isDemoSession else { return }
         guard let envelope = PreparedPackageStore.load() else { return }
         guard SandboxPatchEngine.shared.hasPreparedSession else {
             PreparedPackageStore.clear()
@@ -1775,6 +1777,13 @@ final class AppState: ObservableObject {
                 self.autoRestoreInFlight = false
                 if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
                 ConfirmationVoice.shared.speak("Parches activados", voiceActive: voiceEnabled)
+                let aimText = self.selectedAim == .none
+                    ? "Aim desactivado"
+                    : "Aim \(self.selectedAim.title)"
+                let holoText = self.holoEnabled
+                    ? "Holo \(self.selectedHoloArt.title)/\(self.selectedHoloGame.title)"
+                    : "Holo desactivado"
+                self.appendLog("Aplicado: \(aimText) · \(holoText)", kind: .info)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
                 if let started = self.externalCommandStartedAt {
                     let ms = Int(Date().timeIntervalSince(started) * 1000)
@@ -1973,6 +1982,18 @@ final class AppState: ObservableObject {
     func deactivatePatches() {
         guard !activationState.isBusy else { return }
         if activationState == .inactive { return }
+        // Estado FAILED de una preparación (sin journal): no hay nada que
+        // restaurar. Evita lanzar un restore sobre un journal inexistente.
+        if !SandboxPatchEngine.shared.hasJournal {
+            clearTransientPatchWork()
+            preparedPackages = []
+            preparedConfigKey = nil
+            PreparedPackageStore.clear()
+            forceDeactivateAvailable = false
+            activationState = .inactive
+            appendLog("Nada que desactivar: no hay journal activo", kind: .info)
+            return
+        }
 
         if activationState.isReady {
             // Solo habÃ­a preparaciÃ³n (sin escribir): se descarta.

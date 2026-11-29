@@ -5,7 +5,6 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case dispositivo
     case diagnostico
     case limpiador
-    case paquetes
     case fileReplace
 
     var id: String { rawValue }
@@ -51,7 +50,6 @@ struct FuncionesHubView: View {
             case .dispositivo: DispositivoView()
             case .diagnostico: DiagnosticoView()
             case .limpiador: LimpiadorView()
-            case .paquetes: PaquetesView()
             case .fileReplace: FileReplaceView()
             }
         }
@@ -124,10 +122,6 @@ struct FuncionesHubView: View {
                 title: "CONTENEDORES",
                 value: engine.isLoadingContainers ? "buscando…" : "\(engine.containers.count) detectados"
             )
-            statusRow(
-                title: "PAQUETES",
-                value: engine.packages.isEmpty ? "ninguno importado" : "\(engine.packages.count) importados"
-            )
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -186,13 +180,6 @@ struct FuncionesHubView: View {
                 subtitle: "Caché y temporales",
                 tint: Tokens.success
             )
-            tileButton(
-                route: .paquetes,
-                icon: "shippingbox.fill",
-                title: "Paquetes .3106",
-                subtitle: "Importa, aplica y restaura",
-                tint: Tokens.accentHi
-            )
         }
         .frame(maxWidth: .infinity)
     }
@@ -233,7 +220,7 @@ struct FuncionesHubView: View {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Tokens.success)
-            Text("Esta pestaña escribe solo cuando tú lo confirmas: «Paquetes .3106» aplica parches con copia de los originales y «Reemplazo de archivos» puede guardar una copia verificada del original (recomendado) antes de tocar un contenedor. Los parches del juego también se activan en Aim o Holo.")
+            Text("Esta pestaña escribe solo cuando tú lo confirmas. «Reemplazo de archivos» guarda una copia verificada del original antes de tocar un contenedor. Los parches del juego vienen del servidor y se activan en Aim o Holo.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

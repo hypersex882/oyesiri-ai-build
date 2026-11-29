@@ -42,30 +42,10 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :JarvisAssetsSHA256 string $ASSETS_SHA" "$APP_PATH/Info.plist"
           python3 tools/macho_text_hash.py "$APP_PATH/OyeSiri" "$APP_PATH/Info.plist"
           python3 tools/macho_text_hash.py "$APP_PATH/OyeSiri" "$APP_PATH/Info.plist" --check
-          python3 - "$APP_PATH/Info.plist" <<'PY'
-          import plistlib, sys
-          path = sys.argv[1]
-          with open(path, "rb") as handle:
-              info = plistlib.load(handle)
-          info["CFBundleDocumentTypes"] = [
-              {"CFBundleTypeName": "Paquete 3106", "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner",
-               "LSItemContentTypes": ["com.qingtang.3106.patch-package", "com.qingtang.3106.config-package"]}
-          ]
-          info["UTImportedTypeDeclarations"] = [
-              {"UTTypeIdentifier": "com.qingtang.3106.patch-package", "UTTypeDescription": "Paquete 3106",
-               "UTTypeConformsTo": ["public.data"],
-               "UTTypeTagSpecification": {"public.filename-extension": ["3106"], "public.mime-type": ["application/octet-stream"]}},
-              {"UTTypeIdentifier": "com.qingtang.3106.config-package", "UTTypeDescription": "Config 3106",
-               "UTTypeConformsTo": ["public.data"],
-               "UTTypeTagSpecification": {"public.filename-extension": ["3105", "3106cfg"], "public.mime-type": ["application/octet-stream"]}}
-          ]
-          with open(path, "wb") as handle:
-              plistlib.dump(info, handle, fmt=plistlib.FMT_BINARY)
-          PY
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.7.6-74-public-unsigned.ipa Payload
-          ls -lh Jarvis-0.7.6-74-public-unsigned.ipa
+          zip -qr Jarvis-0.7.7-75-public-unsigned.ipa Payload
+          ls -lh Jarvis-0.7.7-75-public-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

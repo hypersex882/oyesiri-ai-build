@@ -1387,13 +1387,9 @@ final class AppState: ObservableObject {
         if preparedConfigKey == key, !preparedPackages.isEmpty, activationState.isReady {
             return
         }
-        // Ya hay una preparación distinta en curso: se encola SOLO la última
-        // selección y se cancela la espera de red actual si es posible.
-        if preparing {
-            if preparingConfigKey == key { return }
-            prepareQueued = true
-            prepareTask?.cancel()
-            return
+        if activationState.isReady, let prepared = preparedConfigKey, prepared != key {
+            appendLog("Opción cambiada: el paquete preparado anterior queda invalidado", kind: .warning)
+            showToast("Cambiar Aim/Holo invalida el paquete preparado · se prepara de nuevo", style: .info)
         }
         // Evitar reiniciar el debounce por dobles disparos de la misma opción.
         if let pending = pendingPrepareKey, pending == key, prepareTask != nil {
@@ -1468,6 +1464,7 @@ final class AppState: ObservableObject {
             return
         }
         preparingConfigKey = key
+        let prepareStarted = Date()
         activationState = .preparing
         aimSync = .syncing
         holoSync = .syncing
@@ -1480,38 +1477,49 @@ final class AppState: ObservableObject {
                Date().timeIntervalSince(cached.at) < Self.remotePackageCacheTTL {
                 remotePackages = cached.packages
             } else {
-                let aimPackage: RemotePreparedPackage?
-                if selectedAim != .none {
-                    aimPackage = try await RemoteControlService.shared.prepareAim(
+                let udid = verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
+                if selectedAim != .none, holoEnabled {
+                    // Aim y Holo en paralelo: reduce casi a la mitad la espera
+                    // de red de una preparación (solo se ejecuta una a la vez).
+                    async let aimRequest = RemoteControlService.shared.prepareAim(
                         aim: selectedAim.rawValue,
                         game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
                         session: session,
-                        udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
+                        udid: udid
                     )
+                    async let holoRequest = RemoteControlService.shared.prepareHolo(
+                        art: selectedHoloArt,
+                        game: selectedHoloGame,
+                        session: session,
+                        udid: udid
+                    )
+                    let (aimPackage, holoPackage) = try await (aimRequest, holoRequest)
+                    remotePackages = [aimPackage, holoPackage]
+                } else if selectedAim != .none {
+                    let aimPackage = try await RemoteControlService.shared.prepareAim(
+                        aim: selectedAim.rawValue,
+                        game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
+                        session: session,
+                        udid: udid
+                    )
+                    remotePackages = [aimPackage]
+                } else if holoEnabled {
+                    let holoPackage = try await RemoteControlService.shared.prepareHolo(
+                        art: selectedHoloArt,
+                        game: selectedHoloGame,
+                        session: session,
+                        udid: udid
+                    )
+                    remotePackages = [holoPackage]
                 } else {
-                    aimPackage = nil
+                    remotePackages = []
                 }
                 if Task.isCancelled {
                     activationState = .inactive
                     return
                 }
-                let holoPackage: RemotePreparedPackage?
-                if holoEnabled {
-                    holoPackage = try await RemoteControlService.shared.prepareHolo(
-                        art: selectedHoloArt,
-                        game: selectedHoloGame,
-                        session: session,
-                        udid: verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
-                    )
-                } else {
-                    holoPackage = nil
-                }
-                var fetched: [RemotePreparedPackage] = []
-                if let aimPackage { fetched.append(aimPackage) }
-                if let holoPackage { fetched.append(holoPackage) }
-                remotePackages = fetched
-                if !fetched.isEmpty {
-                    remotePackageCache[key] = (fetched, Date())
+                if !remotePackages.isEmpty {
+                    remotePackageCache[key] = (remotePackages, Date())
                     if remotePackageCache.count > Self.remotePackageCacheLimit {
                         let oldest = remotePackageCache.min { $0.value.at < $1.value.at }?.key
                         if let oldest { remotePackageCache.removeValue(forKey: oldest) }
@@ -1571,6 +1579,8 @@ final class AppState: ObservableObject {
             let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
             self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
+            let prepareMs = Int(Date().timeIntervalSince(prepareStarted) * 1000)
+            self.appendLog("Preparación completada en \(prepareMs) ms", kind: .info)
             if let metrics = SandboxPatchEngine.shared.lastPrepareMetrics {
                 self.appendLog(
                     "Peso del paquete: \(metrics.ruleCount) reglas · \(Formatting.bytes(metrics.replacementBytes)) (original \(Formatting.bytes(metrics.originalBytes))) · libre \(Formatting.bytes(metrics.freeBytes))",

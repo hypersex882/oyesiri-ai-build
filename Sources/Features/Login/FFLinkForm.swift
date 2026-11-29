@@ -176,6 +176,16 @@ struct FFLinkForm: View {
 
     private var regionPicker: some View {
         Menu {
+            Button {
+                state.setFFRegionAuto(true)
+            } label: {
+                if state.ffRegionAuto {
+                    Label(t("Automática (detectar al vincular)"), systemImage: "checkmark")
+                } else {
+                    Text(t("Automática (detectar al vincular)"))
+                }
+            }
+            Divider()
             ForEach(FFRegionChoice.all) { choice in
                 Button {
                     state.updateFFRegionChoice(choice)
@@ -197,7 +207,9 @@ struct FFLinkForm: View {
                         .font(.system(size: 9, weight: .heavy))
                         .kerning(0.9)
                         .foregroundStyle(Tokens.textTertiary)
-                    Text("\(t(state.ffRegionChoice.title)) · \(state.ffRegion.shortTitle)")
+                    Text(state.ffRegionAuto
+                         ? t("Automática · detecta la región")
+                         : "\(t(state.ffRegionChoice.title)) · \(state.ffRegion.shortTitle)")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(Tokens.textPrimary)
                 }
@@ -227,7 +239,9 @@ struct FFLinkForm: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Tokens.textTertiary)
-            Text(t("EE. UU., Norteamérica y Sudamérica usan el servidor de Brasil (BR). Indonesia, Asia y Europa usan el servidor de Singapur (SG)."))
+            Text((state.ffRegionAuto
+                 ? t("Al vincular se prueba la cuenta en los servidores BR, SG e IND y se usa el correcto.")
+                 : t("EE. UU., Norteamérica y Sudamérica usan el servidor de Brasil (BR). Indonesia, Asia y Europa usan el servidor de Singapur (SG).")))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

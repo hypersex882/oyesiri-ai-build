@@ -234,6 +234,10 @@ struct FFAccountLink: Codable, Equatable {
     /// Modo DEMO explícito del servidor (`"demo": true`). La app lo muestra en
     /// el chip y **no** persiste la identidad demo en Keychain.
     let demo: Bool
+    /// Región real que reporta el proveedor (p. ej. "US", "ID", "IND").
+    let accountRegion: String?
+    /// Cómo se obtuvo el grupo: `upstream`, `cache`, `demo` o `manual`.
+    let regionSource: String?
 
     enum CodingKeys: String, CodingKey {
         case ok
@@ -243,6 +247,8 @@ struct FFAccountLink: Codable, Equatable {
         case avatarID = "avatar_id"
         case linkedAt = "linked_at"
         case demo
+        case accountRegion = "account_region"
+        case regionSource = "region_source"
     }
 
     init(from decoder: Decoder) throws {
@@ -254,6 +260,8 @@ struct FFAccountLink: Codable, Equatable {
         avatarID = FFDecode.string(container, .avatarID)
         linkedAt = FFDecode.double(container, .linkedAt)
         demo = FFDecode.bool(container, .demo, default: false)
+        accountRegion = FFDecode.string(container, .accountRegion)
+        regionSource = FFDecode.string(container, .regionSource)
     }
 }
 

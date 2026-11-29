@@ -52,6 +52,12 @@ final class AppState: ObservableObject {
     @Published var ffRegion: FFRegion = .br
     /// Opción geográfica elegida en el login (EE. UU., Sudamérica, etc.).
     @Published var ffRegionChoice: FFRegionChoice = .fallback
+    /// Detección automática de la región al vincular (0.5.0+).
+    @Published var ffRegionAuto: Bool = true
+    /// Región real que reporta el proveedor (US/ID/IND…).
+    @Published var ffAccountRegion: String?
+    /// Origen de la detección: upstream/cache/demo/manual.
+    @Published var ffRegionSource: String?
     @Published var ffLinkBusy: Bool = false
     @Published var ffLinkError: String?
     /// Error tipado del último intento de vínculo. Es lo que decide si se
@@ -707,6 +713,9 @@ final class AppState: ObservableObject {
         ffRegionChoice = (storedChoice?.region == ffRegion ? storedChoice : nil)
             ?? FFRegionChoice.first(for: ffRegion)
             ?? .fallback
+        ffRegionAuto = preferences.ffRegionAuto
+        ffAccountRegion = stored?.accountRegion
+        ffRegionSource = stored?.regionSource
         ffLinkError = nil
         ffLinkFailure = nil
         ffLinkTransientFailures = 0
@@ -809,11 +818,25 @@ final class AppState: ObservableObject {
     func updateFFRegionChoice(_ choice: FFRegionChoice) {
         ffRegionChoice = choice
         ffRegion = choice.region
+        ffRegionAuto = false
         preferences.ffRegionRaw = choice.region.rawValue
         preferences.ffRegionChoiceRaw = choice.id
+        preferences.ffRegionAuto = false
         if ffLinkError != nil {
             ffLinkError = nil
             ffLinkFailure = nil
+            ffLinkTransientFailures = 0
+        }
+    }
+
+    /// Vuelve a la detección automática de región (sin combo manual).
+    func setFFRegionAuto(_ enabled: Bool) {
+        ffRegionAuto = enabled
+        preferences.ffRegionAuto = enabled
+        if ffLinkError != nil {
+            ffLinkError = nil
+            ffLinkFailure = nil
+            ffLinkTransientFailures = 0
         }
     }
 
@@ -900,16 +923,23 @@ final class AppState: ObservableObject {
             do {
                 let link = try await FFAccountService.shared.link(
                     uid: uid,
-                    region: self.ffRegion,
+                    regionCode: self.ffRegionAuto ? "auto" : self.ffRegion.serverCode,
                     session: session
                 )
                 try Task.checkCancellation()
+                let detected = FFRegion.from(link.region) ?? self.ffRegion
+                self.ffRegion = detected
+                self.ffRegionChoice = FFRegionChoice.first(for: detected) ?? self.ffRegionChoice
+                self.ffAccountRegion = link.accountRegion
+                self.ffRegionSource = link.regionSource ?? "manual"
                 let identity = FFIdentity(
                     uid: FFUID.normalize(link.uid),
-                    region: FFRegion.from(link.region)?.serverCode ?? self.ffRegion.serverCode,
+                    region: detected.serverCode,
                     nickname: link.nickname,
                     avatarID: link.avatarID,
-                    linkedAt: link.linkedAt ?? Date().timeIntervalSince1970
+                    linkedAt: link.linkedAt ?? Date().timeIntervalSince1970,
+                    accountRegion: link.accountRegion,
+                    regionSource: link.regionSource
                 )
                 if link.demo {
                     // B-FF4/DEMO: una identidad sintética no se persiste. Se

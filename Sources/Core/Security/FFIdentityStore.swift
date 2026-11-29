@@ -11,6 +11,10 @@ struct FFIdentity: Codable, Equatable {
     var nickname: String?
     var avatarID: String?
     var linkedAt: TimeInterval
+    /// Región real reportada por el proveedor (US/ID/IND…); opcional para
+    /// mantener compatibilidad con identidades guardadas antes de 0.5.0.
+    var accountRegion: String? = nil
+    var regionSource: String? = nil
 
     var regionValue: FFRegion? { FFRegion.from(region) }
 

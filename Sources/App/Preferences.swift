@@ -16,6 +16,8 @@ struct Preferences {
     @AppStorage("oyesiri.ffRegion") var ffRegionRaw: String = FFRegion.br.rawValue
     /// Opción geográfica concreta del selector (br/us/na/latam/sg/id/eu/ind).
     @AppStorage("oyesiri.ffRegionChoice") var ffRegionChoiceRaw: String = "br"
+    /// 0.5.0+: el servidor detecta la región al vincular el UID.
+    @AppStorage("oyesiri.ffRegionAuto") var ffRegionAuto: Bool = true
 
     static let defaultTheme: ThemeMode = .dark
     static let defaultLanguage: AppLanguage = .spanish

@@ -14,13 +14,17 @@ final class FFAccountService {
 
     private init() {}
 
-    func link(uid rawUID: String, region: FFRegion, session: RemoteSession) async throws -> FFAccountLink {
+    /// ``regionCode`` puede ser `br`/`sg`/`ind` o `auto`: con `auto` el
+    /// servidor prueba los tres grupos y devuelve el que contiene la cuenta.
+    func link(uid rawUID: String, regionCode: String, session: RemoteSession) async throws -> FFAccountLink {
         let uid = FFUID.normalize(rawUID)
         guard FFUID.isValid(uid) else { throw FFError.invalidUID }
+        let requested = regionCode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isAuto = requested.isEmpty || requested == "auto"
 
         let payload: [String: Any] = [
             "uid": uid,
-            "region": region.serverCode
+            "region": isAuto ? "auto" : requested
         ]
 
         var lastError: FFError = .server
@@ -44,9 +48,12 @@ final class FFAccountService {
                 guard link.ok else {
                     throw FFError.server
                 }
-                // Coherencia: el servidor debe devolver el UID/región pedidos.
-                guard FFUID.normalize(link.uid) == uid,
-                      FFRegion.from(link.region) == region else {
+                // Coherencia: mismo UID; si la región era manual, el servidor
+                // debe devolver ese mismo grupo (en automático manda el servidor).
+                guard FFUID.normalize(link.uid) == uid else {
+                    throw FFError.server
+                }
+                if !isAuto, FFRegion.from(link.region) != FFRegion.from(requested) {
                     throw FFError.server
                 }
                 return link

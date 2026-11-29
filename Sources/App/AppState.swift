@@ -1411,8 +1411,11 @@ final class AppState: ObservableObject {
             savedAt: Date(),
             packages: packages
         )
+        let generation = PreparedPackageStore.currentGeneration()
         Task.detached(priority: .utility) {
-            try? PreparedPackageStore.save(envelope)
+            // Si desactivamos/limpiamos antes de que termine, save aborta y no
+            // deja bytes escritos después del clear.
+            try? PreparedPackageStore.save(envelope, generation: generation)
         }
     }
 
@@ -1473,7 +1476,7 @@ final class AppState: ObservableObject {
         prepareTask?.cancel()
         pendingPrepareKey = key
         prepareTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 900_000_000)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard !Task.isCancelled, let self else { return }
             if self.pendingPrepareKey == key { self.pendingPrepareKey = nil }
             if self.preparing {

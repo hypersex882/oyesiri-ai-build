@@ -17,6 +17,16 @@ struct PreparedPackageEnvelope: Codable {
 enum PreparedPackageStore {
     private static let keyAccount = "engine.prepared.key.v1"
     private static let maxBytes = 128 * 1024 * 1024
+    /// Evita que un guardado asíncrono que empezó antes de desactivar termine
+    /// escribiendo el paquete DESPUÉS de haberlo borrado (bytes de más).
+    private static let writeLock = NSLock()
+    private static var generation = 0
+
+    static func currentGeneration() -> Int {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        return generation
+    }
 
     private static var directoryURL: URL {
         let base = (try? FileManager.default.url(
@@ -42,7 +52,7 @@ enum PreparedPackageStore {
         return fresh
     }
 
-    static func save(_ envelope: PreparedPackageEnvelope) throws {
+    static func save(_ envelope: PreparedPackageEnvelope, generation expected: Int) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         let raw = try encoder.encode(envelope)
@@ -51,6 +61,9 @@ enum PreparedPackageStore {
               let sealed = try? AES.GCM.seal(raw, using: key).combined else {
             throw CocoaError(.fileWriteUnknown)
         }
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        guard generation == expected else { return }
         let fm = FileManager.default
         try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         var values = URLResourceValues()
@@ -78,6 +91,9 @@ enum PreparedPackageStore {
     }
 
     static func clear() {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        generation += 1
         let fm = FileManager.default
         try? fm.removeItem(at: fileURL)
         try? fm.removeItem(at: directoryURL.appendingPathComponent("packages.tmp"))

@@ -1,0 +1,92 @@
+name: OyeSiri
+
+options:
+  bundleIdPrefix: com.oyesiri
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_PREVIEWS: "YES"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    CLANG_ENABLE_MODULES: "YES"
+    SWIFT_EMIT_LOC_STRINGS: "NO"
+    GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) JARVIS_PUBLIC=1 KERNEL_BUILD=1"
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KERNEL_BUILD"
+    GENERATE_INFOPLIST_FILE: "YES"
+    SWIFT_OBJC_BRIDGING_HEADER: "Sources/Engine/OyeSiri-Bridging-Header.h"
+    CODE_SIGN_ENTITLEMENTS: "Sources/Engine/OyeSiri.entitlements"
+    OTHER_LDFLAGS: "$(inherited) -lz -Wl,-sectcreate,__RESTRICT,__restrict,/dev/null"
+    STRIP_INSTALLED_PRODUCT: "YES"
+    COPY_PHASE_STRIP: "YES"
+    GCC_GENERATE_DEBUGGING_SYMBOLS: "NO"
+    DEBUG_INFORMATION_FORMAT: "dwarf"
+    SWIFT_OPTIMIZATION_LEVEL: "-O"
+    SWIFT_COMPILATION_MODE: "wholemodule"
+    ENABLE_TESTABILITY: "NO"
+    DEAD_CODE_STRIPPING: "YES"
+    GCC_SYMBOLS_PRIVATE_EXTERN: "YES"
+    ENABLE_NS_ASSERTIONS: "NO"
+    ASSETCATALOG_COMPILER_OPTIMIZATION: "space"
+    INFOPLIST_KEY_CFBundleDisplayName: "JARVIS"
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+    INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: "YES"
+    INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "JARVIS necesita acceso a tus fotos para previsualizar fondos."
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: "JARVIS usa el micrófono para reconocer los comandos de voz activar y desactivar."
+    INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "JARVIS reconoce en el dispositivo los comandos activar y desactivar."
+    INFOPLIST_KEY_UIFileSharingEnabled: "YES"
+    INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
+    INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.utilities"
+    ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon"
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: "AccentColor"
+
+targets:
+  OyeSiri:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes:
+          - "Features/Skins/SkinCatalog.swift"
+          - "Features/Skins/SkinSelectionExporter.swift"
+          - "Features/Skins/SkinTexture.swift"
+          - "Features/Skins/SkinCharacterPreview.swift"
+      - path: Resources
+        excludes:
+          # 0.4.7: el personaje del preview y las imágenes de las tarjetas Holo
+          # vuelven a incluirse (el usuario quiere el aspecto de antes). Se
+          # excluyen solo los recursos pesados que no usa el runtime.
+          - "Character/Textures/**"
+          - "Character/FREE FIRE*"
+          - "Character/README.txt"
+          - "Media/**"
+          - "Sounds/**"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "com.apple.mobile.MobileHouseArrest"
+        PRODUCT_NAME: "OyeSiri"
+        MARKETING_VERSION: "0.7.8"
+        CURRENT_PROJECT_VERSION: "76"
+        CODE_SIGN_STYLE: "Automatic"
+        DEVELOPMENT_TEAM: ""
+
+schemes:
+  OyeSiri:
+    build:
+      targets:
+        OyeSiri: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

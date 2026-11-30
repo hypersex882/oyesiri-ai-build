@@ -156,6 +156,9 @@ struct FFOutfit: Codable, Equatable {
     let renderableCount: Int
     /// `true` cuando hay alguna prenda equipada sin malla 3D.
     let partial: Bool
+    /// PNG 1024×1024 del outfit exacto (proveedor centralizado).
+    let previewAvailable: Bool
+    let previewImagePath: String?
     let glbURL: URL?
     let glbSHA256: String?
     let glbSize: Int?
@@ -180,6 +183,8 @@ struct FFOutfit: Codable, Equatable {
         case glbSHA256 = "glb_sha256"
         case glbSize = "glb_size"
         case glbPending = "glb_pending"
+        case previewAvailable = "preview_available"
+        case previewImagePath = "preview_image_url"
         case updatedAt = "updated_at"
         case demo
     }
@@ -203,6 +208,8 @@ struct FFOutfit: Codable, Equatable {
         glbSHA256 = FFDecode.string(container, .glbSHA256)?.lowercased()
         glbSize = FFDecode.int(container, .glbSize)
         glbPending = FFDecode.bool(container, .glbPending, default: false)
+        previewAvailable = FFDecode.bool(container, .previewAvailable, default: false)
+        previewImagePath = FFDecode.string(container, .previewImagePath)
         updatedAt = FFDecode.double(container, .updatedAt)
         demo = FFDecode.bool(container, .demo, default: false)
     }
@@ -227,6 +234,13 @@ struct FFOutfit: Codable, Equatable {
         guard let hash = glbSHA256, hash.count == 64,
               hash.allSatisfy({ $0.isHexDigit }) else { return false }
         guard let size = glbSize, size > 0, size <= OutfitLimits.maxGLBBytes else { return false }
+        return true
+    }
+
+    /// PNG de outfit válido para la vista 2D cuando no hay malla 3D.
+    var isPreviewUsable: Bool {
+        guard ok, previewAvailable else { return false }
+        guard let path = previewImagePath, path.hasPrefix("/api/ff/") else { return false }
         return true
     }
 

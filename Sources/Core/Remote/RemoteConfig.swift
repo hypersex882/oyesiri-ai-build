@@ -60,6 +60,7 @@ enum RemoteConfig {
     static let ffOutfitPath = Obfuscated.string("enc1:5brc7b4gV50wYbRP3I0h7GYs4OLsZxi/9FTp0eWvSkKS5gwinn/ok/eO")
     static let ffImagePath = Obfuscated.string("enc1:aEDV0paTZ5jMQynrrx/ypHd2FKJBrVaKx+UKBOUALajs42E5/9TLb+c=")
     static let ffGLBPath = Obfuscated.string("enc1:7saCVoydpsgryuUHcqosjlZdyuAEaMKBz1HS9wEA2haV9E5QSYJ3SESRuWaEDA==")
+    static let ffOutfitImagePath = Obfuscated.string("enc1:lyZlJqa46unedJCFI314MU2ZFy8wwB753yuWvHKI/+8M5Sfq1EEMSuyfMGmbjg==")
 
     static let licensePrefix = Obfuscated.string("enc1:XzNpl517dzm4Ca4VkIjURqzpnMbAhCFUHJHWLEjo2D0=")
     static let licenseKeyRegex = Obfuscated.string("enc1:ztaTF//5BFHytrzhPGCiuF+1x7H3klcqp1OKfXTWpK97fV+eZP7CuWgaqHVtIYPWTBYQ")

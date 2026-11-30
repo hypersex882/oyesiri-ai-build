@@ -22,6 +22,7 @@ actor OutfitService {
     private let client = APIClient.shared
     private let cache = OutfitCache.shared
     private var inFlight: [String: Task<URL, Error>] = [:]
+    private var previewInFlight: [String: Task<URL, Error>] = [:]
 
     /// Sesión exclusiva para un CDN allowlisted con URL firmada. Nunca se usa
     /// para el host del Estudio: esa ruta exige cookies/firma y va por
@@ -150,6 +151,51 @@ actor OutfitService {
         } catch {
             return false
         }
+    }
+
+    /// PNG 1024×1024 del outfit exacto cuando el proveedor no da mallas 3D.
+    /// Se descarga por el mismo pipeline autenticado del GLB y se cachea en
+    /// Caches/JARVIS-FF-PREVIEW con un nombre hash (sin UID en claro).
+    func ensurePreviewImage(for outfit: FFOutfit, session: RemoteSession) async throws -> URL {
+        guard outfit.isPreviewUsable, let path = outfit.previewImagePath else {
+            throw FFError.glbUnavailable
+        }
+        let account = OutfitCache.accountDigest(uid: outfit.uid, region: outfit.region)
+        let digest = SHA256.hash(data: Data("preview|\(account)|\(outfit.cacheKey)".utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("JARVIS-FF-PREVIEW", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let destination = directory.appendingPathComponent("\(digest).png")
+        if FileManager.default.fileExists(atPath: destination.path) {
+            return destination
+        }
+        if let running = previewInFlight[digest] {
+            return try await running.value
+        }
+        let task = Task<URL, Error> {
+            let temporary = try await self.client.download(
+                path: path,
+                queryItems: [],
+                cookies: AuthService.shared.cookies(for: session),
+                accepts: "image/png",
+                maxBytes: 8 * 1024 * 1024,
+                timeout: OutfitLimits.resourceTimeout
+            )
+            do {
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    try? FileManager.default.removeItem(at: destination)
+                }
+                try FileManager.default.moveItem(at: temporary, to: destination)
+                return destination
+            } catch {
+                self.cleanUp(temporary)
+                throw FFError.cacheFailure("no se pudo guardar el preview")
+            }
+        }
+        previewInFlight[digest] = task
+        defer { previewInFlight[digest] = nil }
+        return try await task.value
     }
 
     func lastCachedOutfit(uid: String, region: FFRegion) async -> CachedOutfit? {

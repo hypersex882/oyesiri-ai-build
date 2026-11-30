@@ -20,6 +20,8 @@ final class OutfitViewModel: ObservableObject {
     @Published private(set) var state: State = .idle
     /// URL local del GLB a renderizar; `nil` = personaje actual (OBJ/procedural).
     @Published private(set) var modelURL: URL?
+    /// PNG del outfit exacto cuando el proveedor no entrega mallas 3D.
+    @Published private(set) var previewImageURL: URL?
     /// Cambia cada vez que `modelURL` cambia de verdad: es la clave que usa el
     /// `Coordinator` de SceneKit para no recargar si nada cambió.
     @Published private(set) var revision: Int = 0
@@ -111,6 +113,7 @@ final class OutfitViewModel: ObservableObject {
             clearModel()
             lastInput = nil
             nickname = nil
+            previewImageURL = nil
             state = .notLinked
             return
         }
@@ -176,9 +179,24 @@ final class OutfitViewModel: ObservableObject {
             }
 
             guard outfit.isGLBUsable else {
+                // El proveedor centralizado no da mallas 3D por prenda. Si
+                // entrega el PNG 1024×1024, se muestra ese preview exacto en
+                // lugar de dejar el personaje genérico y "SIN OUTFIT".
+                if outfit.isPreviewUsable {
+                    state = .loading(cached: false)
+                    if let preview = try? await service.ensurePreviewImage(
+                        for: outfit, session: session
+                    ) {
+                        try Task.checkCancellation()
+                        previewImageURL = preview
+                        state = .ready(outfit, cacheHit: false)
+                        return
+                    }
+                }
                 state = .fallback(.glbUnavailable)
                 return
             }
+            previewImageURL = nil
 
             // 3) GLB verificado (caché o descarga autenticada con la sesión).
             let url = try await service.ensureGLB(for: outfit, session: session)
@@ -200,6 +218,7 @@ final class OutfitViewModel: ObservableObject {
     }
 
     private func clearModel() {
+        previewImageURL = nil
         if modelURL != nil {
             modelURL = nil
             revision += 1

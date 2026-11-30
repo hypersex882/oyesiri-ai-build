@@ -276,6 +276,29 @@ struct AimView: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
+                if let preview = outfit.previewImageURL,
+                   let image = UIImage(contentsOfFile: preview.path) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: geometry.size.width * 0.92,
+                               height: geometry.size.height * 0.92)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .background(Tokens.bgElevated.opacity(0.35))
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(alignment: .bottomTrailing) {
+                            Text("PREVIEW 2D")
+                                .font(.system(size: 8.5, weight: .heavy))
+                                .foregroundStyle(AimEnterprise.greenHi)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(.black.opacity(0.45), in: Capsule())
+                                .padding(10)
+                        }
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+
                 badges
                     .padding(12)
 

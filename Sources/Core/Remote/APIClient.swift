@@ -321,9 +321,9 @@ final class APIClient: NSObject, URLSessionDelegate {
         let signedOrigin = request.value(forHTTPHeaderField: "Origin") ?? ""
         let signedContentType = request.value(forHTTPHeaderField: "Content-Type") ?? ""
         let signedCSRF = request.value(forHTTPHeaderField: "x-csrf") ?? ""
-        let canonical = "v3\n\(method.uppercased())\n\(signedPath)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)\n\(deviceID)\n\(build)\n\(signedOrigin)\n\(signedContentType)\n\(signedCSRF)"
+        let canonical = "v4\n\(method.uppercased())\n\(signedPath)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)\n\(deviceID)\n\(build)\n\(signedCSRF)"
         if let signature = DeviceSigner.shared.signature(for: Data(canonical.utf8)) {
-            request.setValue("3", forHTTPHeaderField: "X-Jarvis-Sign-Version")
+            request.setValue("4", forHTTPHeaderField: "X-Jarvis-Sign-Version")
             request.setValue(signature.base64EncodedString(),
                              forHTTPHeaderField: "X-Jarvis-Signature")
             request.setValue(signedTimestamp, forHTTPHeaderField: "X-Jarvis-Timestamp")

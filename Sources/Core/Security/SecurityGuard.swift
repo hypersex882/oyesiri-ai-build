@@ -1234,11 +1234,11 @@ enum SecurityGuard {
     ///
     /// Si se rotan hosts/claves, actualizar AMBOS sitios en la misma entrega.
     private enum PolicyBaseline {
-        static let studioHost = Obfuscated.string("ZXN0dWRpby5oeXBlcnNleHJlc2VsbGVycy5jb20=")
-        static let panelHost = Obfuscated.string("aHlwZXJzZXhyZXNlbGxlcnMuY29t")
-        static let signingKey = Obfuscated.string("SDNBbjl4ZDE0bVdzL3ptaEVaQzFFaExXMW5DVG9zM0hlUm13TDFNY0xJZz0=")
-        static let manifestPath = Obfuscated.string("L2FwaS9hcHAvbWFuaWZlc3Q=")
-        static let versionPath = Obfuscated.string("L2FwaS9hcHAvdmVyc2lvbg==")
+        static let studioHost = Obfuscated.string("enc1:h+1MJbThoBmJUse4WNkzpURrhP3T9ZdL+m+0F0N1pl15l7UngQBbn+uZcFDj/XknLPzbYuS/qS6n")
+        static let panelHost = Obfuscated.string("enc1:prDr5ByWwz0+CgB/MR7nGlJGPwNngEZyfZglbNGyp2M72bq3xMiSGobrhU5wo3lMpw==")
+        static let signingKey = Obfuscated.string("enc1:SNxLbi/sdd4Z4PI4RUm14GiueFgBogdDeE4fkDDZDAvHb19qV/SJzMQHEqEy9z16wvA1tXKeAZ47XC1jkR0zvqtd48YsgKXb")
+        static let manifestPath = Obfuscated.string("enc1:iF5fCTGqNh3zQNjUXYjC4J8t00e8qtwaXqUjRnCTw7Uy0fM7Wqid2srqweCm")
+        static let versionPath = Obfuscated.string("enc1:rorZvfTsp2nGSfKVVzpIX4Xev4L+88EuG1XR6iVR6VjdWhNlOXdmj823/r4=")
     }
 
     static var policyIntact: Bool {

@@ -9,6 +9,9 @@ enum LicenseStep: Equatable {
     case offline
     case invalid
     case expired
+    /// La sesión estaba ligada a otra firma/clave de instalación; hay que
+    /// volver a validar la licencia para registrar la clave actual.
+    case sessionExpired
     case success
 }
 

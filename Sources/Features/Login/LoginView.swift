@@ -527,6 +527,12 @@ struct LoginView: View {
                 title: t("CLAVE CADUCADA"),
                 message: state.licenseMessage ?? t("Consigue una clave nueva para seguir.")
             )
+        case .sessionExpired:
+            InlineBanner(
+                kind: .warn,
+                title: t("VUELVE A ENTRAR"),
+                message: state.licenseMessage ?? t("La firma de esta instalación cambió. Valida tu licencia otra vez.")
+            )
         case .success:
             InlineBanner(
                 kind: .ok,

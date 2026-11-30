@@ -25,6 +25,7 @@ final class AppState: ObservableObject {
     @Published private(set) var licenseLockoutUntil: Date?
     @Published private(set) var licenseLockoutRemaining: Int = 0
     private var licenseLockoutTimer: Task<Void, Never>?
+    private var sessionInvalidObserver: NSObjectProtocol?
     @Published var remoteSession: RemoteSession?
     @Published var studioSessionAvailable: Bool = false
     @Published var loginError: String?
@@ -251,6 +252,15 @@ final class AppState: ObservableObject {
         JarvisCommandCenter.shared.attach(self)
         installHeartbeatObservers()
         refreshLicenseLockout()
+        sessionInvalidObserver = NotificationCenter.default.addObserver(
+            forName: .jarvisSessionInvalidated,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleSessionInvalidated()
+            }
+        }
     }
 
     deinit {
@@ -258,6 +268,9 @@ final class AppState: ObservableObject {
         licenseLockoutTimer?.cancel()
         for observer in heartbeatObservers {
             NotificationCenter.default.removeObserver(observer)
+        }
+        if let sessionInvalidObserver {
+            NotificationCenter.default.removeObserver(sessionInvalidObserver)
         }
     }
 
@@ -1227,6 +1240,18 @@ final class AppState: ObservableObject {
             }
             self.bootTask = nil
         }
+    }
+
+    /// La sesión pertenecía a otra firma/clave de instalación. Se borra la
+    /// sesión local y se pide licencia otra vez para registrar la clave actual.
+    @MainActor
+    private func handleSessionInvalidated() {
+        guard !isDemoSession, isLoggedIn || remoteSession != nil else { return }
+        appendLog("La firma de instalación cambió: se cierra la sesión para revalidar.", kind: .warning)
+        signOut()
+        licenseStep = .sessionExpired
+        licenseMessage = "La firma de esta instalación cambió. Valida tu licencia otra vez para registrar este dispositivo."
+        showToast("Vuelve a validar tu licencia", style: .error)
     }
 
     func signOut() {

@@ -39,6 +39,12 @@ struct APIResponse {
 /// `__Host-ipa_session`/`__Host-ipa_device`, `X-Device-Id`, firma P-256
 /// (`X-Jarvis-Signature`/timestamp/nonce), `Origin`/`Referer`, allowlist de
 /// host, sin redirects, timeout y pinning.
+extension Notification.Name {
+    /// La firma de instalación ya no coincide con la sesión; hay que
+    /// borrar la sesión local y volver a validar la licencia.
+    static let jarvisSessionInvalidated = Notification.Name("jarvis.session.invalidated")
+}
+
 final class APIClient: NSObject, URLSessionDelegate {
     static let shared = APIClient()
 
@@ -491,6 +497,9 @@ final class APIClient: NSObject, URLSessionDelegate {
             .lowercased()
         var error = base
         error.serverCode = (rawCode?.isEmpty == false) ? rawCode : nil
+        if rawCode == "device_signature_required" || rawCode == "session_invalid" {
+            NotificationCenter.default.post(name: .jarvisSessionInvalidated, object: nil)
+        }
         return error
     }
 
@@ -512,6 +521,13 @@ final class APIClient: NSObject, URLSessionDelegate {
                 return RemoteError(code: .unauthorized, message: message ?? "Sesión no válida o caducada. Vuelve a entrar.")
             }
             return RemoteError(code: .invalidKey, message: message ?? "Licencia no válida.")
+        case "device_signature_required", "session_invalid":
+            // La sesión pertenece a otra instalación/clave. La app limpia la
+            // sesión y pide licencia otra vez; así se registra la clave nueva.
+            return RemoteError(
+                code: .unauthorized,
+                message: message ?? "La firma de esta instalación cambió. Vuelve a validar tu licencia."
+            )
         case "expired", "not_active", "banned_license":
             return RemoteError(code: .expiredKey, message: message ?? "La licencia ha caducado o no está activa.")
         case "license_unavailable":

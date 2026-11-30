@@ -2155,11 +2155,15 @@ final class AppState: ObservableObject {
     }
 
     private var engineUnavailableMessage: String {
-        if ExploitSupport.backend == .unsupported,
-           ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            return "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).\(ProcessInfo.processInfo.operatingSystemVersion.minorVersion): firma la app con un perfil que incluya App Group (iOS 26.7+ y 27.x). En 26.0â€“26.6.1 funciona sin App Group."
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        let patch = v.patchVersion
+        let full = "\(v.majorVersion).\(v.minorVersion)" + (patch > 0 ? ".\(patch)" : "")
+        let build = SupportPolicy.iosBuild
+        if let reason = SupportPolicy.rejectionReason {
+            let buildText = build.isEmpty ? "" : " (build \(build))"
+            return "iOS \(full)\(buildText): \(reason)"
         }
-        return "Este iOS no es compatible con la inyecciÃ³n: \(ExploitSupport.backendDescription)."
+        return "Este iOS no es compatible con la inyección: \(ExploitSupport.backendDescription)."
     }
 
     // MARK: - Actualizaciones

@@ -213,6 +213,9 @@ enum SupportPolicy {
             return "iOS \(base) fuera de rango verificado"
         }
         if major == 27 && minor == 3 {
+            if patch == 0 && verifiedIOS27Builds.contains(build) && !appGroupAvailable {
+                return "iOS \(base) \(build) · sin App Group en la firma"
+            }
             return "iOS \(base) \(build) · motor B cerrado por Apple"
         }
         if major == 26 {
@@ -245,7 +248,10 @@ enum SupportPolicy {
         if major == 27 && minor == 3 {
             let builds = verifiedIOS27Builds.joined(separator: ", ")
             let current = build.isEmpty ? "desconocido" : build
-            return "iOS 27.3 ya no permite el motor B salvo en los builds verificados (\(builds)). Este build es \(current)."
+            if patch == 0 && verifiedIOS27Builds.contains(build) && !appGroupAvailable {
+                return "iOS 27.3 build \(current) necesita el App Group en la firma; esta instalación no lo tiene."
+            }
+            return "iOS 27.3 ya no permite el motor B salvo en los builds verificados (\(builds)) con App Group. Este build es \(current)."
         }
         if major == 17 || major == 18 {
             let inVersionRange = supportsKernel(major: major, minor: minor, patch: patch)

@@ -1646,10 +1646,16 @@ final class AppState: ObservableObject {
                     guard !decoded.project.rules.isEmpty else {
                         throw PatchEngineError.invalidPackage
                     }
+                    // Free Fire cambia el nombre del bundle de shaders entre
+                    // versiones. Holo trae un nombre fijo; si no existe, buscar
+                    // el shaders.* real del contenedor para que el parche se
+                    // aplique en la versión actual del juego.
+                    var project = decoded.project
+                    _ = ShaderTargetRemap.apply(to: &project)
                     prepared.append(
                         PreparedPatchPackage(
                             label: remote.label,
-                            project: decoded.project,
+                            project: project,
                             sha256: remote.sha256
                         )
                     )

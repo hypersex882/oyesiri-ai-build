@@ -425,6 +425,11 @@ struct HoloArmView: View {
         return Button {
             state.holoEnabled = true
             withAnimation(.easeOut(duration: 0.16)) { selectedArt = art }
+            // Si se toca el arte que ya estaba seleccionado (el primer HOLO
+            // VERDE por defecto), onChange no dispara; preparar explícitamente.
+            state.selectedHoloArt = art
+            state.selectedHoloGame = selectedGame
+            state.scheduleActivationPrepare()
             // `onChange(of: selectedArt)` ya llama a scheduleHoloSync(); evitar
             // un segundo schedule por toque.
         } label: {

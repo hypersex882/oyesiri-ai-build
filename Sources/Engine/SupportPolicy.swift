@@ -10,8 +10,8 @@ import Foundation
 ///
 /// Diferencias deliberadas con el motor antiguo de JARVIS:
 /// - `badQuery` solo cubre 26.0–26.6.1 (antes aceptaba 26.6.2+).
-/// - `worseQuery` solo cubre 26.7–26.7.2 y 27.0–27.2 / 27.3 build `24C5037i`
-///   (antes aceptaba 26.8+ por la rama `else`).
+/// - `worseQuery` cubre 26.6.2–26.7.2 y 27.0–27.2 / 27.3 build `24C5037i`
+///   (en 26.6.2 se usa el backend B porque bad_query ya está parcheado).
 /// - La cadena kernel (iOS 17/18) solo cuenta si la build la incluye
 ///   (`KernelSupport.isKernelBackend`); la build pública la excluye vía
 ///   `project.yml`, así que en ella 17/18 quedan `unsupported` con motivo
@@ -26,7 +26,10 @@ enum SupportPolicy {
     /// Release de iOS 18 que cerró la ventana de la cadena kernel.
     static let ios18KernelPatchedAt = "18.7.2"
     static let verifiedIOS26BadQueryRange = "26.0–26.6.1"
-    static let verifiedIOS26WorseQueryRange = "26.7–26.7.2"
+    /// El proyecto upstream de worse_query cubre 26.0–26.7.2; Erosion lo
+    /// verifica también en 26.6.2 (funcionalidad limitada). JARVIS habilita
+    /// esa build con el backend B porque bad_query fue parcheado en 26.6.2.
+    static let verifiedIOS26WorseQueryRange = "26.6.2–26.7.2"
     /// Todo 27.0–27.2 se acepta sin mirar el patch: la etiqueta no debe
     /// reclamar una frontera de patch que el código no aplica.
     static let verifiedIOS27Range = "27.0–27.2"
@@ -99,7 +102,7 @@ enum SupportPolicy {
         return minor < 6 || (minor == 6 && patch <= 1)
     }
 
-    /// worse_query: 26.7–26.7.2; 27.0–27.2 sin mirar patch; 27.3.0 solo con
+    /// worse_query: 26.6.2–26.7.2; 27.0–27.2 sin mirar patch; 27.3.0 solo con
     /// build verificada. `build` por defecto vacío = fail-closed.
     static func supportsWorseQuery(
         major: Int,
@@ -109,6 +112,11 @@ enum SupportPolicy {
     ) -> Bool {
         guard minor >= 0, patch >= 0 else { return false }
         if major == 26 {
+            // 26.6.2 es la primera build donde bad_query ya no sirve; el
+            // upstream de worse_query cubre 26.0–26.7.2 y Erosion verifica
+            // 26.6.2. No se habilita 26.6.0/26.6.1 para no cambiar un backend
+            // que ya funciona en esas builds.
+            if minor == 6 { return patch >= 2 }
             return minor == 7 && patch <= 2
         }
         if major == 27 {
@@ -220,7 +228,9 @@ enum SupportPolicy {
         }
         if major == 26 {
             if minor == 7 { return "iOS \(base) sin App Group en la firma" }
-            if minor == 6 { return "iOS \(base) · 26.6.2+ sin motor" }
+            if minor == 6 {
+                return "iOS \(base) · 26.6.2+ necesita App Group en la firma"
+            }
             return "iOS \(base) fuera de rango verificado"
         }
         if major == 27 {
@@ -265,12 +275,12 @@ enum SupportPolicy {
                 return "iOS 26.7–26.7.2 necesita el App Group en la firma; esta instalación no lo tiene. Firma con un perfil que incluya App Group."
             }
             if minor == 6 && patch > 1 {
-                return "iOS 26.6.2–26.6.x no tiene motor: bad_query solo cubre 26.0–26.6.1 y worse_query empieza en 26.7. No se puede inyectar en esta versión."
+                return "iOS 26.6.2 usa el backend B (worse_query): bad_query ya está parcheado en esta build. Necesita el App Group en la firma; esta instalación no lo tiene. Firma con un perfil que incluya App Group."
             }
             if minor > 7 {
                 return "iOS 26.7.3+ ya no permite el motor B (Apple parcheó la técnica)."
             }
-            return "iOS \(major).\(minor).\(patch) está fuera del rango verificado (26.0–26.6.1 y 26.7–26.7.2)."
+            return "iOS \(major).\(minor).\(patch) está fuera del rango verificado (26.0–26.6.1, 26.6.2–26.7.2 y 27.0–27.2)."
         }
         if major == 27 {
             if minor <= 2 {

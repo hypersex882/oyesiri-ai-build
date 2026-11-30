@@ -328,6 +328,14 @@ final class APIClient: NSObject, URLSessionDelegate {
                              forHTTPHeaderField: "X-Jarvis-Signature")
             request.setValue(signedTimestamp, forHTTPHeaderField: "X-Jarvis-Timestamp")
             request.setValue(signedNonce, forHTTPHeaderField: "X-Jarvis-Nonce")
+            // Firma de respaldo v2 (sin Origin/Content-Type/CSRF). El servidor
+            // la usa solo si la v3 no valida, por ejemplo si Cloudflare cambia
+            // esas cabeceras en el trayecto.
+            let canonicalV2 = "v2\n\(method.uppercased())\n\(signedPath)\n\(signedTimestamp)\n\(signedNonce)\n\(bodyHash)\n\(deviceID)\n\(build)"
+            if let signatureV2 = DeviceSigner.shared.signature(for: Data(canonicalV2.utf8)) {
+                request.setValue(signatureV2.base64EncodedString(),
+                                 forHTTPHeaderField: "X-Jarvis-Signature-V2")
+            }
         }
         return request
     }

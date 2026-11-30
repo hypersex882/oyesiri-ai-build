@@ -24,6 +24,8 @@ enum RemoteConfig {
     static let refererHeader = Obfuscated.string("enc1:qVzpMqnoQ+51luHHfOwKR/SKqBaV6QgrKqKARnMILax9SC6CAPgd9Zu2grgBdZ6CYwNvQiGFPBh95i83q6XiaBjL")
 
     static let packageSigningPublicKey = Obfuscated.string("enc1:qABgtc+lKvCdNTzEHIC0uwTZsW5mh9PBFktA0AI9lkIg68uNrMJ4gKVvJhHFcG4VqJDl+FimzVATq8FRZPV5qP45VO0Qr1H6")
+    /// Clave pública estática P-256 del servidor para el sobre E2E de la API.
+    static let apiEnvelopePublicKey = Obfuscated.string("enc1:L9Bt6p875oQC099KSIDkiPDp4/MHZnkNd0Ox0BjnFvvcbFOpvpMUypBLuFnsjm8huBRMtffZ991SM5MoN0nKbjS6JG4dbgKHoe6G4CSHLOGJ+/5Gy8Q/Rhyw6dHKGzSkp/ozPcFldNVEr94KqsVrqhoND5Y=")
 
     static let requestTimeout: TimeInterval = 20
     /// Tope total de una descarga (GLB de hasta 20 MB). El timeout por petición

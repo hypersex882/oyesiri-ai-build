@@ -337,6 +337,18 @@ final class APIClient: NSObject, URLSessionDelegate {
                                  forHTTPHeaderField: "X-Jarvis-Signature-V2")
             }
         }
+        // Sobre E2E: se cifra DESPUÉS de firmar; el servidor descifra y luego
+        // verifica la firma sobre el JSON en claro.
+        if APIEnvelope.shouldEnvelope(url: url, method: method),
+           APIEnvelope.requestKey != nil,
+           APIEnvelope.responseKey != nil {
+            request.setValue("v1", forHTTPHeaderField: "X-Jarvis-E2E")
+            request.setValue(APIEnvelope.clientPublicKey, forHTTPHeaderField: "X-Jarvis-Client-Key")
+            if let body, let key = APIEnvelope.requestKey,
+               let encrypted = APIEnvelope.encrypt(body, key: key) {
+                request.httpBody = encrypted
+            }
+        }
         return request
     }
 
@@ -373,8 +385,19 @@ final class APIClient: NSObject, URLSessionDelegate {
             throw RemoteError(code: .badResponse, message: "Respuesta no válida del servidor.")
         }
         let extractedCookies = extractCookies(from: http, baseURL: url)
+        var responseData = data
+        if http.value(forHTTPHeaderField: "X-Jarvis-E2E-Response") == "v1" {
+            guard let key = APIEnvelope.responseKey,
+                  let decrypted = APIEnvelope.decrypt(data, key: key) else {
+                throw RemoteError(
+                    code: .badResponse,
+                    message: "No se pudo descifrar la respuesta segura del servidor."
+                )
+            }
+            responseData = decrypted
+        }
         let api = APIResponse(
-            data: data,
+            data: responseData,
             status: http.statusCode,
             cookies: extractedCookies,
             contentType: http.value(forHTTPHeaderField: "Content-Type")

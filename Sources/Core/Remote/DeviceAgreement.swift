@@ -65,6 +65,37 @@ final class DeviceAgreement {
         return try AES.GCM.open(box, using: symmetric, authenticating: ephemeralPublicKey)
     }
 
+    /// Deriva la clave simétrica del sobre E2E de la API con la clave estática
+    /// P-256 del servidor. La clave privada de esta instalación nunca sale
+    /// del dispositivo (Secure Enclave si está disponible).
+    func apiEnvelopeKey(serverPublicKeyBase64: String, info: String) -> SymmetricKey? {
+        lock.lock()
+        defer { lock.unlock() }
+        ensureKeyLocked()
+        guard let raw = Data(base64Encoded: serverPublicKeyBase64),
+              let server = try? P256.KeyAgreement.PublicKey(x963Representation: raw) else {
+            return nil
+        }
+        let shared: SharedSecret
+        do {
+            if let secureKey {
+                shared = try secureKey.sharedSecretFromKeyAgreement(with: server)
+            } else if let softwareKey {
+                shared = try softwareKey.sharedSecretFromKeyAgreement(with: server)
+            } else {
+                return nil
+            }
+        } catch {
+            return nil
+        }
+        return shared.hkdfDerivedSymmetricKey(
+            using: SHA256.self,
+            salt: Data("jarvis-api-e2e-v1".utf8),
+            sharedInfo: Data(info.utf8),
+            outputByteCount: 32
+        )
+    }
+
     private func ensureKeyLocked() {
         if secureKey != nil || softwareKey != nil { return }
         if let stored = KeychainStore.data(for: account) {

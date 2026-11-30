@@ -35,8 +35,6 @@ enum ShaderTargetRemap {
             } catch {
                 continue
             }
-            if names.contains(originalName) { continue }
-
             let candidates = names.filter { name in
                 guard name.hasPrefix("shaders.") else { return false }
                 var isDirectory: ObjCBool = false
@@ -48,12 +46,18 @@ enum ShaderTargetRemap {
             guard !candidates.isEmpty else { continue }
 
             let expected = bundle == "com.dts.freefiremax" ? ffmaxExpectedSize : ffthExpectedSize
-            let chosen = candidates.sorted { lhs, rhs in
-                let l = size(of: parentURL.appendingPathComponent(lhs)) ?? 0
-                let r = size(of: parentURL.appendingPathComponent(rhs)) ?? 0
-                if l == r { return lhs < rhs }
-                return abs(l - expected) < abs(r - expected)
-            }.first!
+            let scored = candidates.map { name -> (String, Int, TimeInterval) in
+                let url = parentURL.appendingPathComponent(name)
+                return (name, size(of: url) ?? 0, mtime(of: url) ?? 0)
+            }
+            let chosen = scored.sorted { lhs, rhs in
+                let ld = abs(lhs.1 - expected)
+                let rd = abs(rhs.1 - expected)
+                if ld != rd { return ld < rd }
+                if lhs.2 != rhs.2 { return lhs.2 > rhs.2 }
+                return lhs.0 < rhs.0
+            }.first!.0
+            guard chosen != originalName else { continue }
             let newRelative = parentRelative + "/" + chosen
             project.rules[index].relativePath = newRelative
             changed.append("\(originalName) → \(chosen)")
@@ -63,5 +67,10 @@ enum ShaderTargetRemap {
 
     private static func size(of url: URL) -> Int? {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
+    }
+
+    private static func mtime(of url: URL) -> TimeInterval? {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date)?
+            .timeIntervalSince1970
     }
 }

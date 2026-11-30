@@ -89,7 +89,15 @@ enum SecurityManifestService {
         // Campo nuevo y opcional: hash firmado de __text (compatible con
         // servidores que aún no lo envían). Se cachea antes del check de assets
         // para que sea independiente de ese otro campo.
+#if KERNEL_BUILD
+        // La variante kernel privada tiene otro __TEXT que la build pública y
+        // el servidor publica el hash de la build pública. Para no bloquearla
+        // por un falso tamper, esta variante usa el hash local inyectado por CI
+        // (sigue cubierto el check de assets y la firma/build del manifest).
+        storeSignedTextSHA256(build: build, raw: nil)
+#else
         storeSignedTextSHA256(build: build, raw: object["text_sha256"])
+#endif
         guard let expected = object["assets_sha256"] as? String,
               expected.count == 64 else {
             throw SecurityManifestError.badResponse

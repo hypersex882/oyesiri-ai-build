@@ -49,3 +49,54 @@ workflows:
           ls -lh Jarvis-0.7.8-76-public-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa
+
+  ios-unsigned-kernel:
+    name: JARVIS · IPA kernel sin firmar (privada)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        SCHEME: OyeSiri
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Instalar XcodeGen
+        script: |
+          brew install xcodegen || brew upgrade xcodegen
+      - name: Generar proyecto
+        script: |
+          xcodegen generate --spec project-kernel.yml
+      - name: Compilar IPA sin firmar
+        script: |
+          set -e
+          xcodebuild \
+            -project OyeSiri.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+          APP_PATH="build/Build/Products/Release-iphoneos/OyeSiri.app"
+          test -d "$APP_PATH"
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$APP_PATH/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$APP_PATH/Info.plist"
+          ASSETS_SHA=$(/usr/bin/shasum -a 256 "$APP_PATH/Assets.car" | awk '{print $1}')
+          /usr/libexec/PlistBuddy -c "Add :JarvisAssetsSHA256 string $ASSETS_SHA" "$APP_PATH/Info.plist"
+          python3 tools/macho_text_hash.py "$APP_PATH/OyeSiri" "$APP_PATH/Info.plist"
+          python3 tools/macho_text_hash.py "$APP_PATH/OyeSiri" "$APP_PATH/Info.plist" --check
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -qr Jarvis-0.7.8-76-kernel-unsigned.ipa Payload
+          ls -lh Jarvis-0.7.8-76-kernel-unsigned.ipa
+    artifacts:
+      - build/ipa/*.ipa

@@ -5,14 +5,13 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case dispositivo
     case diagnostico
     case limpiador
-    case fileReplace
 
     var id: String { rawValue }
 }
 
 /// Pestaña «Funciones»: herramientas reales sobre el motor de JARVIS.
 /// Se ha dejado solo lo útil: estado del dispositivo, diagnóstico del motor,
-/// limpiador de caché, paquetes `.3106` y reemplazo manual de archivos.
+/// limpiador de caché y diagnóstico. Sin escritura manual de archivos.
 struct FuncionesHubView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
@@ -32,8 +31,6 @@ struct FuncionesHubView: View {
                 gridSystem
                 SectionLabel(text: "HERRAMIENTAS")
                 gridTools
-                SectionLabel(text: "ARCHIVOS")
-                fileReplaceTile
                 noteCard
                 footer
             }
@@ -50,7 +47,6 @@ struct FuncionesHubView: View {
             case .dispositivo: DispositivoView()
             case .diagnostico: DiagnosticoView()
             case .limpiador: LimpiadorView()
-            case .fileReplace: FileReplaceView()
             }
         }
         .task {
@@ -184,19 +180,6 @@ struct FuncionesHubView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Herramienta de reemplazo manual: escribe en el contenedor de la app solo
-    /// cuando el usuario lo confirma, con copia verificada del original.
-    private var fileReplaceTile: some View {
-        tileButton(
-            route: .fileReplace,
-            icon: "doc.badge.arrow.up",
-            title: "Reemplazo de archivos",
-            subtitle: "Copia, reemplaza y restaura",
-            tint: Tokens.color(hex: 0x5B8DEF)
-        )
-        .frame(maxWidth: .infinity)
-    }
-
     private func tileButton(
         route destino: FuncionesRoute,
         icon: String,
@@ -220,7 +203,7 @@ struct FuncionesHubView: View {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Tokens.success)
-            Text("Esta pestaña escribe solo cuando tú lo confirmas. «Reemplazo de archivos» guarda una copia verificada del original antes de tocar un contenedor. Los parches del juego vienen del servidor y se activan en Aim o Holo.")
+            Text("Esta pestaña es de diagnóstico y mantenimiento. Los parches del juego vienen del servidor, cifrados y firmados, y se activan en Aim o Holo.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -49,6 +49,9 @@ struct FuncionesHubView: View {
             case .limpiador: LimpiadorView()
             }
         }
+        // Ninguna pantalla de Funciones debe desplazarse lateralmente con un
+        // swipe de borde; la navegación usa el botón Atrás.
+        .background(InteractivePopDisabled().frame(width: 0, height: 0))
         .task {
             engine.refreshAll()
             if engine.containers.isEmpty, !engine.isLoadingContainers {

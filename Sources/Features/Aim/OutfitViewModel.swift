@@ -192,10 +192,15 @@ final class OutfitViewModel: ObservableObject {
             }
             previewImageURL = nil
 
-            // 0.8.1: si falta una prenda principal (top/bottom/feet) el GLB sería un
-            // cuerpo semidesnudo. Mejor mantener el personaje de la app y el chip.
-            let coreMissing = outfit.clothes.contains {
-                !$0.renderable && Self.coreSlots.contains($0.type.lowercased())
+            // 0.8.2: se pinta el GLB si AL MENOS UNA prenda principal tiene malla;
+            // las que falten (típico: zapatos/efectos sin asset) simplemente no
+            // aparecen. Solo sin ninguna prenda principal se vuelve al personaje
+            // de la app (evita el "cuerpo semidesnudo" sin ropa).
+            let renderableCore = Set(outfit.clothes.filter(\.renderable).map { $0.type.lowercased() })
+                .intersection(Self.coreSlots)
+            guard !renderableCore.isEmpty else {
+                state = .fallback(.glbUnavailable)
+                return
             }
             guard !coreMissing else {
                 state = .fallback(.glbUnavailable)

@@ -131,7 +131,10 @@ struct ControlJarvisIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let command: VoiceCommand = action == .activate ? .activate : .deactivate
         JarvisCommandCenter.shared.enqueue(command)
-        return .result(dialog: action == .activate ? "Activando parches" : "Desactivando parches")
+        if action == .activate {
+            return .result(dialog: "Activando parches")
+        }
+        return .result(dialog: "Desactivando parches")
     }
 }
 

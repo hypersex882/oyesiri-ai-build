@@ -179,20 +179,10 @@ final class OutfitViewModel: ObservableObject {
             }
 
             guard outfit.isGLBUsable else {
-                // El proveedor centralizado no da mallas 3D por prenda. Si
-                // entrega el PNG 1024×1024, se muestra ese preview exacto en
-                // lugar de dejar el personaje genérico y "SIN OUTFIT".
-                if outfit.isPreviewUsable {
-                    state = .loading(cached: false)
-                    if let preview = try? await service.ensurePreviewImage(
-                        for: outfit, session: session
-                    ) {
-                        try Task.checkCancellation()
-                        previewImageURL = preview
-                        state = .ready(outfit, cacheHit: false)
-                        return
-                    }
-                }
+                // 0.8.1: el PNG del API era arte promocional genérico (no el outfit
+                // real). Sin GLB 3D se mantiene el personaje de la app con estado
+                // "SIN OUTFIT" en el chip; nunca se superpone un cartel 2D.
+                previewImageURL = nil
                 state = .fallback(.glbUnavailable)
                 return
             }

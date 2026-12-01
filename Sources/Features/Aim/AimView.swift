@@ -276,28 +276,9 @@ struct AimView: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                if let preview = outfit.previewImageURL,
-                   let image = UIImage(contentsOfFile: preview.path) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: geometry.size.width * 0.92,
-                               height: geometry.size.height * 0.92)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .background(Tokens.bgElevated.opacity(0.35))
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .overlay(alignment: .bottomTrailing) {
-                            Text("PREVIEW 2D")
-                                .font(.system(size: 8.5, weight: .heavy))
-                                .foregroundStyle(AimEnterprise.greenHi)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(.black.opacity(0.45), in: Capsule())
-                                .padding(10)
-                        }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
+                // 0.8.1: sin overlay de preview 2D (arte promocional genérico del API):
+                // el preview es siempre el personaje/GLB 3D. Si no hay GLB, el chip de
+                // estado lo indica y se mantiene el personaje de la app.
 
                 badges
                     .padding(12)

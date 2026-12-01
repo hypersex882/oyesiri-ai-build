@@ -286,7 +286,7 @@ enum GLBSceneLoader {
 
         while offset + 8 <= declaredLength {
             guard let chunkLengthRaw = GLBByte.readUInt32(data, at: offset),
-                  let chunkType = GLBByte.readUInt32(data, at: offset + 8) else {
+                  let chunkType = GLBByte.readUInt32(data, at: offset + 4) else {
                 throw GLBError.truncated
             }
             let chunkLength = Int(chunkLengthRaw)

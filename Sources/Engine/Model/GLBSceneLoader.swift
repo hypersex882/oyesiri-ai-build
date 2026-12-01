@@ -1238,11 +1238,14 @@ private final class GLBParseContext {
 
         // Blinn aproximado: el rig actual no usa PBR. Los valores PBR quedan
         // reflejados en el color especular y en el brillo (shininess).
+        // 0.8.5: más brillo especular y reflejo de entorno para volumen real.
         material.specular.contents = UIColor(
-            white: CGFloat(0.22 + 0.30 * metallic),
+            white: CGFloat(0.34 + 0.26 * metallic),
             alpha: 1
         )
-        material.shininess = CGFloat(max(0.02, (1.0 - roughness) * 0.30))
+        material.shininess = CGFloat(max(0.22, (1.0 - min(roughness, 0.72)) * 0.62))
+        material.fresnelExponent = 0.9
+        material.diffuse.intensity = 1.0
 
         var hasTexture = false
         if let textureInfo = GLBJSON.dictionary(pbr["baseColorTexture"]),

@@ -165,59 +165,85 @@ struct AimPreview3DView: UIViewRepresentable {
             scene.background.contents = UIColor.clear
 
             let camera = SCNCamera()
-            camera.fieldOfView = 32
+            camera.fieldOfView = 30
             camera.zNear = 0.05
             camera.zFar = 60
+            // 0.8.5: look profesional (HDR, contraste suave, viñeta y bloom sutil).
+            camera.wantsHDR = true
+            camera.wantsExposureAdaptation = false
+            camera.exposureOffset = 0.15
+            camera.saturation = 1.06
+            camera.contrast = 1.03
+            camera.vignettingIntensity = 0.28
+            camera.vignettingPower = 2.4
+            camera.bloomIntensity = 0.14
+            camera.bloomThreshold = 0.98
+            camera.bloomBlurRadius = 2.2
             let cameraNode = SCNNode()
             cameraNode.camera = camera
             cameraNode.position = SCNVector3(0, 1.22, 4.1)
             cameraNode.look(at: SCNVector3(0, 1.02, 0))
             scene.rootNode.addChildNode(cameraNode)
 
+            // 0.8.5: ambiente bajo (el exceso de ambiente "aplana" el modelo) + IBL.
             let ambient = SCNNode()
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
-            ambient.light?.color = UIColor(white: 0.72, alpha: 1)
-            ambient.light?.intensity = 500
+            ambient.light?.color = UIColor(white: 0.58, alpha: 1)
+            ambient.light?.intensity = 180
             scene.rootNode.addChildNode(ambient)
+
+            // Iluminación de estudio (IBL): da volumen y brillos a los materiales.
+            scene.lightingEnvironment.contents = UIColor(white: 0.92, alpha: 1)
+            scene.lightingEnvironment.intensity = 1.35
 
             let key = SCNNode()
             key.light = SCNLight()
             key.light?.type = .directional
             key.light?.color = UIColor(white: 1.0, alpha: 1)
-            key.light?.intensity = 900
-            key.eulerAngles = SCNVector3(-0.55, 0.5, 0)
-            // 0.8.4: sombras suaves para dar profundidad (más profesional).
+            key.light?.intensity = 1250
+            key.eulerAngles = SCNVector3(-0.62, 0.55, 0)
             key.light?.castsShadow = true
             key.light?.shadowMode = .deferred
-            key.light?.shadowSampleCount = 16
-            key.light?.shadowRadius = 7
-            key.light?.shadowColor = UIColor.black.withAlphaComponent(0.42)
+            key.light?.shadowSampleCount = 24
+            key.light?.shadowRadius = 9
+            key.light?.shadowColor = UIColor.black.withAlphaComponent(0.52)
             scene.rootNode.addChildNode(key)
 
             let fill = SCNNode()
             fill.light = SCNLight()
             fill.light?.type = .omni
-            fill.light?.color = AimEnterprisePalette.teal.withAlphaComponent(0.72)
-            fill.light?.intensity = 460
-            fill.position = SCNVector3(1.65, 1.15, 1.3)
+            fill.light?.color = AimEnterprisePalette.teal.withAlphaComponent(0.66)
+            fill.light?.intensity = 380
+            fill.position = SCNVector3(1.75, 1.25, 1.45)
             scene.rootNode.addChildNode(fill)
 
             let rim = SCNNode()
             rim.light = SCNLight()
             rim.light?.type = .omni
-            rim.light?.color = AimEnterprisePalette.emeraldHi.withAlphaComponent(0.82)
-            rim.light?.intensity = 620
-            rim.position = SCNVector3(-1.8, 1.7, -1.25)
+            rim.light?.color = AimEnterprisePalette.emeraldHi.withAlphaComponent(0.85)
+            rim.light?.intensity = 900
+            rim.position = SCNVector3(-1.65, 1.8, -1.35)
             scene.rootNode.addChildNode(rim)
 
             let back = SCNNode()
             back.light = SCNLight()
             back.light?.type = .omni
-            back.light?.color = AimEnterprisePalette.emerald.withAlphaComponent(0.55)
-            back.light?.intensity = 250
-            back.position = SCNVector3(0, 2.15, -1.35)
+            back.light?.color = AimEnterprisePalette.emerald.withAlphaComponent(0.5)
+            back.light?.intensity = 320
+            back.position = SCNVector3(0, 2.25, -1.5)
             scene.rootNode.addChildNode(back)
+
+            // Buen rollo de contraste: foco blanco bajo que recorta la figura.
+            let under = SCNNode()
+            under.light = SCNLight()
+            under.light?.type = .omni
+            under.light?.color = UIColor(white: 1.0, alpha: 0.35)
+            under.light?.intensity = 160
+            under.light?.attenuationStartDistance = 1.2
+            under.light?.attenuationEndDistance = 3.2
+            under.position = SCNVector3(0, 0.35, 1.9)
+            scene.rootNode.addChildNode(under)
 
             scene.rootNode.addChildNode(makeStage())
 

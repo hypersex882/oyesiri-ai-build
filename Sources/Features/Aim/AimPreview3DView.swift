@@ -37,12 +37,26 @@ struct AimPreview3DView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.antialiasingMode = .multisampling4X
-        view.preferredFramesPerSecond = 30
+        view.preferredFramesPerSecond = 60
         view.autoenablesDefaultLighting = false
         view.allowsCameraControl = false
         view.rendersContinuously = true
         view.delegate = context.coordinator
         context.coordinator.view = view
+        // 0.8.4: girar el personaje deslizando el dedo en horizontal.
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleCharacterPan(_:))
+        )
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+        // Doble toque: volver a la posición frontal.
+        let doubleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.resetCharacterRotation)
+        )
+        doubleTap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(doubleTap)
         return view
     }
 
@@ -80,6 +94,48 @@ struct AimPreview3DView: UIViewRepresentable {
         private var characterGeneration: Int = 0
         /// Hook opcional para avisar de un GLB corrupto sin romper el preview.
         var onCharacterLoadFailure: ((Error) -> Void)?
+
+        // MARK: Giro manual del personaje (0.8.4)
+        private var rotationStartY: Float = 0
+        private var rotationVelocity: Float = 0
+        private var lastPanTranslation: CGFloat = 0
+
+        /// Arrastre horizontal: gira el personaje (eje Y) con inercia suave.
+        @objc func handleCharacterPan(_ gesture: UIPanGestureRecognizer) {
+            guard let view else { return }
+            let translation = gesture.translation(in: view)
+            switch gesture.state {
+            case .began:
+                rotationStartY = characterPivot.eulerAngles.y
+                rotationVelocity = 0
+                lastPanTranslation = 0
+            case .changed:
+                let deltaX = translation.x - lastPanTranslation
+                lastPanTranslation = translation.x
+                let factor: Float = 0.0115
+                characterPivot.eulerAngles.y = rotationStartY + Float(translation.x) * factor
+                rotationVelocity = Float(deltaX) * factor * 10.0
+            case .ended, .cancelled, .failed:
+                let predicted = characterPivot.eulerAngles.y + rotationVelocity * 0.32
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.6
+                SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
+                characterPivot.eulerAngles.y = predicted
+                SCNTransaction.commit()
+                rotationVelocity = 0
+            default:
+                break
+            }
+        }
+
+        /// Doble toque: vuelve suavemente a mirar de frente.
+        @objc func resetCharacterRotation() {
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.5
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            characterPivot.eulerAngles.y = 0
+            SCNTransaction.commit()
+        }
 
         /// Personaje y cómo debe normalizarse. El GLB viaja como `LoadedModel`
         /// para aprovechar sus bounds ya calculados en background (A-FF2).
@@ -129,8 +185,14 @@ struct AimPreview3DView: UIViewRepresentable {
             key.light = SCNLight()
             key.light?.type = .directional
             key.light?.color = UIColor(white: 1.0, alpha: 1)
-            key.light?.intensity = 820
+            key.light?.intensity = 900
             key.eulerAngles = SCNVector3(-0.55, 0.5, 0)
+            // 0.8.4: sombras suaves para dar profundidad (más profesional).
+            key.light?.castsShadow = true
+            key.light?.shadowMode = .deferred
+            key.light?.shadowSampleCount = 16
+            key.light?.shadowRadius = 7
+            key.light?.shadowColor = UIColor.black.withAlphaComponent(0.42)
             scene.rootNode.addChildNode(key)
 
             let fill = SCNNode()
@@ -306,6 +368,19 @@ struct AimPreview3DView: UIViewRepresentable {
 
         private func makeStage() -> SCNNode {
             let node = SCNNode()
+            // 0.8.4: sombra de contacto suave bajo el personaje.
+            let contact = SCNCylinder(radius: 0.46, height: 0.001)
+            let contactMaterial = SCNMaterial()
+            contactMaterial.lightingModel = .constant
+            contactMaterial.diffuse.contents = UIColor.black.withAlphaComponent(0.34)
+            contactMaterial.transparencyMode = .aOne
+            contactMaterial.blendMode = .alpha
+            contactMaterial.writesToDepthBuffer = false
+            contact.firstMaterial = contactMaterial
+            let contactNode = SCNNode(geometry: contact)
+            contactNode.position = SCNVector3(0, 0.026, 0)
+            contactNode.scale = SCNVector3(1.0, 1.0, 0.72)
+            node.addChildNode(contactNode)
             let disc = SCNCylinder(radius: 0.85, height: 0.02)
             disc.firstMaterial = accentMaterial(
                 AimEnterprisePalette.deep,

@@ -1245,7 +1245,7 @@ private final class GLBParseContext {
         )
         material.shininess = CGFloat(max(0.22, (1.0 - min(roughness, 0.72)) * 0.62))
         material.fresnelExponent = 0.9
-        material.diffuse.intensity = 1.0
+        material.diffuse.intensity = 1.06
 
         var hasTexture = false
         if let textureInfo = GLBJSON.dictionary(pbr["baseColorTexture"]),

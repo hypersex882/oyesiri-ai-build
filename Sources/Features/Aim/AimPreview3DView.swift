@@ -171,9 +171,10 @@ struct AimPreview3DView: UIViewRepresentable {
             // 0.8.5: look profesional (HDR, contraste suave, viñeta y bloom sutil).
             camera.wantsHDR = true
             camera.wantsExposureAdaptation = false
-            camera.exposureOffset = 0.15
-            camera.saturation = 1.06
-            camera.contrast = 1.03
+            // 0.8.7: color realista (sin tinte azul/verde de las luces) y más luz.
+            camera.exposureOffset = 0.42
+            camera.saturation = 1.04
+            camera.contrast = 1.02
             camera.vignettingIntensity = 0.28
             camera.vignettingPower = 2.4
             camera.bloomIntensity = 0.14
@@ -186,23 +187,24 @@ struct AimPreview3DView: UIViewRepresentable {
             cameraNode.look(at: SCNVector3(0, 1.00, 0))
             scene.rootNode.addChildNode(cameraNode)
 
-            // 0.8.5: ambiente bajo (el exceso de ambiente "aplana" el modelo) + IBL.
+            // 0.8.7: iluminación NEUTRA (blanca) para que los colores del outfit
+            // sean los reales del juego (antes las luces teñían todo de azul/verde).
             let ambient = SCNNode()
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
-            ambient.light?.color = UIColor(white: 0.58, alpha: 1)
-            ambient.light?.intensity = 180
+            ambient.light?.color = UIColor(white: 1.0, alpha: 1)
+            ambient.light?.intensity = 260
             scene.rootNode.addChildNode(ambient)
 
-            // Iluminación de estudio (IBL): da volumen y brillos a los materiales.
-            scene.lightingEnvironment.contents = UIColor(white: 0.92, alpha: 1)
-            scene.lightingEnvironment.intensity = 1.35
+            // IBL neutro: volumen y brillos sin cambiar el color de la ropa.
+            scene.lightingEnvironment.contents = UIColor(white: 1.0, alpha: 1)
+            scene.lightingEnvironment.intensity = 1.25
 
             let key = SCNNode()
             key.light = SCNLight()
             key.light?.type = .directional
             key.light?.color = UIColor(white: 1.0, alpha: 1)
-            key.light?.intensity = 1250
+            key.light?.intensity = 1400
             key.eulerAngles = SCNVector3(-0.62, 0.55, 0)
             key.light?.castsShadow = true
             key.light?.shadowMode = .deferred
@@ -214,24 +216,24 @@ struct AimPreview3DView: UIViewRepresentable {
             let fill = SCNNode()
             fill.light = SCNLight()
             fill.light?.type = .omni
-            fill.light?.color = AimEnterprisePalette.teal.withAlphaComponent(0.66)
-            fill.light?.intensity = 380
+            fill.light?.color = UIColor(white: 1.0, alpha: 0.92)
+            fill.light?.intensity = 340
             fill.position = SCNVector3(1.75, 1.25, 1.45)
             scene.rootNode.addChildNode(fill)
 
             let rim = SCNNode()
             rim.light = SCNLight()
             rim.light?.type = .omni
-            rim.light?.color = AimEnterprisePalette.emeraldHi.withAlphaComponent(0.85)
-            rim.light?.intensity = 900
+            rim.light?.color = UIColor(white: 0.94, alpha: 1)
+            rim.light?.intensity = 620
             rim.position = SCNVector3(-1.65, 1.8, -1.35)
             scene.rootNode.addChildNode(rim)
 
             let back = SCNNode()
             back.light = SCNLight()
             back.light?.type = .omni
-            back.light?.color = AimEnterprisePalette.emerald.withAlphaComponent(0.5)
-            back.light?.intensity = 320
+            back.light?.color = UIColor(white: 0.9, alpha: 1)
+            back.light?.intensity = 200
             back.position = SCNVector3(0, 2.25, -1.5)
             scene.rootNode.addChildNode(back)
 
@@ -239,8 +241,8 @@ struct AimPreview3DView: UIViewRepresentable {
             let under = SCNNode()
             under.light = SCNLight()
             under.light?.type = .omni
-            under.light?.color = UIColor(white: 1.0, alpha: 0.35)
-            under.light?.intensity = 160
+            under.light?.color = UIColor(white: 1.0, alpha: 0.4)
+            under.light?.intensity = 180
             under.light?.attenuationStartDistance = 1.2
             under.light?.attenuationEndDistance = 3.2
             under.position = SCNVector3(0, 0.35, 1.9)

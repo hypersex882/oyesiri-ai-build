@@ -202,10 +202,6 @@ final class OutfitViewModel: ObservableObject {
                 state = .fallback(.glbUnavailable)
                 return
             }
-            guard !coreMissing else {
-                state = .fallback(.glbUnavailable)
-                return
-            }
 
             // 3) GLB verificado (caché o descarga autenticada con la sesión).
             let url = try await service.ensureGLB(for: outfit, session: session)

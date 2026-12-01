@@ -271,7 +271,15 @@ struct AimView: View {
                     aim: aim,
                     tracker: tracker,
                     characterURL: outfit.modelURL,
-                    characterRevision: outfit.revision
+                    characterRevision: outfit.revision,
+                    onLoadFailure: { error in
+                        // 0.8.2: diagnóstico del GLB en el servidor + aviso al usuario.
+                        let name = outfit.modelURL?.lastPathComponent ?? "sin-url"
+                        let total = outfit.outfit?.clothes.count ?? 0
+                        let detail = "\(error.localizedDescription) | file=\(name) | 3d=\(outfit.renderedCount)/\(total)"
+                        SecurityEventReporter.report("ff_glb_load_failed", detail: detail, severity: "info")
+                        state.showToast("No se pudo cargar el outfit 3D (personaje de la app).", style: .error)
+                    }
                 )
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

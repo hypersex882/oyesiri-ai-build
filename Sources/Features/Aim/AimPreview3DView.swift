@@ -22,9 +22,13 @@ struct AimPreview3DView: UIViewRepresentable {
     var characterURL: URL?
     /// Cambia cuando `characterURL` cambia de verdad (lo emite `OutfitViewModel`).
     var characterRevision: Int = 0
+    /// Aviso opcional cuando el GLB no se puede cargar (telemetría + aviso UI).
+    var onLoadFailure: ((Error) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(tracker: tracker)
+        let coordinator = Coordinator(tracker: tracker)
+        coordinator.onCharacterLoadFailure = onLoadFailure
+        return coordinator
     }
 
     func makeUIView(context: Context) -> SCNView {

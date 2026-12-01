@@ -31,7 +31,6 @@ final class OutfitViewModel: ObservableObject {
     private var lastGLBSHA: String?
 
     @Published private(set) var revision: Int = 0
-    @Published private(set) var revision: Int = 0
     @Published private(set) var nickname: String?
 
     private var task: Task<Void, Never>?

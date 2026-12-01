@@ -26,8 +26,11 @@ final class OutfitViewModel: ObservableObject {
     @Published private(set) var modelURL: URL?
     /// PNG del outfit exacto cuando el proveedor no entrega mallas 3D.
     @Published private(set) var previewImageURL: URL?
-    /// Cambia cada vez que `modelURL` cambia de verdad: es la clave que usa el
-    /// `Coordinator` de SceneKit para no recargar si nada cambió.
+    /// SHA-256 del GLB aplicado actualmente (0.8.8): permite recargar la escena
+    /// cuando el servidor regenera el modelo aunque la ruta local sea la misma.
+    private var lastGLBSHA: String?
+
+    @Published private(set) var revision: Int = 0
     @Published private(set) var revision: Int = 0
     @Published private(set) var nickname: String?
 
@@ -152,6 +155,7 @@ final class OutfitViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
             if modelURL != cached.url {
                 modelURL = cached.url
+                lastGLBSHA = nil
                 revision += 1
             }
             state = .loading(cached: true)
@@ -206,8 +210,10 @@ final class OutfitViewModel: ObservableObject {
             // 3) GLB verificado (caché o descarga autenticada con la sesión).
             let url = try await service.ensureGLB(for: outfit, session: session)
             try Task.checkCancellation()
-            if modelURL != url {
+            let sha = (outfit.glbSHA256 ?? "").lowercased()
+            if modelURL != url || lastGLBSHA != sha {
                 modelURL = url
+                lastGLBSHA = sha
                 revision += 1
             }
             state = .ready(outfit, cacheHit: false)
@@ -224,6 +230,7 @@ final class OutfitViewModel: ObservableObject {
 
     private func clearModel() {
         previewImageURL = nil
+        lastGLBSHA = nil
         if modelURL != nil {
             modelURL = nil
             revision += 1

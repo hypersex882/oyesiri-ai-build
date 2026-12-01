@@ -9,6 +9,10 @@ import SwiftUI
 @MainActor
 final class OutfitViewModel: ObservableObject {
 
+    /// Slots cuyo GLB es imprescindible para que el outfit se vea completo. Si falta
+    /// alguno, el GLB enseñaría un cuerpo semidesnudo: mejor el personaje de la app.
+    private static let coreSlots: Set<String> = ["top", "bottom", "feet", "bundle"]
+
     enum State: Equatable {
         case idle
         case notLinked
@@ -187,6 +191,16 @@ final class OutfitViewModel: ObservableObject {
                 return
             }
             previewImageURL = nil
+
+            // 0.8.1: si falta una prenda principal (top/bottom/feet) el GLB sería un
+            // cuerpo semidesnudo. Mejor mantener el personaje de la app y el chip.
+            let coreMissing = outfit.clothes.contains {
+                !$0.renderable && Self.coreSlots.contains($0.type.lowercased())
+            }
+            guard !coreMissing else {
+                state = .fallback(.glbUnavailable)
+                return
+            }
 
             // 3) GLB verificado (caché o descarga autenticada con la sesión).
             let url = try await service.ensureGLB(for: outfit, session: session)

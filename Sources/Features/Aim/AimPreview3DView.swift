@@ -165,7 +165,7 @@ struct AimPreview3DView: UIViewRepresentable {
             scene.background.contents = UIColor.clear
 
             let camera = SCNCamera()
-            camera.fieldOfView = 30
+            camera.fieldOfView = 32
             camera.zNear = 0.05
             camera.zFar = 60
             // 0.8.5: look profesional (HDR, contraste suave, viñeta y bloom sutil).
@@ -181,8 +181,9 @@ struct AimPreview3DView: UIViewRepresentable {
             camera.bloomBlurRadius = 2.2
             let cameraNode = SCNNode()
             cameraNode.camera = camera
-            cameraNode.position = SCNVector3(0, 1.22, 4.1)
-            cameraNode.look(at: SCNVector3(0, 1.02, 0))
+            // 0.8.6: un poco más atrás + centrado para que no se corte nada.
+            cameraNode.position = SCNVector3(0, 1.16, 4.45)
+            cameraNode.look(at: SCNVector3(0, 1.00, 0))
             scene.rootNode.addChildNode(cameraNode)
 
             // 0.8.5: ambiente bajo (el exceso de ambiente "aplana" el modelo) + IBL.

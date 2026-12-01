@@ -139,18 +139,27 @@ struct AimView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            header
-            deviceStatus
-            previewCard
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            ActivationBar()
-            caption
+        GeometryReader { geo in
+            // 0.8.6: cuadro del preview más largo (formato retrato) y contenido
+            // desplazable, para que el personaje se vea completo y con presencia.
+            let previewHeight = max(360, geo.size.height * 0.60)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 8) {
+                    header
+                    deviceStatus
+                    previewCard
+                        .frame(height: previewHeight)
+                    ActivationBar()
+                    caption
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 88)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, 84)
         .onAppear {
             if let launch = AimView.launchAimArg {
                 aim = launch

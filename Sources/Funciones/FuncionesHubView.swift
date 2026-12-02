@@ -5,6 +5,7 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case dispositivo
     case diagnostico
     case limpiador
+    case estadisticas
 
     var id: String { rawValue }
 }
@@ -47,6 +48,7 @@ struct FuncionesHubView: View {
             case .dispositivo: DispositivoView()
             case .diagnostico: DiagnosticoView()
             case .limpiador: LimpiadorView()
+            case .estadisticas: StatsView()
             }
         }
         // Ninguna pantalla de Funciones debe desplazarse lateralmente con un
@@ -165,6 +167,13 @@ struct FuncionesHubView: View {
                 title: "Diagnóstico",
                 subtitle: "Acceso, journal y reparación",
                 tint: Tokens.warning
+            )
+            tileButton(
+                route: .estadisticas,
+                icon: "chart.bar.xaxis",
+                title: "Estadísticas",
+                subtitle: "Nivel, rangos, clan y más",
+                tint: Tokens.accentHi
             )
         }
         .frame(maxWidth: .infinity)

@@ -62,8 +62,13 @@ private final class DisableInteractivePopController: UIViewController {
         DispatchQueue.main.async { [weak self] in
             guard let nav = self?.nearestNavigationController() else { return }
             nav.interactivePopGestureRecognizer?.isEnabled = enabled
-            if #available(iOS 18.0, *) {
-                nav.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+            // iOS moderno añade un gesto de pop que ocupa toda la pantalla; el
+            // SDK actual puede no exponerlo como propiedad, así que se accede
+            // por runtime (KVC) y además se recorren los reconocedores.
+            let selector = NSSelectorFromString("interactiveContentPopGestureRecognizer")
+            if nav.responds(to: selector),
+               let gesture = nav.value(forKey: "interactiveContentPopGestureRecognizer") as? UIGestureRecognizer {
+                gesture.isEnabled = enabled
             }
             for recognizer in nav.view.gestureRecognizers ?? [] {
                 let name = String(describing: type(of: recognizer)).lowercased()

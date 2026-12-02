@@ -6,6 +6,7 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case diagnostico
     case limpiador
     case estadisticas
+    case probador
 
     var id: String { rawValue }
 }
@@ -49,6 +50,7 @@ struct FuncionesHubView: View {
             case .diagnostico: DiagnosticoView()
             case .limpiador: LimpiadorView()
             case .estadisticas: StatsView()
+            case .probador: TryOnView()
             }
         }
         // Ninguna pantalla de Funciones debe desplazarse lateralmente con un
@@ -174,6 +176,13 @@ struct FuncionesHubView: View {
                 title: "Estadísticas",
                 subtitle: "Nivel, rangos, clan y más",
                 tint: Tokens.accentHi
+            )
+            tileButton(
+                route: .probador,
+                icon: "tshirt.fill",
+                title: "Probador",
+                subtitle: "Prueba cualquier prenda",
+                tint: Tokens.success
             )
         }
         .frame(maxWidth: .infinity)

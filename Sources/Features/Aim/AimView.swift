@@ -473,7 +473,20 @@ struct AimView: View {
         .accessibilityLabel("Crear accesos de AssistiveTouch")
     }
 
+    /// Color de la guía según la zona (mismo lenguaje visual del Estudio).
+    private func guideColor(for option: AimType) -> Color {
+        switch option {
+        case .none: return Tokens.textTertiary
+        case .cabeza: return AimEnterprise.green
+        case .cuello: return AimEnterprise.teal
+        case .pecho: return Color(red: 0.95, green: 0.72, blue: 0.30)
+        case .drag: return AimEnterprise.greenHi
+        case .balasMagicas: return Color(red: 0.62, green: 0.82, blue: 1.0)
+        }
+    }
+
     private func connectorLine(for option: AimType, in size: CGSize) -> some View {
+        guard option != .none else { return AnyView(EmptyView().frame(width: 0, height: 0)) }
         let start = CGPoint(
             x: size.width * option.checkAnchor.x,
             y: size.height * option.checkAnchor.y
@@ -482,21 +495,73 @@ struct AimView: View {
             x: size.width * option.targetAnchor.x,
             y: size.height * option.targetAnchor.y
         )
-        // La punta de la linea sigue la posicion real proyectada de la zona
-        // (el preview levita y la mira se mueve con el drag).
+        // La punta sigue la posicion real proyectada de la zona (el preview
+        // levita y la mira se mueve con el drag).
         let projected = tracker.positions[option]
         let end = projected.map { CGPoint(x: $0.x, y: $0.y) } ?? fallbackTarget
         let selected = option == aim
-        return Path { path in
+        let tint = guideColor(for: option)
+
+        // Curva suave con un arco ligero hacia un lado (aspecto de instrumento).
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let length = max(1.0, sqrt(dx * dx + dy * dy))
+        let nx = -dy / length
+        let ny = dx / length
+        let bow = min(34.0, length * 0.18) * (selected ? 1.0 : 0.7)
+        let c1 = CGPoint(x: start.x + dx * 0.32 + nx * bow,
+                         y: start.y + dy * 0.32 + ny * bow)
+        let c2 = CGPoint(x: start.x + dx * 0.68 + nx * bow * 0.7,
+                         y: start.y + dy * 0.68 + ny * bow * 0.7)
+
+        let guide = Path { path in
             path.move(to: start)
-            path.addLine(to: end)
+            path.addCurve(to: end, control1: c1, control2: c2)
         }
-        .stroke(
-            selected ? AimEnterprise.green.opacity(0.90) : Tokens.textTertiary.opacity(0.35),
-            style: StrokeStyle(lineWidth: selected ? 1.2 : 0.9, dash: selected ? [] : [3, 3])
+        let opacity = selected ? 1.0 : 0.42
+        return AnyView(
+            ZStack {
+                // halo suave
+                guide
+                    .stroke(tint.opacity(0.12 * opacity), style: StrokeStyle(lineWidth: selected ? 6 : 4, lineCap: .round))
+                // línea principal con degradado
+                guide
+                    .stroke(
+                        LinearGradient(
+                            colors: [tint.opacity(0.85 * opacity), tint.opacity(0.22 * opacity)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        style: StrokeStyle(
+                            lineWidth: selected ? 1.6 : 1.0,
+                            lineCap: .round,
+                            dash: selected ? [] : [4, 4]
+                        )
+                    )
+                // marca de inicio
+                Circle()
+                    .fill(tint.opacity(0.55 * opacity))
+                    .frame(width: 5, height: 5)
+                    .position(start)
+                // punta: anillo + punto (estilo visor)
+                ZStack {
+                    Circle()
+                        .strokeBorder(tint.opacity(0.85 * opacity), lineWidth: selected ? 1.4 : 1.0)
+                        .frame(width: selected ? 15 : 11, height: selected ? 15 : 11)
+                    Circle()
+                        .fill(tint.opacity(0.95 * opacity))
+                        .frame(width: 4, height: 4)
+                }
+                .position(end)
+                // halo del punto final
+                Circle()
+                    .fill(tint.opacity(0.16 * opacity))
+                    .frame(width: selected ? 26 : 18, height: selected ? 26 : 18)
+                    .position(end)
+            }
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
         )
-        .frame(width: size.width, height: size.height)
-        .allowsHitTesting(false)
     }
 
     private func zonePill(_ option: AimType) -> some View {

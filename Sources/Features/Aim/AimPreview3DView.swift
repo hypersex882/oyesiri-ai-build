@@ -172,9 +172,9 @@ struct AimPreview3DView: UIViewRepresentable {
             camera.wantsHDR = true
             camera.wantsExposureAdaptation = false
             // 0.8.7: color realista (sin tinte azul/verde de las luces) y más luz.
-            camera.exposureOffset = 0.42
+            camera.exposureOffset = 0.50
             camera.saturation = 1.04
-            camera.contrast = 1.02
+            camera.contrast = 1.04
             camera.vignettingIntensity = 0.28
             camera.vignettingPower = 2.4
             camera.bloomIntensity = 0.14
@@ -193,18 +193,18 @@ struct AimPreview3DView: UIViewRepresentable {
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
             ambient.light?.color = UIColor(white: 1.0, alpha: 1)
-            ambient.light?.intensity = 260
+            ambient.light?.intensity = 170
             scene.rootNode.addChildNode(ambient)
 
             // IBL neutro: volumen y brillos sin cambiar el color de la ropa.
             scene.lightingEnvironment.contents = UIColor(white: 1.0, alpha: 1)
-            scene.lightingEnvironment.intensity = 1.25
+            scene.lightingEnvironment.intensity = 1.05
 
             let key = SCNNode()
             key.light = SCNLight()
             key.light?.type = .directional
             key.light?.color = UIColor(white: 1.0, alpha: 1)
-            key.light?.intensity = 1400
+            key.light?.intensity = 1550
             key.eulerAngles = SCNVector3(-0.62, 0.55, 0)
             key.light?.castsShadow = true
             key.light?.shadowMode = .deferred
@@ -217,7 +217,7 @@ struct AimPreview3DView: UIViewRepresentable {
             fill.light = SCNLight()
             fill.light?.type = .omni
             fill.light?.color = UIColor(white: 1.0, alpha: 0.92)
-            fill.light?.intensity = 340
+            fill.light?.intensity = 240
             fill.position = SCNVector3(1.75, 1.25, 1.45)
             scene.rootNode.addChildNode(fill)
 
@@ -225,7 +225,7 @@ struct AimPreview3DView: UIViewRepresentable {
             rim.light = SCNLight()
             rim.light?.type = .omni
             rim.light?.color = UIColor(white: 0.94, alpha: 1)
-            rim.light?.intensity = 620
+            rim.light?.intensity = 760
             rim.position = SCNVector3(-1.65, 1.8, -1.35)
             scene.rootNode.addChildNode(rim)
 
@@ -233,7 +233,7 @@ struct AimPreview3DView: UIViewRepresentable {
             back.light = SCNLight()
             back.light?.type = .omni
             back.light?.color = UIColor(white: 0.9, alpha: 1)
-            back.light?.intensity = 200
+            back.light?.intensity = 220
             back.position = SCNVector3(0, 2.25, -1.5)
             scene.rootNode.addChildNode(back)
 

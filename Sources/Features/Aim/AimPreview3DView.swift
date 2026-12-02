@@ -331,21 +331,13 @@ struct AimPreview3DView: UIViewRepresentable {
                     kind: .procedural
                 )
             }
-            container.opacity = animated ? 0 : 1
+            container.opacity = 1
             let previous = characterNode
+            // 0.9.0: el personaje anterior se elimina DE INMEDIATO. Antes se quitaba
+            // con retardo y se podían ver dos personajes 3D a la vez.
+            previous?.removeFromParentNode()
             characterPivot.addChildNode(container)
             characterNode = container
-
-            guard animated else {
-                previous?.removeFromParentNode()
-                return
-            }
-            SCNTransaction.begin()
-            SCNTransaction.animationDuration = 0.28
-            previous?.opacity = 0
-            container.opacity = 1
-            SCNTransaction.commit()
-            previous?.runAction(.sequence([.wait(duration: 0.32), .removeFromParentNode()]))
         }
 
         /// API que llama `updateUIView`. `revision` solo cambia cuando cambia de

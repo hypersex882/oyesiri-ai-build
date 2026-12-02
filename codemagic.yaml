@@ -45,8 +45,8 @@ workflows:
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.8.9-87-public-unsigned.ipa Payload
-          ls -lh Jarvis-0.8.9-87-public-unsigned.ipa
+          zip -qr Jarvis-0.9.0-88-public-unsigned.ipa Payload
+          ls -lh Jarvis-0.9.0-88-public-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa
 
@@ -96,7 +96,7 @@ workflows:
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
           cd build/ipa
-          zip -qr Jarvis-0.8.9-87-kernel-unsigned.ipa Payload
-          ls -lh Jarvis-0.8.9-87-kernel-unsigned.ipa
+          zip -qr Jarvis-0.9.0-88-kernel-unsigned.ipa Payload
+          ls -lh Jarvis-0.9.0-88-kernel-unsigned.ipa
     artifacts:
       - build/ipa/*.ipa

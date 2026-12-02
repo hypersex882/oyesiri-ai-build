@@ -5,8 +5,16 @@ import SwiftUI
 struct TryOnView: View {
     @EnvironmentObject private var state: AppState
 
-    private let slots: [(id: String, label: String)] = [
-        ("top", "Torso"), ("bottom", "Piernas"), ("feet", "Zapatos"), ("head", "Cabeza"),
+    private struct TryOnSlot: Identifiable {
+        let id: String
+        let label: String
+    }
+
+    private let slots: [TryOnSlot] = [
+        TryOnSlot(id: "top", label: "Torso"),
+        TryOnSlot(id: "bottom", label: "Piernas"),
+        TryOnSlot(id: "feet", label: "Zapatos"),
+        TryOnSlot(id: "head", label: "Cabeza"),
     ]
 
     @State private var activeSlot = "top"
@@ -75,7 +83,7 @@ struct TryOnView: View {
             RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous)
                 .fill(Tokens.bgElevated)
             AimPreview3DView(
-                aim: .head,
+                aim: .none,
                 tracker: nil,
                 characterURL: previewURL,
                 characterRevision: previewRevision,

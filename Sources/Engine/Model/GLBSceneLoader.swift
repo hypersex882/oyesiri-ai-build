@@ -1274,6 +1274,17 @@ private final class GLBParseContext {
             )
         }
 
+        // 0.8.9: mapa de normales (detalle de tela/piel como en el juego).
+        if let normalInfo = GLBJSON.dictionary(definition["normalTexture"]),
+           let normalIndex = GLBJSON.int(normalInfo["index"]),
+           let normalImage = texture(for: normalIndex, label: (material.name ?? "material") + "·normal") {
+            material.normal.contents = normalImage
+            material.normal.intensity = 1.0
+            if let scale = GLBJSON.float(normalInfo["scale"]), scale > 0 {
+                material.normal.intensity = CGFloat(max(0.1, min(3.0, scale)))
+            }
+        }
+
         if let emissive = GLBJSON.color(definition["emissiveFactor"]),
            emissive.x + emissive.y + emissive.z > 0.0001 {
             material.emission.contents = UIColor(

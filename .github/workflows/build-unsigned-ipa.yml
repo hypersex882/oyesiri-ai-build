@@ -47,6 +47,14 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$APP/Info.plist" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$APP/Info.plist"
+          # ATS para el motor de Skins (0.10.0+): el WKWebView carga
+          # http://127.0.0.1:<puerto>/index_xhr.html desde el servidor local.
+          # GENERATE_INFOPLIST_FILE no admite diccionarios anidados, así que la
+          # excepción se inyecta en la IPA generada (solo loopback + web content).
+          /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" "$APP/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true" "$APP/Info.plist"
           # Sellado anti-tamper: hash de Assets.car y hash del segmento de texto del binario
           ASSETS_SHA=$(/usr/bin/shasum -a 256 "$APP/Assets.car" | awk '{print $1}')
           /usr/libexec/PlistBuddy -c "Delete :JarvisAssetsSHA256" "$APP/Info.plist" 2>/dev/null || true
@@ -78,6 +86,12 @@ jobs:
           echo "Version:   $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") (build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
           echo "AssetsSHA: $(/usr/libexec/PlistBuddy -c 'Print :JarvisAssetsSHA256' "$APP/Info.plist")"
           echo "TextSHA:   $(/usr/libexec/PlistBuddy -c 'Print :JarvisTextSHA256' "$APP/Info.plist")"
+          # Skins 0.10.0: la IPA DEBE llevar la excepción ATS del servidor local.
+          ATS_LOCAL=$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' "$APP/Info.plist")
+          ATS_WEB=$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' "$APP/Info.plist")
+          test "$ATS_LOCAL" = "true"
+          test "$ATS_WEB" = "true"
+          echo "ATS:       local-networking=$ATS_LOCAL web-content=$ATS_WEB"
           if [ -e "$APP/embedded.mobileprovision" ] || [ -e "$APP/_CodeSignature/CodeResources" ]; then
             echo "AVISO: la IPA lleva firma; se esperaba SIN firmar"
           else

@@ -53,11 +53,9 @@ targets:
     sources:
       - path: Sources
         excludes:
+          # La build pública NO incluye la cadena kernel (solo la build privada
+          # con project-kernel.yml). Skins SÍ se incluye desde la 0.10.0.
           - "Engine/Kernel/**"
-          - "Features/Skins/SkinCatalog.swift"
-          - "Features/Skins/SkinSelectionExporter.swift"
-          - "Features/Skins/SkinTexture.swift"
-          - "Features/Skins/SkinCharacterPreview.swift"
       - path: Resources
         excludes:
           # 0.4.7: el personaje del preview y las imágenes de las tarjetas Holo
@@ -72,8 +70,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.apple.mobile.MobileHouseArrest"
         PRODUCT_NAME: "OyeSiri"
-        MARKETING_VERSION: "0.9.8"
-        CURRENT_PROJECT_VERSION: "96"
+        MARKETING_VERSION: "0.10.0"
+        CURRENT_PROJECT_VERSION: "97"
         CODE_SIGN_STYLE: "Automatic"
         DEVELOPMENT_TEAM: ""
 

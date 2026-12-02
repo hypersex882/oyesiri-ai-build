@@ -47,14 +47,30 @@ private final class DisableInteractivePopController: UIViewController {
     }
 
     func disableGestureSoon() {
-        DispatchQueue.main.async { [weak self] in
-            self?.nearestNavigationController()?.interactivePopGestureRecognizer?.isEnabled = false
-        }
+        setPopGestures(enabled: false)
     }
 
     func reenableGestureSoon() {
+        setPopGestures(enabled: true)
+    }
+
+    /// iOS 18+ añade un gesto de "volver" que ocupa TODA la pantalla
+    /// (`interactiveContentPopGestureRecognizer`), adicional al del borde.
+    /// Si solo se desactiva el del borde, la pantalla entera se puede arrastrar
+    /// de derecha a izquierda; aquí se desactivan ambos.
+    private func setPopGestures(enabled: Bool) {
         DispatchQueue.main.async { [weak self] in
-            self?.nearestNavigationController()?.interactivePopGestureRecognizer?.isEnabled = true
+            guard let nav = self?.nearestNavigationController() else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = enabled
+            if #available(iOS 18.0, *) {
+                nav.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+            }
+            for recognizer in nav.view.gestureRecognizers ?? [] {
+                let name = String(describing: type(of: recognizer)).lowercased()
+                if name.contains("pop") || name.contains("interactive") {
+                    recognizer.isEnabled = enabled
+                }
+            }
         }
     }
 

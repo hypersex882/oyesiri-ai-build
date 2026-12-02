@@ -163,25 +163,42 @@ struct StatsView: View {
     // MARK: - Tarjeta de identidad
 
     private func identityCard(_ p: FFProfile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 14) {
                 ZStack {
-                    Circle().fill(Tokens.accent.opacity(0.14))
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(Tokens.accentHi)
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Tokens.accentHi, Tokens.accentDeep],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 62, height: 62)
+                        .overlay(
+                            Circle().strokeBorder(Tokens.accentHi.opacity(0.35), lineWidth: 1)
+                        )
+                    Text(initials(p.nickname))
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
                 }
-                .frame(width: 58, height: 58)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(p.nickname)
-                        .font(Typography.cardTitle)
+                        .font(.system(size: 20, weight: .heavy))
                         .foregroundStyle(Tokens.textPrimary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text("NIVEL \(fmt(p.level)) · \(fmt(p.exp)) EXP")
-                        .font(Typography.micro)
-                        .kerning(1.1)
-                        .foregroundStyle(Tokens.accentHi)
+                        .minimumScaleFactor(0.65)
+                    HStack(spacing: 6) {
+                        Text("NIVEL \(fmt(p.level))")
+                            .font(Typography.micro)
+                            .kerning(1.1)
+                            .foregroundStyle(Tokens.accentHi)
+                        Circle().fill(Tokens.textTertiary).frame(width: 3, height: 3)
+                        Text("\(fmt(p.exp)) EXP")
+                            .font(Typography.micro)
+                            .kerning(1.1)
+                            .foregroundStyle(Tokens.textTertiary)
+                    }
                     if let region = p.accountRegion, !region.isEmpty {
                         Text("REGIÓN \(region) · ID \(p.avatarId ?? "—")")
                             .font(Typography.caption)
@@ -197,22 +214,85 @@ struct StatsView: View {
                 if p.elitePass == true { chip("PASE ÉLITE", tint: Tokens.success) }
                 if p.awakened == true { chip("DESPERTADO", tint: Tokens.accentHi) }
                 if (p.primeLevel ?? 0) > 0 { chip("PRIME \(fmt(p.primeLevel))", tint: Tokens.warning) }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Divider().overlay(Tokens.separator)
-            HStack(spacing: 10) {
+            Divider().overlay(Tokens.accentHi.opacity(0.18))
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                quickMetric("BR", value: p.rank ?? 0, suffix: "pts \(fmt(p.rankingPoints))", icon: "scope", tint: Tokens.accentHi)
+                quickMetric("CLASH", value: p.csRank ?? 0, suffix: "pts \(fmt(p.csRankingPoints))", icon: "person.3.fill", tint: Tokens.warning)
+                quickMetric("ME GUSTA", value: p.liked ?? 0, suffix: "likes", icon: "heart.fill", tint: Tokens.danger)
+                quickMetric("INSIGNIAS", value: p.badgeCount ?? 0, suffix: "badges", icon: "rosette", tint: Tokens.success)
+            }
+
+            HStack(spacing: 12) {
                 miniMetric(label: "ÚLTIMO ACCESO", value: shortDate(p.lastLoginAt))
                 miniMetric(label: "VERSIÓN", value: p.releaseVersion ?? "—")
             }
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tokens.surface, in: RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous))
+        .background(
+            LinearGradient(
+                colors: [Tokens.accentDeep.opacity(0.42), Tokens.surface, Tokens.surface],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: Tokens.cardRadius, style: .continuous)
-                .strokeBorder(Tokens.stroke, lineWidth: 1)
+                .strokeBorder(Tokens.accentHi.opacity(0.22), lineWidth: 1)
         )
+        .shadow(color: Tokens.accentDeep.opacity(0.28), radius: 18, y: 10)
+    }
+
+    private func quickMetric(_ label: String, value: Int, suffix: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().fill(tint.opacity(0.14))
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(tint)
+            }
+            .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(Typography.micro)
+                    .kerning(1.0)
+                    .foregroundStyle(Tokens.textTertiary)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(value > 0 ? fmt(value) : "—")
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Tokens.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(suffix)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Tokens.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tokens.bgElevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Tokens.stroke.opacity(0.8), lineWidth: 1)
+        )
+    }
+
+    private func initials(_ nickname: String) -> String {
+        let parts = nickname
+            .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+            .filter { !$0.isEmpty }
+        let letters = parts.prefix(2).compactMap { $0.first }
+        if letters.isEmpty { return "FF" }
+        return String(letters).uppercased()
     }
 
     // MARK: - Rangos

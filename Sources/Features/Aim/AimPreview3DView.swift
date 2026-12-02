@@ -183,7 +183,7 @@ struct AimPreview3DView: UIViewRepresentable {
             let cameraNode = SCNNode()
             cameraNode.camera = camera
             // 0.8.6: un poco más atrás + centrado para que no se corte nada.
-            cameraNode.position = SCNVector3(0, 1.16, 4.45)
+            cameraNode.position = SCNVector3(0, 1.16, 5.0)
             cameraNode.look(at: SCNVector3(0, 1.00, 0))
             scene.rootNode.addChildNode(cameraNode)
 

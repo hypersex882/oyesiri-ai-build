@@ -148,7 +148,7 @@ enum GLBSceneLoader {
     /// idénticas a `normalizeForPreview(_ node:)` pero en O(1): **no clona el
     /// nodo ni recorre vértices**. El parseo pesado ya ocurrió en background; en
     /// main solo se aplican escala/posición al contenedor.
-    static func normalizeForPreview(_ model: LoadedModel, targetHeight: Float = 2.05) -> SCNNode {
+    static func normalizeForPreview(_ model: LoadedModel, targetHeight: Float = 1.80) -> SCNNode {
         normalizeForPreview(
             model,
             normalization: previewNormalization(
@@ -192,7 +192,7 @@ enum GLBSceneLoader {
     static func previewNormalization(
         minBounds: SCNVector3,
         maxBounds: SCNVector3,
-        targetHeight: Float = 2.05
+        targetHeight: Float = 1.80
     ) -> PreviewNormalization? {
         let height = maxBounds.y - minBounds.y
         guard height.isFinite, height > 0.001, targetHeight > 0.001 else {
@@ -220,7 +220,7 @@ enum GLBSceneLoader {
     /// compatibilidad/tests, pero el preview **no** debe usarlo en main con un
     /// GLB: `normalizeForPreview(_ model:)` hace lo mismo con los bounds ya
     /// calculados.
-    static func normalizeForPreview(_ node: SCNNode, targetHeight: Float = 2.05) -> SCNNode {
+    static func normalizeForPreview(_ node: SCNNode, targetHeight: Float = 1.80) -> SCNNode {
         let wrapper = SCNNode()
         wrapper.name = "GLB_Preview"
         wrapper.eulerAngles = SCNVector3Zero

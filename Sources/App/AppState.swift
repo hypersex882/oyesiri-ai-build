@@ -1429,13 +1429,16 @@ final class AppState: ObservableObject {
     // MARK: - Paquete preparado cifrado (Atajo tras reinicio)
 
     /// Carga el paquete preparado cifrado y restaura la selección, para que el
-    /// Atajo ACTIVAR siga funcionando si iOS mató JARVIS. Solo se acepta si el
-    /// journal del motor sigue en `prepared` (sin escrituras).
+    /// Atajo ACTIVAR siga funcionando si iOS mató JARVIS. Se acepta un journal
+    /// `prepared` (sin escrituras → lista para ACTIVAR) o `active` (escrituras
+    /// verificadas → sesión recuperada para reaplicar al 40% o DESACTIVAR).
     private func restorePreparedPackagesIfAvailable() {
         // En sesión DEMO nunca se carga un paquete de parches.
         guard !isDemoSession else { return }
         guard let envelope = PreparedPackageStore.load() else { return }
-        guard SandboxPatchEngine.shared.hasPreparedSession else {
+        let engine = SandboxPatchEngine.shared
+        let activeSession = engine.hasActiveSession
+        guard activeSession || engine.hasPreparedSession else {
             PreparedPackageStore.clear()
             return
         }
@@ -1467,10 +1470,19 @@ final class AppState: ObservableObject {
         }
         preparedPackages = envelope.packages
         preparedConfigKey = envelope.configKey
-        activationState = .ready
         aimSync = .applied
         holoSync = envelope.holoEnabled ? .applied : .idle
-        appendLog("Preparación cifrada recuperada · lista para ACTIVAR", kind: .success)
+        if activeSession {
+            // Journal ya ACTIVO: se recupera la sesión (activatedAt = ahora
+            // para que el auto-restaurar de seguridad siga operando) y el
+            // toque del 40% reescribe en vez de pedir re-preparación.
+            activationState = .active
+            activatedAt = Date()
+            appendLog("Sesión activa recuperada · lista para reaplicar", kind: .success)
+        } else {
+            activationState = .ready
+            appendLog("Preparación cifrada recuperada · lista para ACTIVAR", kind: .success)
+        }
     }
 
     /// Guarda el paquete preparado (cifrado) para sobrevivir a un cierre/kill.
@@ -1826,33 +1838,53 @@ final class AppState: ObservableObject {
 
     /// ACTIVAR: aplica los parches ya preparados. RÃ¡pido (solo escrituras).
     /// `autoRetry` marca el reintento tras un drift (máximo uno por gesto).
-    func activatePatches(autoRetry: Bool = false) {
+    /// `thenOpenFreeFire` (atajo "Abrir Free Fire") abre el juego cuando la
+    /// operación termina — también si un guard la bloquea: el motivo ya quedó
+    /// visible en pantalla.
+    func activatePatches(autoRetry: Bool = false, thenOpenFreeFire: Bool = false) {
+        let scheduled = startActivation(autoRetry: autoRetry, thenOpenFreeFire: thenOpenFreeFire)
+        // Fase A: el atajo "Abrir Free Fire" siempre termina abriendo el juego.
+        if thenOpenFreeFire && !scheduled {
+            _ = FreeFireLauncher.open()
+        }
+    }
+
+    /// `true` cuando la operación quedó en curso (el Task —o el reaplicado—
+    /// abrirá Free Fire al terminar si `thenOpenFreeFire`); `false` si un guard
+    /// la bloqueó y corresponde abrir de todos modos.
+    private func startActivation(autoRetry: Bool, thenOpenFreeFire: Bool) -> Bool {
         guard enforceSecurityGate(action: "activate", countsAttempt: true) else {
             activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
-            return
+            return false
         }
-        guard !activationState.isBusy, activationState != .active else { return }
+        guard !activationState.isBusy else { return false }
         // M-4/M-11: alinea Aim con el journal real antes de decidir.
         refreshPatchEngineStateFromJournal()
+        // Fase B: con la sesión ya ACTIVA, ACTIVAR reescribe los destinos
+        // (refuerzo al 40%) en vez de ignorar el toque.
+        if activationState == .active {
+            startReapply(thenOpenFreeFire: thenOpenFreeFire)
+            return true
+        }
         guard !isDemoSession, remoteSession != nil else {
             activationState = .failed("No hay sesiÃ³n del Estudio. Vuelve a validar tu licencia.")
-            return
+            return false
         }
         guard hasActivationSelection else {
             activationState = .failed("Selecciona al menos un Aim o un Holo antes de activar.")
-            return
+            return false
         }
         guard engineIsSupported else {
             activationState = .unsupported(engineUnavailableMessage)
-            return
+            return false
         }
         guard !requiresKernelUnlock else {
             activationState = .failed("Desbloquea el motor kernel antes de activar (botÃ³n DESBLOQUEAR en Aim).")
-            return
+            return false
         }
         guard remoteSession?.license?.isActive != false else {
             activationState = .failed("La licencia ha caducado. Renueva tu clave.")
-            return
+            return false
         }
 
         // Regla de seguridad: ACTIVAR solo escribe si el paquete estÃ¡ PREPARADO.
@@ -1863,7 +1895,7 @@ final class AppState: ObservableObject {
             appendLog("ActivaciÃ³n bloqueada: el paquete no estÃ¡ PREPARADO. Se prepara ahora sin escribir en el juego.", kind: .info)
             showToast("Preparando paquete Â· espera PREPARADO y pulsa ACTIVAR", style: .info)
             scheduleActivationPrepare()
-            return
+            return false
         }
 
         Task { @MainActor [weak self] in
@@ -1875,6 +1907,9 @@ final class AppState: ObservableObject {
                   self.activationState.isReady else {
                 self.appendLog("La preparaciÃ³n cambiÃ³ antes de activar; vuelve a intentarlo.", kind: .warning)
                 self.scheduleActivationPrepare()
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
                 return
             }
             let packages = self.preparedPackages
@@ -1885,7 +1920,6 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
-                PreparedPackageStore.clear()
                 self.activatedAt = Date()
                 self.backgroundedAt = nil
                 self.autoRestoreInFlight = false
@@ -1907,6 +1941,9 @@ final class AppState: ObservableObject {
                     self.externalCommandStartedAt = nil
                 }
                 self.showToast("ACTIVO · entra al juego ahora · se restaurará al volver a JARVIS", style: .success)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
             } catch {
                 if let engineError = error as? PatchEngineError,
                    case .targetChanged = engineError {
@@ -1914,7 +1951,7 @@ final class AppState: ObservableObject {
                     // activar. En vez de dejar al usuario en un bucle, se
                     // re-prepara automÃ¡ticamente con el estado actual como
                     // nuevo original (y se le dice con honestidad).
-                    await self.reprepareAfterDrift(packages: packages, autoRetry: !autoRetry)
+                    await self.reprepareAfterDrift(packages: packages, autoRetry: !autoRetry, thenOpenFreeFire: thenOpenFreeFire)
                     return
                 }
                 let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo aplicar el parche."
@@ -1925,6 +1962,60 @@ final class AppState: ObservableObject {
                 if SandboxPatchEngine.shared.isActive {
                     self.forceDeactivateAvailable = true
                 }
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
+            }
+        }
+        return true
+    }
+
+    /// Fase B: reescritura de una sesión ya ACTIVA (el refuerzo del 40%).
+    /// Mismo estándar que la activación: verificación SHA+peso por archivo,
+    /// sin restaurar originales. Si la verificación del paquete en memoria
+    /// falla, se pide DESACTIVAR y volver a preparar (los backups siguen ahí).
+    private func startReapply(thenOpenFreeFire: Bool) {
+        guard !preparedPackages.isEmpty, preparedConfigKey == activationConfigKey else {
+            appendLog("Reaplicar no disponible: los datos del paquete no están en memoria", kind: .warning)
+            showToast("No se pueden reescribir los parches: desactiva y vuelve a preparar", style: .error)
+            if thenOpenFreeFire {
+                _ = FreeFireLauncher.open()
+            }
+            return
+        }
+        let packages = preparedPackages
+        activationState = .activating
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let bgTask = self.beginPatchBackgroundTask("JarvisReaplicar")
+            defer { self.endPatchBackgroundTask(bgTask) }
+            let started = Date()
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try SandboxPatchEngine.shared.reapplyActive(packages: packages)
+                }.value
+                self.activationState = .active
+                let ms = Int(Date().timeIntervalSince(started) * 1000)
+                self.appendLog("Reaplicado en \(ms) ms · \(packages.count) paquete(s) reescritos", kind: .success)
+                if let external = self.externalCommandStartedAt {
+                    let externalMs = Int(Date().timeIntervalSince(external) * 1000)
+                    self.appendLog("Reaplicado (atajo) en \(externalMs) ms", kind: .info)
+                    self.externalCommandStartedAt = nil
+                }
+                self.showToast("Reaplicado al 40% ✓ · aim y holo reescritos", style: .success)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? "No se pudieron reaplicar los parches."
+                // La sesión sigue activa (sin rollback): los backups permiten
+                // DESACTIVAR y el reintento es seguro.
+                self.activationState = .active
+                self.appendLog("Falló el reaplicado: \(message)", kind: .warning)
+                self.showToast(message, style: .error)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
             }
         }
     }
@@ -1932,7 +2023,7 @@ final class AppState: ObservableObject {
     /// B-1/P1-6: re-prepara tras un drift y, si `autoRetry`, reintenta ACTIVAR
     /// una sola vez (el segundo fallo de drift vuelve a dejar el control al
     /// usuario con el paquete listo).
-    private func reprepareAfterDrift(packages: [PreparedPatchPackage], autoRetry: Bool) async {
+    private func reprepareAfterDrift(packages: [PreparedPatchPackage], autoRetry: Bool, thenOpenFreeFire: Bool = false) async {
         let key = preparedConfigKey ?? activationConfigKey
         do {
             let (remapped, shaderRemaps) = try await Task.detached(priority: .userInitiated) { () throws -> ([PreparedPatchPackage], [String]) in
@@ -1962,22 +2053,32 @@ final class AppState: ObservableObject {
             if preparedConfigKey != activationConfigKey {
                 scheduleActivationPrepare()
                 appendLog("El juego modificó un archivo tras preparar: paquete re-preparado, pero la selección cambió. Vuelve a preparar.", kind: .warning)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
                 return
             }
             if autoRetry {
                 appendLog("El juego modificó un archivo tras preparar: re-preparado con el estado actual. Reintentando ACTIVAR automáticamente…", kind: .warning)
                 showToast("Re-preparado · reintentando activación", style: .info)
-                activatePatches(autoRetry: true)
+                // El reintento reabre Free Fire al terminar (si el atajo lo pidió).
+                activatePatches(autoRetry: true, thenOpenFreeFire: thenOpenFreeFire)
             } else {
                 let message = "El juego modificÃ³ un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
                 appendLog(message, kind: .warning)
                 showToast("Re-preparado con el estado actual Â· pulsa ACTIVAR", style: .info)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
             }
         } catch {
             let detail = (error as? LocalizedError)?.errorDescription ?? "No se pudo re-preparar."
             activationState = .failed(detail)
             appendLog("Re-preparaciÃ³n fallida: \(detail)", kind: .warning)
             showToast("No se pudo re-preparar Â· revisa DiagnÃ³stico", style: .error)
+            if thenOpenFreeFire {
+                _ = FreeFireLauncher.open()
+            }
         }
     }
 
@@ -2699,14 +2800,14 @@ final class AppState: ObservableObject {
 
     func performExternalCommand(_ command: VoiceCommand) {
         externalCommandStartedAt = Date()
-        appendLog("Siri/Atajos: \(command == .activate ? "activar" : "desactivar") recibido", kind: .info)
+        appendLog("Siri/Atajos: \(command.intentLabel) recibido", kind: .info)
         handleVoiceCommand(command)
     }
 
     private func handleVoiceCommand(_ command: VoiceCommand) {
         // ConfirmaciÃ³n inmediata aunque el audio de confirmaciÃ³n falle o iOS lo
         // silencie en segundo plano. La activaciÃ³n NO depende del sonido.
-        UINotificationFeedbackGenerator().notificationOccurred(command == .activate ? .success : .warning)
+        UINotificationFeedbackGenerator().notificationOccurred(command == .deactivate ? .warning : .success)
         switch command {
         case .activate:
             appendLog("Voz: activar (segundo plano)", kind: .info)
@@ -2716,6 +2817,11 @@ final class AppState: ObservableObject {
             appendLog("Voz: desactivar (segundo plano)", kind: .info)
             showToast("Voz: desactivar", style: .info)
             deactivatePatches()
+        case .activateThenOpen:
+            // Fase A: con Free Fire cerrado, activar PRIMERO (el Holo se lee
+            // al arrancar el juego) y abrir en cuanto termine.
+            appendLog("Atajo: activar y abrir Free Fire", kind: .info)
+            activatePatches(thenOpenFreeFire: true)
         }
     }
 

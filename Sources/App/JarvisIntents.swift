@@ -21,15 +21,21 @@ final class JarvisCommandCenter {
         }
     }
 
-    func enqueue(_ command: VoiceCommand) {
+    /// `true` si el comando se entregó a un AppState vivo; `false` si la app
+    /// no está corriendo. `persistIfIdle = false` evita dejar el comando
+    /// pendiente (se dispararía en una apertura futura, fuera de contexto).
+    @discardableResult
+    func enqueue(_ command: VoiceCommand, persistIfIdle: Bool = true) -> Bool {
+        let live = appState != nil
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if let appState = self.appState {
                 appState.performExternalCommand(command)
-            } else {
+            } else if persistIfIdle {
                 UserDefaults.standard.set(command.rawValue, forKey: Self.pendingKey)
             }
         }
+        return live
     }
 }
 
@@ -89,13 +95,23 @@ enum FreeFireLauncher {
 @available(iOS 17.0, *)
 struct OpenFreeFireIntent: AppIntent {
     static var title: LocalizedStringResource = "Abrir Free Fire"
-    static var description = IntentDescription("Abre Free Fire desde JARVIS para el control rápido.")
+    static var description = IntentDescription("Activa los parches preparados (si los hay) y abre Free Fire.")
     static var openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult {
+        // Fase A: con Free Fire cerrado, activar PRIMERO (el Holo se lee al
+        // arrancar el juego) y lanzarlo en cuanto la escritura termine.
+        let live = await MainActor.run {
+            JarvisCommandCenter.shared.enqueue(.activateThenOpen, persistIfIdle: false)
+        }
+        if live {
+            return .result(dialog: "Activando parches y abriendo Free Fire")
+        }
+        // JARVIS no está corriendo: no hay dónde activar; se abre el juego
+        // directamente (comportamiento antiguo) sin dejar nada pendiente.
         let opened = await MainActor.run { FreeFireLauncher.open() }
         if opened {
-            return .result(dialog: "Abriendo Free Fire")
+            return .result(dialog: "Abriendo Free Fire (JARVIS no estaba activo)")
         }
         return .result(dialog: "No se pudo abrir Free Fire. Añade la app en Atajos.")
     }

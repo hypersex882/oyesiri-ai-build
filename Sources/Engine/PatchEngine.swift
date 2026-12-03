@@ -401,6 +401,15 @@ final class SandboxPatchEngine {
         return journal.status == .prepared && journal.wroteTargets != true
     }
 
+    /// `true` cuando el journal está exactamente en `active` (todas las
+    /// escrituras aplicadas y verificadas). Se usa para recuperar la sesión
+    /// tras un kill de iOS y poder reaplicar al 40% sin pasar por DESACTIVAR.
+    var hasActiveSession: Bool {
+        guard let data = try? Data(contentsOf: journalURL),
+              let journal = try? decodeJournal(data) else { return false }
+        return journal.status == .active
+    }
+
     var isActive: Bool {
         guard let data = try? Data(contentsOf: journalURL),
               let journal = try? decodeJournal(data) else {
@@ -821,6 +830,112 @@ final class SandboxPatchEngine {
                 "la activaciÃ³n fallÃ³ y la reversiÃ³n no se pudo verificar. Los originales siguen guardados: usa DESACTIVAR o Â«Forzar restauraciÃ³nÂ»; si no funciona, DiagnÃ³stico â†’ Â«Archivar registro del motorÂ»."
             )
         }
+    }
+
+    /// Reescribe los destinos de una sesión ya `active` sin restaurar nada:
+    /// es el refuerzo al 40% (y la vía cuando el juego regeneró o leyó un
+    /// archivo antes de la primera escritura). No toca los originales
+    /// respaldados ni cambia el estado del journal (sigue en `active`).
+    /// Mismo estándar de verificación que `activatePrepared`: SHA en memoria
+    /// contra el journal, peso por archivo y SHA-256 final de cada destino.
+    /// Si una escritura falla a medias, los backups siguen intactos (DESACTIVAR
+    /// o "Forzar restauración" recuperan) y se puede reintentar.
+    func reapplyActive(packages: [PreparedPatchPackage]) throws {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        guard let data = try? Data(contentsOf: journalURL),
+              var journal = try? decodeJournal(data) else {
+            throw PatchEngineError.noPreparedSession
+        }
+        guard journal.status == .active else {
+            throw PatchEngineError.noPreparedSession
+        }
+        guard Set(journal.packageIDs) == Set(packages.map(\.project.id)) else {
+            throw PatchEngineError.noPreparedSession
+        }
+
+        var rules: [UUID: EnginePatchRule] = [:]
+        for package in packages {
+            for rule in package.project.rules {
+                rules[rule.id] = rule
+            }
+        }
+        guard rules.count == journal.records.count else {
+            throw PatchEngineError.invalidPackage
+        }
+
+        // El contenido en memoria debe ser exactamente el respaldado.
+        for record in journal.records {
+            guard let rule = rules[record.ruleID] else {
+                throw PatchEngineError.invalidPackage
+            }
+            let ruleBundleID = try canonicalBundle(rule.bundleID)
+            let ruleRelativePath = try canonicalRelativePath(rule.relativePath)
+            guard ruleBundleID == record.bundleID,
+                  ruleRelativePath == record.relativePath,
+                  SafeFileWriter.sha256(rule.replacementData) == record.replacementSHA256 else {
+                throw PatchEngineError.invalidPackage
+            }
+        }
+
+        // Mismo acceso que la activación (huella CON grant). Sin verifyNoDrift:
+        // los destinos pueden llevar el reemplazo o un original regenerado por
+        // el juego; en ambos casos reescribir el reemplazo es lo correcto.
+        let resolved = try resolveRoots(journal)
+        let roots = resolved.roots
+        defer {
+            for handle in resolved.leases where handle >= 0 {
+                ExploitSupport.release(handle)
+            }
+        }
+
+        try createMissingDirectories(journal: journal, roots: roots)
+
+        for record in journal.records {
+            guard let rule = rules[record.ruleID],
+                  let root = roots[record.bundleID] else {
+                throw PatchEngineError.invalidPackage
+            }
+            let target = try targetURL(relativePath: record.relativePath, containerRoot: root)
+            try EngineTargetValidator.validateFileTarget(
+                target,
+                relativePath: record.relativePath,
+                containerRoot: root,
+                allowMissingParents: true
+            )
+            let parent = target.deletingLastPathComponent()
+            try GrantRetry.withGrant(path: parent.path, writable: true) {
+                try SafeFileWriter.write(rule.replacementData, to: target)
+            }
+            let attributes = try? fileManager.attributesOfItem(atPath: target.path)
+            let size = (attributes?[.size] as? NSNumber)?.int64Value
+            guard size == Int64(rule.replacementData.count) else {
+                throw PatchEngineError.writeFailed(
+                    "el tamaño escrito no coincide en \(record.relativePath)"
+                )
+            }
+        }
+
+        // Verificación final y captura de mtime (la clasificación de la
+        // restauración rápida los usa), igual que en la activación.
+        for (index, record) in journal.records.enumerated() {
+            guard let root = roots[record.bundleID] else {
+                throw PatchEngineError.invalidPackage
+            }
+            let target = try targetURL(relativePath: record.relativePath, containerRoot: root)
+            guard try SafeFileWriter.sha256File(at: target) == record.replacementSHA256 else {
+                throw PatchEngineError.writeFailed(
+                    "la verificación final falló en \(record.relativePath)"
+                )
+            }
+            if let attrs = try? fileManager.attributesOfItem(atPath: target.path),
+               let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 {
+                journal.records[index].writtenMTime = mtime
+            }
+        }
+        // El estado sigue en `active`: solo se persisten los mtime nuevos.
+        try writeJournal(journal)
     }
 
     // MARK: - inspectRestore

@@ -69,4 +69,16 @@ enum LoginStage {
 enum VoiceCommand: String {
     case activate
     case deactivate
+    /// Atajo "Abrir Free Fire": activa los parches preparados (si los hay)
+    /// y después lanza el juego — el Holo se escribe con el juego cerrado.
+    case activateThenOpen
+
+    /// Texto para logs y diálogos de los Atajos/Siri.
+    var intentLabel: String {
+        switch self {
+        case .activate: return "activar"
+        case .deactivate: return "desactivar"
+        case .activateThenOpen: return "activar y abrir Free Fire"
+        }
+    }
 }

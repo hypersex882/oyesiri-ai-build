@@ -165,7 +165,7 @@ struct AssistiveTouchGuideSheet: View {
                 number: "01",
                 icon: "gamecontroller.fill",
                 title: "Abrir Free Fire",
-                detail: "Atajos → JARVIS → Abrir Free Fire.",
+                detail: "Atajos → JARVIS → Abrir Free Fire. Activa los parches antes de abrir.",
                 tint: Color(red: 0.40, green: 0.78, blue: 0.48),
                 done: $didFreeFire
             )
@@ -173,7 +173,7 @@ struct AssistiveTouchGuideSheet: View {
                 number: "02",
                 icon: "bolt.fill",
                 title: "Activar parches",
-                detail: "Atajos → JARVIS → Activar parches.",
+                detail: "Al 40%: Atajos → JARVIS → Activar parches. Refuerza el Aim; el Holo ya se aplicó.",
                 tint: Tokens.accentHi,
                 done: $didActivate
             )
@@ -375,9 +375,9 @@ struct AssistiveTouchGuideSheet: View {
     private var guideText: String {
         """
         JARVIS · AssistiveTouch
-        1) Abrir Free Fire: Atajos → JARVIS → Abrir Free Fire. (Si falla, usa Abrir app → Free Fire).
+        1) Abrir Free Fire: Atajos → JARVIS → Abrir Free Fire. Activa los parches y luego abre el juego. (Si falla, usa Abrir app → Free Fire).
         Si no aparece Activar: JARVIS → Controlar parches JARVIS → Acción: Activar.
-        2) Activar: Atajos → JARVIS → Activar parches.
+        2) Activar (al 40% de la carga): Atajos → JARVIS → Activar parches. Refuerza el Aim; el Holo ya se aplicó al abrir.
         3) Desactivar: Atajos → JARVIS → Desactivar parches.
         4) Ajustes → Accesibilidad → Toque → AssistiveTouch → Menú personalizado → añadir los 3.
         iOS no permite crear los atajos automáticamente desde otra app.

@@ -29,36 +29,30 @@ struct AppShell: View {
         }
         .tint(Tokens.accent)
         .onAppear { PopGestureLock.start() }
+        .onChange(of: state.selectedTab) { _, _ in
+            // Al cambiar de pestaña SwiftUI reconstruye contenedores: se vuelve
+            // a bloquear el gesto de arrastre antes de que el usuario lo use.
+            PopGestureLock.lockNow()
+        }
     }
 
     @ViewBuilder
     private var tabContent: some View {
         switch state.selectedTab {
         case .aim:
-            NavigationStack {
-                AimView()
-                    .toolbar(.hidden, for: .navigationBar)
-            }
+            AimView()
         case .holoArm:
-            NavigationStack {
-                HoloArmView()
-                    .toolbar(.hidden, for: .navigationBar)
-            }
+            HoloArmView()
         case .funciones:
+            // Única pestaña que empuja pantallas (Dispositivo, Diagnóstico…).
             NavigationStack {
                 FuncionesHubView()
                     .toolbar(.hidden, for: .navigationBar)
             }
         case .skins:
-            NavigationStack {
-                SkinsView()
-                    .toolbar(.hidden, for: .navigationBar)
-            }
+            SkinsView()
         case .cofing:
-            NavigationStack {
-                ConfigView()
-                    .toolbar(.hidden, for: .navigationBar)
-            }
+            ConfigView()
         }
     }
 }

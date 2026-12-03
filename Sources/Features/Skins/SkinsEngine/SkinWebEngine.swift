@@ -493,7 +493,7 @@ private final class SkinMessageProxy: NSObject, WKScriptMessageHandler {
 private enum SkinScript {
 
     static let hide = """
-    var s=document.createElement('style');s.textContent='#welcome-overlay,#preview-message,.preview-message{display:none!important;}header.topbar,.intro,.panel,footer,#fish-menu,.fish-menu,.fish-menu-toggle,.stage-head,.stage-footer{display:none!important;}html,body{background:transparent!important;margin:0!important;overflow:hidden!important;}.workspace{padding:0!important;}.stage{height:100%!important;min-height:100%!important;padding:8px!important;}#viewport{height:100%!important;min-height:320px!important;}';document.documentElement.appendChild(s);
+    var s=document.createElement('style');s.textContent='#welcome-overlay,#preview-message,.preview-message{display:none!important;}header.topbar,.intro,.panel,footer,#fish-menu,.fish-menu,.fish-menu-toggle,.stage-head,.stage-footer{display:none!important;}html,body{background:transparent!important;margin:0!important;overflow:hidden!important;}.workspace{padding:0!important;}.stage{height:100%!important;min-height:100%!important;padding:8px!important;}#viewport{height:100%!important;min-height:320px!important;}html,body{touch-action:pan-y!important;overscroll-behavior:none!important;}#viewport,#viewport canvas,.stage{touch-action:pan-y!important;}';document.documentElement.appendChild(s);
     """
 
     static let ready = """
@@ -509,7 +509,20 @@ private enum SkinScript {
       window.__jarvisJSErrors = [];
       window.addEventListener('error', function(e){ try { window.__jarvisJSErrors.push(String((e && e.message) || e)); } catch(x){} });
       window.addEventListener('unhandledrejection', function(e){ try { var r = e && e.reason; window.__jarvisJSErrors.push('reject: ' + String((r && r.message) || r)); } catch(x){} });
-      var css = '#welcome-overlay,.welcome-card,#preview-message,.preview-message{display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;}header.topbar,.intro,.panel,footer,#fish-menu,.fish-menu,.fish-menu-toggle,.stage-head,.stage-footer{display:none!important;}html,body{background:transparent!important;margin:0!important;overflow:hidden!important;}.workspace{padding:0!important;}.stage{height:100%!important;min-height:100%!important;padding:8px!important;}#viewport{height:100%!important;min-height:320px!important;}';
+      // Bloqueo defensivo: aunque alguna capa reenvíe eventos al motor, un
+      // arrastre horizontal no debe mover nada (el vertical sigue permitido).
+      try {
+        var hsX = 0, hsY = 0, hsActive = false;
+        document.addEventListener('touchstart', function(e){ try { if (e.touches && e.touches.length === 1) { hsX = e.touches[0].clientX; hsY = e.touches[0].clientY; hsActive = true; } } catch(x){} }, { capture: true, passive: true });
+        document.addEventListener('touchmove', function(e){ try { if (!hsActive || !e.touches || e.touches.length !== 1) return; var dx = e.touches[0].clientX - hsX; var dy = e.touches[0].clientY - hsY; if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); e.stopPropagation(); } } catch(x){} }, { capture: true, passive: false });
+        document.addEventListener('touchend', function(){ hsActive = false; }, { capture: true, passive: true });
+        document.addEventListener('gesturestart', function(e){ try { e.preventDefault(); } catch(x){} }, { capture: true, passive: false });
+        var psX = 0, psY = 0, psActive = false;
+        document.addEventListener('pointerdown', function(e){ try { if (e.pointerType === 'mouse') return; psX = e.clientX; psY = e.clientY; psActive = true; } catch(x){} }, { capture: true, passive: true });
+        document.addEventListener('pointermove', function(e){ try { if (!psActive) return; var dx = e.clientX - psX; var dy = e.clientY - psY; if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); e.stopPropagation(); } } catch(x){} }, { capture: true, passive: false });
+        document.addEventListener('pointerup', function(){ psActive = false; }, { capture: true, passive: true });
+      } catch (x) {}
+      var css = '#welcome-overlay,.welcome-card,#preview-message,.preview-message{display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;}header.topbar,.intro,.panel,footer,#fish-menu,.fish-menu,.fish-menu-toggle,.stage-head,.stage-footer{display:none!important;}html,body{background:transparent!important;margin:0!important;overflow:hidden!important;}.workspace{padding:0!important;}.stage{height:100%!important;min-height:100%!important;padding:8px!important;}#viewport{height:100%!important;min-height:320px!important;}html,body{touch-action:pan-y!important;overscroll-behavior:none!important;}#viewport,#viewport canvas,.stage{touch-action:pan-y!important;}';
       var inject = function(){ try { var s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); } catch(e) {} };
       if (document.documentElement) { inject(); } else { document.addEventListener('DOMContentLoaded', inject); }
       document.addEventListener('DOMContentLoaded', inject);

@@ -91,6 +91,10 @@ struct SkinsView: View {
             if let webView = SkinWebEngine.shared.webView {
                 SkinPreviewWebView(webView: webView)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // El motor consume arrastres (gira el muñeco / desplaza el
+                    // canvas). Lo dejamos inerte: así el preview no se mueve ni
+                    // de lado a lado y el gesto pasa a la página (scroll vertical).
+                    .allowsHitTesting(false)
             } else {
                 placeholderPreview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

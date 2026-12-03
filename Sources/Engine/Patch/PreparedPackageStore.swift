@@ -10,6 +10,9 @@ struct PreparedPackageEnvelope: Codable {
     let holoEnabled: Bool
     let holoArtRaw: String
     let holoGameRaw: String
+    /// Ajustes del holograma; nil en sobrescripciones anteriores a 0.10.5.
+    let holoSpeed: Double?
+    let holoIntensity: Double?
     let savedAt: Date
     let packages: [PreparedPatchPackage]
 }

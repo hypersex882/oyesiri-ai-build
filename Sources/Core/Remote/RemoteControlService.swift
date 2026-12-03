@@ -143,14 +143,15 @@ final class RemoteControlService {
 
     /// Genera el paquete Holo Arma y lo descarga SOLO en memoria.
     func prepareHolo(art: HoloArt, game: HoloGame,
+                     speed: Double = 1.0, intensity: Double = 1.0,
                      session: RemoteSession, udid: String) async throws -> RemotePreparedPackage {
         let payload: [String: Any] = [
             "game": holoGameToken(for: game),
             "art": art.remoteToken,
             "effect": "none",
             "color": "",
-            "speed": 1.0,
-            "intensity": 1.0,
+            "speed": speed,
+            "intensity": intensity,
             "name": "JARVIS"
         ]
         let response = try await client.post(

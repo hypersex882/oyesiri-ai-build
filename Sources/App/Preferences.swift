@@ -10,6 +10,9 @@ struct Preferences {
     @AppStorage("oyesiri.holoArt") var holoArtRaw: String = HoloArt.verde.rawValue
     @AppStorage("oyesiri.holoGame") var holoGameRaw: String = HoloGame.normal.rawValue
     @AppStorage("oyesiri.holoEnabled") var holoEnabled: Bool = false
+    /// Ajustes del holograma (payload del Estudio): solo con holo activo.
+    @AppStorage("oyesiri.holoSpeed") var holoSpeed: Double = 1.0
+    @AppStorage("oyesiri.holoIntensity") var holoIntensity: Double = 1.0
     @AppStorage("oyesiri.autoRestoreOnReturn") var autoRestoreOnReturn: Bool = true
     @AppStorage("oyesiri.selectionDefaultsVersion") var selectionDefaultsVersion: Int = 0
     /// Última región de Free Fire elegida. Solo el código (`sg`/`ind`/`br`):

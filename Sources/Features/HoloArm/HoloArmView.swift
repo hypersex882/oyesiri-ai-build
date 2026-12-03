@@ -102,6 +102,11 @@ struct HoloArmView: View {
                 artSection
                     .disabled(optionLocked)
                     .opacity(optionLocked ? 0.55 : 1)
+                if state.holoEnabled {
+                    tuningSection
+                        .disabled(optionLocked)
+                        .opacity(optionLocked ? 0.55 : 1)
+                }
                 footnote
             }
             .padding(.horizontal, Tokens.screenPadding)
@@ -477,6 +482,39 @@ struct HoloArmView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Arte \(art.title)")
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
+    }
+
+    // MARK: - Ajustes del holograma (velocidad / intensidad)
+
+    private var tuningSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: t("AJUSTES HOLO"))
+            tuningRow(label: t("VELOCIDAD"), value: state.holoSpeed, valueBinding: $state.holoSpeed)
+            tuningRow(label: t("INTENSIDAD"), value: state.holoIntensity, valueBinding: $state.holoIntensity)
+        }
+    }
+
+    private func tuningRow(label: String, value: Double, valueBinding: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(label)
+                    .font(.system(size: 9, weight: .heavy))
+                    .kerning(0.9)
+                    .foregroundStyle(Tokens.textTertiary)
+                Spacer(minLength: 8)
+                Text(String(format: "%.1f×", value))
+                    .font(.system(size: 10, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Tokens.textSecondary)
+            }
+            // Preparar solo al soltar: mientras se arrastra no se lanzan
+            // rondas de red al servidor del Estudio.
+            Slider(value: valueBinding, in: 0.5...2.0, step: 0.1) { editing in
+                if !editing { state.scheduleActivationPrepare() }
+            }
+            .tint(selectedArt.accent)
+            .accessibilityLabel(label)
+        }
     }
 
     // MARK: - Juego

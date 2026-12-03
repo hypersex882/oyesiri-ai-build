@@ -24,3 +24,7 @@ Optimización y robustez del **motor de parches** (ACTIVAR/DESACTIVAR).
   el log.
 - **Tiempos visibles**: `Activación aplicada en N ms` y `Restauración
   aplicada en N ms` en el log.
+- **Ajustes del Holo**: velocidad e intensidad (0.5–2.0) en la pestaña Holo
+  Arma; viajan en el payload del Estudio y en la clave de preparación (se
+  re-prepara al soltar el control). Las sobrescripciones anteriores siguen
+  siendo válidas.

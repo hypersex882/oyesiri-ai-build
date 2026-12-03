@@ -91,6 +91,14 @@ final class AppState: ObservableObject {
     @Published var holoEnabled: Bool = false {
         didSet { preferences.holoEnabled = holoEnabled }
     }
+    /// Ajustes del holograma (speed/intensity del payload del Estudio).
+    /// Solo aplican con holo activo; al soltar el slider se re-prepara.
+    @Published var holoSpeed: Double = 1.0 {
+        didSet { preferences.holoSpeed = holoSpeed }
+    }
+    @Published var holoIntensity: Double = 1.0 {
+        didSet { preferences.holoIntensity = holoIntensity }
+    }
     /// Restauración automática al volver a JARVIS (visible y desactivable).
     @Published var autoRestoreOnReturn: Bool = true {
         didSet { preferences.autoRestoreOnReturn = autoRestoreOnReturn }
@@ -198,6 +206,8 @@ final class AppState: ObservableObject {
         self.selectedHoloArt = HoloArt(rawValue: stored.holoArtRaw) ?? .verde
         self.selectedHoloGame = HoloGame(rawValue: stored.holoGameRaw) ?? .normal
         self.holoEnabled = stored.holoEnabled
+        self.holoSpeed = stored.holoSpeed
+        self.holoIntensity = stored.holoIntensity
         self.autoRestoreOnReturn = stored.autoRestoreOnReturn
         // Cada arranque real de la app empieza SIN selecciÃ³n: Aim=None y
         // Holo=SIN HOLO. AsÃ­ no se pide ninguna generaciÃ³n al servidor hasta
@@ -1381,7 +1391,33 @@ final class AppState: ObservableObject {
     }
 
     private var activationConfigKey: String {
-        "\(selectedAim.rawValue)|\(holoEnabled ? selectedHoloArt.remoteToken : "none")|\(selectedHoloGame.title)"
+        Self.makeActivationConfigKey(
+            aim: selectedAim,
+            holoEnabled: holoEnabled,
+            art: selectedHoloArt,
+            game: selectedHoloGame,
+            speed: holoSpeed,
+            intensity: holoIntensity
+        )
+    }
+
+    /// Clave de configuración de la preparación. Velocidad e intensidad solo
+    /// cuentan con holo activo y se redondean a décimos: el ruido binario del
+    /// slider no debe invalidar la clave. `speed == nil` conserva el formato
+    /// antiguo (sobrescripciones guardadas antes de 0.10.5).
+    private static func makeActivationConfigKey(
+        aim: AimType,
+        holoEnabled: Bool,
+        art: HoloArt,
+        game: HoloGame,
+        speed: Double?,
+        intensity: Double?
+    ) -> String {
+        var key = "\(aim.rawValue)|\(holoEnabled ? art.remoteToken : "none")|\(game.title)"
+        if holoEnabled, let speed, let intensity {
+            key += "|\(Int((speed * 10).rounded()))|\(Int((intensity * 10).rounded()))"
+        }
+        return key
     }
 
     private var engineIsSupported: Bool {
@@ -1413,7 +1449,18 @@ final class AppState: ObservableObject {
         holoEnabled = envelope.holoEnabled
         selectedHoloArt = art
         selectedHoloGame = game
-        let expected = "\(aim.rawValue)|\(envelope.holoEnabled ? art.remoteToken : "none")|\(game.title)"
+        // Las sobrescripciones nuevas guardan speed/intensity; las antiguas
+        // (nil) conservan el formato de clave y el ajuste de preferencias.
+        if let speed = envelope.holoSpeed { holoSpeed = speed }
+        if let intensity = envelope.holoIntensity { holoIntensity = intensity }
+        let expected = Self.makeActivationConfigKey(
+            aim: aim,
+            holoEnabled: envelope.holoEnabled,
+            art: art,
+            game: game,
+            speed: envelope.holoSpeed,
+            intensity: envelope.holoIntensity
+        )
         guard envelope.configKey == expected else {
             PreparedPackageStore.clear()
             return
@@ -1435,6 +1482,8 @@ final class AppState: ObservableObject {
             holoEnabled: holoEnabled,
             holoArtRaw: selectedHoloArt.rawValue,
             holoGameRaw: selectedHoloGame.rawValue,
+            holoSpeed: holoSpeed,
+            holoIntensity: holoIntensity,
             savedAt: Date(),
             packages: packages
         )
@@ -1595,6 +1644,8 @@ final class AppState: ObservableObject {
                     async let holoRequest = RemoteControlService.shared.prepareHolo(
                         art: selectedHoloArt,
                         game: selectedHoloGame,
+                        speed: holoSpeed,
+                        intensity: holoIntensity,
                         session: session,
                         udid: udid
                     )
@@ -1612,6 +1663,8 @@ final class AppState: ObservableObject {
                     let holoPackage = try await RemoteControlService.shared.prepareHolo(
                         art: selectedHoloArt,
                         game: selectedHoloGame,
+                        speed: holoSpeed,
+                        intensity: holoIntensity,
                         session: session,
                         udid: udid
                     )

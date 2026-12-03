@@ -296,14 +296,14 @@ struct SkinsView: View {
                         .foregroundStyle(Tokens.textTertiary)
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        ForEach(model.categories) { category in
-                            categoryChip(category)
-                        }
+                // Sin ScrollView horizontal: las categorías se reparten en
+                // filas y no se pueden arrastrar de lado a lado.
+                FlowLayout(spacing: 7, lineSpacing: 7) {
+                    ForEach(model.categories) { category in
+                        categoryChip(category)
                     }
-                    .padding(.vertical, 2)
                 }
+                .padding(.vertical, 2)
 
                 if let category = model.category(field: model.selectedField) {
                     LazyVGrid(

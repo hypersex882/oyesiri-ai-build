@@ -28,6 +28,7 @@ struct AppShell: View {
                 .environmentObject(state)
         }
         .tint(Tokens.accent)
+        .onAppear { PopGestureLock.start() }
     }
 
     @ViewBuilder

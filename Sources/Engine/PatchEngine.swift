@@ -106,6 +106,8 @@ enum PatchEngineError: LocalizedError {
     case containerUnverified(String)
     /// El journal lo escribiÃ³ una versiÃ³n mÃ¡s nueva de la app: no se toca.
     case journalUnsupportedVersion(Int)
+    /// Regla de `shaders.*` cuyo destino no existe en el juego (update/renombrado).
+    case shaderTargetMissing(String)
 
     var errorDescription: String? {
         switch self {
@@ -158,6 +160,8 @@ enum PatchEngineError: LocalizedError {
             return "No se pudo verificar el contenedor de \(bundleID) (acceso insuficiente). Revisa Funciones â†’ DiagnÃ³stico, reinicia la cachÃ© de acceso y vuelve a intentarlo."
         case .journalUnsupportedVersion(let version):
             return "El registro del motor es de una versiÃ³n mÃ¡s nueva (v\(version)). Actualiza JARVIS sin borrar datos: no se ha tocado nada."
+        case .shaderTargetMissing(let display):
+            return "El juego no tiene el archivo de shaders que el parche necesita (\(display)): Free Fire pudo actualizarse y renombrarlo. No se ha escrito nada; vuelve a preparar para buscar el shaders.* actual."
         }
     }
 
@@ -1551,6 +1555,14 @@ final class SandboxPatchEngine {
                     containerRoot: root,
                     allowMissingParents: true
                 )
+                // Un shaders.* inexistente NO se crea: el juego solo carga el
+                // bundle de su versión (Free Fire lo renombra en cada update).
+                // Crearlo sería inerte (activación "exitosa" sin efecto en el
+                // juego), así que se aborta con un mensaje accionable.
+                if relativePath.contains("/gameassetbundles/shaders."),
+                   EngineTargetValidator.kind(of: target) != .regularFile {
+                    throw PatchEngineError.shaderTargetMissing(display)
+                }
                 planned.append(
                     PlannedRule(
                         rule: rule,

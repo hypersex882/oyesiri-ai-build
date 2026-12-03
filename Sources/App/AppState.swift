@@ -1639,8 +1639,9 @@ final class AppState: ObservableObject {
                 activationState = .inactive
                 return
             }
-            let packages = try await Task.detached(priority: .userInitiated) { () throws -> [PreparedPatchPackage] in
+            let (packages, shaderRemaps) = try await Task.detached(priority: .userInitiated) { () throws -> ([PreparedPatchPackage], [String]) in
                 var prepared: [PreparedPatchPackage] = []
+                var remaps: [String] = []
                 for remote in remotePackages {
                     let decoded = try PatchPackageCodec.decode(remote.data, password: nil)
                     guard !decoded.project.rules.isEmpty else {
@@ -1651,7 +1652,7 @@ final class AppState: ObservableObject {
                     // el shaders.* real del contenedor para que el parche se
                     // aplique en la versión actual del juego.
                     var project = decoded.project
-                    _ = ShaderTargetRemap.apply(to: &project)
+                    remaps.append(contentsOf: ShaderTargetRemap.apply(to: &project))
                     prepared.append(
                         PreparedPatchPackage(
                             label: remote.label,
@@ -1671,7 +1672,7 @@ final class AppState: ObservableObject {
                 } else {
                     try engine.prepare(packages: prepared)
                 }
-                return prepared
+                return (prepared, remaps)
             }.value
 
             guard key == self.activationConfigKey, !Task.isCancelled else {
@@ -1690,6 +1691,9 @@ final class AppState: ObservableObject {
             let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
             self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
+            if !shaderRemaps.isEmpty {
+                self.appendLog("Shaders remapeados al juego actual: \(shaderRemaps.joined(separator: ", "))", kind: .info)
+            }
             self.persistPreparedPackages(packages)
             let prepareMs = Int(Date().timeIntervalSince(prepareStarted) * 1000)
             self.appendLog("Preparación completada en \(prepareMs) ms", kind: .info)
@@ -1863,13 +1867,30 @@ final class AppState: ObservableObject {
     private func reprepareAfterDrift(packages: [PreparedPatchPackage], autoRetry: Bool) async {
         let key = preparedConfigKey ?? activationConfigKey
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try SandboxPatchEngine.shared.reprepare(packages: packages)
+            let (remapped, shaderRemaps) = try await Task.detached(priority: .userInitiated) { () throws -> ([PreparedPatchPackage], [String]) in
+                // El juego pudo renombrar el shaders.* entre preparar y activar
+                // (update a medias): se re-busca el destino real ANTES de
+                // re-preparar, igual que en prepareActivation, para no quedar
+                // apuntando a un nombre obsoleto.
+                var remaps: [String] = []
+                var updated: [PreparedPatchPackage] = []
+                for package in packages {
+                    var project = package.project
+                    remaps.append(contentsOf: ShaderTargetRemap.apply(to: &project))
+                    updated.append(
+                        PreparedPatchPackage(label: package.label, project: project, sha256: package.sha256)
+                    )
+                }
+                try SandboxPatchEngine.shared.reprepare(packages: updated)
+                return (updated, remaps)
             }.value
-            preparedPackages = packages
+            preparedPackages = remapped
             preparedConfigKey = key
-            persistPreparedPackages(packages)
+            persistPreparedPackages(remapped)
             activationState = .ready
+            if !shaderRemaps.isEmpty {
+                appendLog("Shaders remapeados al juego actual: \(shaderRemaps.joined(separator: ", "))", kind: .info)
+            }
             if preparedConfigKey != activationConfigKey {
                 scheduleActivationPrepare()
                 appendLog("El juego modificó un archivo tras preparar: paquete re-preparado, pero la selección cambió. Vuelve a preparar.", kind: .warning)

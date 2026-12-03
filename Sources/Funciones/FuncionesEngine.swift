@@ -1142,8 +1142,8 @@ final class FuncionesEngine: ObservableObject {
             // El mapa path↔identifier solo lo sirve worse_query en iOS 27.2+
             // (ahí el xattr y el metadata plist ya no se leen); en 26.x MCM
             // resuelve sin él y un 0 es NORMAL, no una falla del swap.
-            let mapApplies = SupportPolicy.iosVersion.major > 27
-                || (SupportPolicy.iosVersion.major == 27 && SupportPolicy.iosVersion.minor >= 2)
+            let mapApplies = SupportPolicy.iosVersion.majorVersion > 27
+                || (SupportPolicy.iosVersion.majorVersion == 27 && SupportPolicy.iosVersion.minorVersion >= 2)
             if mapCount == 0 && ExploitSupport.backend == .worseQuery && mapApplies {
                 notes.append("worse_query no devolvió el mapa de contenedores; puede que el swap de Caches esté a medias.")
             }

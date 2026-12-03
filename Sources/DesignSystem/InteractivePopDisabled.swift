@@ -18,9 +18,11 @@ enum PopGestureLock {
     static func start() {
         guard !started else { return }
         started = true
+        // En Swift estas constantes de ObjC no existen como miembros estáticos;
+        // se usan los nombres crudos documentados de UINavigationController.
         let names: [Notification.Name] = [
-            UINavigationController.willShowViewControllerNotification,
-            UINavigationController.didShowViewControllerNotification,
+            Notification.Name("UINavigationControllerWillShowViewControllerNotification"),
+            Notification.Name("UINavigationControllerDidShowViewControllerNotification"),
             UIWindow.didBecomeVisibleNotification,
             UIApplication.didBecomeActiveNotification,
         ]

@@ -50,7 +50,6 @@ struct TryOnView: View {
         .onChange(of: activeSlot) { _, newValue in
             Task { await loadCatalogIfNeeded(newValue) }
         }
-        .background(InteractivePopDisabled().frame(width: 0, height: 0))
     }
 
     // MARK: - Encabezado

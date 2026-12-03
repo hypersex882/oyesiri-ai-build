@@ -9,6 +9,16 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case probador
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dispositivo: return "Dispositivo"
+        case .diagnostico: return "Diagnóstico"
+        case .limpiador: return "Limpiador"
+        case .estadisticas: return "Estadísticas"
+        case .probador: return "Probador"
+        }
+    }
 }
 
 /// Pestaña «Funciones»: herramientas reales sobre el motor de JARVIS.
@@ -25,6 +35,24 @@ struct FuncionesHubView: View {
     ]
 
     var body: some View {
+        ZStack {
+            hubBody
+            if let destino = route {
+                FuncionesDetailContainer(title: destino.title, onClose: { route = nil }) {
+                    destinationView(for: destino)
+                }
+                .zIndex(10)
+            }
+        }
+        .task {
+            engine.refreshAll()
+            if engine.containers.isEmpty, !engine.isLoadingContainers {
+                await engine.reloadContainers()
+            }
+        }
+    }
+
+    private var hubBody: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 header
@@ -44,23 +72,16 @@ struct FuncionesHubView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity)
         .clipShape(Rectangle())
-        .navigationDestination(item: $route) { destino in
-            switch destino {
-            case .dispositivo: DispositivoView()
-            case .diagnostico: DiagnosticoView()
-            case .limpiador: LimpiadorView()
-            case .estadisticas: StatsView()
-            case .probador: TryOnView()
-            }
-        }
-        // Ninguna pantalla de Funciones debe desplazarse lateralmente con un
-        // swipe de borde; la navegación usa el botón Atrás.
-        .background(InteractivePopDisabled().frame(width: 0, height: 0))
-        .task {
-            engine.refreshAll()
-            if engine.containers.isEmpty, !engine.isLoadingContainers {
-                await engine.reloadContainers()
-            }
+    }
+
+    @ViewBuilder
+    private func destinationView(for destino: FuncionesRoute) -> some View {
+        switch destino {
+        case .dispositivo: DispositivoView()
+        case .diagnostico: DiagnosticoView()
+        case .limpiador: LimpiadorView()
+        case .estadisticas: StatsView()
+        case .probador: TryOnView()
         }
     }
 

@@ -36,7 +36,6 @@ struct StatsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
-        .background(InteractivePopDisabled().frame(width: 0, height: 0))
     }
 
     // MARK: - Carga

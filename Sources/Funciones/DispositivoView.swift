@@ -74,10 +74,6 @@ struct DispositivoView: View {
                 .accessibilityLabel("Volver")
             }
         }
-        .background(
-            InteractivePopDisabled()
-                .frame(width: 0, height: 0)
-        )
         .task { engine.refreshAll() }
     }
 

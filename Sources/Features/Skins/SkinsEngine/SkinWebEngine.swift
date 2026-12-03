@@ -74,6 +74,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         webView?.load(request)
 
+        let startedAt = Date()
         let deadline = Date().addingTimeInterval(150)
         while Date() < deadline {
             try Task.checkCancellation()
@@ -85,7 +86,8 @@ final class SkinWebEngine: NSObject, ObservableObject {
                     _ = try? await evaluateString(SkinScript.hide)
                     styleInjected = true
                 }
-                if SkinWebEngine.isUsableReadiness(value) {
+                let allowMissingCanvas = Date().timeIntervalSince(startedAt) > 20
+                if SkinWebEngine.isUsableReadiness(value, allowMissingCanvas: allowMissingCanvas) {
                     isReady = true
                     stateText = "Preview lista"
                     progress(1)
@@ -223,15 +225,18 @@ final class SkinWebEngine: NSObject, ObservableObject {
         }
     }
 
-    private static func isUsableReadiness(_ value: String) -> Bool {
+    /// `allowMissingCanvas`: a los ~20 s sin canvas (WebGL lento o no disponible)
+    /// se acepta el motor igualmente: la generación del skin no necesita canvas.
+    private static func isUsableReadiness(_ value: String, allowMissingCanvas: Bool = false) -> Bool {
         guard !value.hasPrefix("ERR") else { return false }
         let wardrobe = value.contains("wardrobe=object")
         let export = value.contains("export=function")
         guard wardrobe, export else { return false }
         if value.contains("listo=true") { return true }
+        if value.contains("canvas=0") && !allowMissingCanvas { return false }
         // Fallback: la página cargó el motor aunque el canvas 3D aún no marque
         // `alokPreviewReady` (p. ej. WebGL lento). La generación igual funciona.
-        return !value.contains("canvas=0")
+        return true
     }
 
     private static func selectionJSON(_ selection: [String: Int]) -> String {

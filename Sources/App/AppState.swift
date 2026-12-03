@@ -1838,15 +1838,65 @@ final class AppState: ObservableObject {
 
     /// ACTIVAR: aplica los parches ya preparados. RÃ¡pido (solo escrituras).
     /// `autoRetry` marca el reintento tras un drift (máximo uno por gesto).
-    /// `thenOpenFreeFire` (atajo "Abrir Free Fire") abre el juego cuando la
-    /// operación termina — también si un guard la bloquea: el motivo ya quedó
-    /// visible en pantalla.
+    /// `thenOpenFreeFire` (atajo "Abrir Free Fire") espera la preparación si
+    /// está en vuelo, activa y luego abre el juego — o lo abre igual si un
+    /// guard la bloquea (el motivo queda visible en pantalla y en el log).
     func activatePatches(autoRetry: Bool = false, thenOpenFreeFire: Bool = false) {
-        let scheduled = startActivation(autoRetry: autoRetry, thenOpenFreeFire: thenOpenFreeFire)
-        // Fase A: el atajo "Abrir Free Fire" siempre termina abriendo el juego.
-        if thenOpenFreeFire && !scheduled {
-            _ = FreeFireLauncher.open()
+        guard thenOpenFreeFire else {
+            _ = startActivation(autoRetry: autoRetry, thenOpenFreeFire: false)
+            return
         }
+        // Fase A: el Holo se lee al arrancar Free Fire. Si la selección acaba
+        // de cambiar (o se viene de DESACTIVAR), la preparación puede estar en
+        // vuelo (debounce + ida al servidor): se espera —forzando sin
+        // debounce— en vez de abrir sin escribir, porque el Holo quedaría
+        // inerte y solo aplicaría el Aim (leído tras el 40%).
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.hasActivationSelection,
+               !self.activationState.isBusy,
+               self.activationState != .active,
+               self.preparedConfigKey != self.activationConfigKey
+                || self.preparedPackages.isEmpty
+                || self.activationState == .failed {
+                self.prepareActivationNow()
+            }
+            if self.activationState.isBusy
+                || self.prepareTask != nil
+                || self.pendingPrepareKey != nil {
+                let usable = await self.waitForActivationUsable(timeout: 30)
+                if !usable {
+                    self.appendLog("Atajo: la preparación no terminó a tiempo · se abre el juego sin activar", kind: .warning)
+                }
+            }
+            let scheduled = self.startActivation(autoRetry: autoRetry, thenOpenFreeFire: true)
+            if !scheduled {
+                _ = FreeFireLauncher.open()
+            }
+        }
+    }
+
+    /// Espera a que la preparación (o la operación) en vuelo deje la sesión
+    /// usable: `.ready`/`.active` → `true`; `.failed`/`.unsupported`, nada en
+    /// marcha o tiempo agotado → `false`.
+    private func waitForActivationUsable(timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            switch activationState {
+            case .ready, .active:
+                return true
+            case .failed, .unsupported:
+                return false
+            default:
+                break
+            }
+            if !preparing, prepareTask == nil, pendingPrepareKey == nil {
+                return false
+            }
+            if Task.isCancelled { return false }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return activationState == .ready || activationState == .active
     }
 
     /// `true` cuando la operación quedó en curso (el Task —o el reaplicado—

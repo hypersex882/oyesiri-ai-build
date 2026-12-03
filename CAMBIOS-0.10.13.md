@@ -13,6 +13,12 @@ release acomoda el ritual para que ambos apliquen siempre.
   se abre igualmente: el motivo queda visible en pantalla y en el log.
 - Si JARVIS no está en ejecución, el atajo abre el juego directamente (como
   hasta ahora) sin dejar comandos pendientes.
+- Si la preparación sigue en vuelo al disparar el atajo (selección reciente o
+  vuelta desde DESACTIVAR), se espera —forzando sin debounce, hasta 30 s— y
+  se activa antes de abrir: abrir sin escribir dejaría el Holo inerte y solo
+  aplicaría el Aim (leído tras el 40%).
+- **Cierra Free Fire por completo antes del atajo**: si el juego queda en
+  segundo plano no vuelve a leer los shaders y el Holo no colorea.
 
 ## Reaplicar al 40% con sesión ya activa (Fase B)
 

@@ -1,92 +1,92 @@
-# Skins (0.10.0)
+﻿# Skins (0.10.0)
 
-Documento técnico y de uso de la pestaña **Skins** de JARVIS. A partir de la
-0.10.0 la pestaña deja de ser un placeholder y replica el estudio de la app de
+Documento tÃ©cnico y de uso de la pestaÃ±a **Skins** de JARVIS. A partir de la
+0.10.0 la pestaÃ±a deja de ser un placeholder y replica el estudio de la app de
 referencia (EasyCheats / HyperSex): preview 3D del personaje con el motor web
-original, catálogo real del juego y generación/inyección del bundle del skin en
+original, catÃ¡logo real del juego y generaciÃ³n/inyecciÃ³n del bundle del skin en
 el contenedor de Free Fire.
 
-## 1. Cómo funciona (resumen)
+## 1. CÃ³mo funciona (resumen)
 
 ```
 Usuario abre Skins
-      │
-      ▼
+      â”‚
+      â–¼
 SkinStudioModel.prepare()
-      │ 1) SkinAssets.ensureDownloaded   → descarga 6 archivos del motor (~38,7 MB)
-      │                                     a Application Support/JARVIS/SkinsEngine
-      │ 2) SkinWebEngine.ensureReady      → SkinLocalServer (127.0.0.1:<puerto aleatorio>)
-      │                                     + WKWebView carga /index_xhr.html
-      │ 3) SkinWebEngine.loadCatalogJSON  → catálogo real (228 ítems)
-      ▼
-Catálogo + selección (persistente)  ──► SkinWebEngine.setSelection(...)
-      │                                     (selectores + wardrobe-change)
-      ▼
+      â”‚ 1) SkinAssets.ensureDownloaded   â†’ descarga 6 archivos del motor (~38,7 MB)
+      â”‚                                     a Application Support/JARVIS/SkinsEngine
+      â”‚ 2) SkinWebEngine.ensureReady      â†’ SkinLocalServer (127.0.0.1:<puerto aleatorio>)
+      â”‚                                     + WKWebView carga /index_xhr.html
+      â”‚ 3) SkinWebEngine.loadCatalogJSON  â†’ catÃ¡logo real (228 Ã­tems)
+      â–¼
+CatÃ¡logo + selecciÃ³n (persistente)  â”€â”€â–º SkinWebEngine.setSelection(...)
+      â”‚                                     (selectores + wardrobe-change)
+      â–¼
 GENERAR E INYECTAR
-      │ 4) SkinWebEngine.generate(...)    → JSON {files:[{n,d}]} por messageHandler "skin"
-      │ 5) SkinInjector.inject(...)       → FileReplaceService escribe cada entrada
-      │                                     "Documents/…" en el contenedor de Free Fire
-      ▼
-Mensaje de éxito/error en español
+      â”‚ 4) SkinWebEngine.generate(...)    â†’ JSON {files:[{n,d}]} por messageHandler "skin"
+      â”‚ 5) SkinInjector.inject(...)       â†’ FileReplaceService escribe cada entrada
+      â”‚                                     "Documents/â€¦" en el contenedor de Free Fire
+      â–¼
+Mensaje de Ã©xito/error en espaÃ±ol
 ```
 
 Nada del motor se empaqueta en el IPA: los archivos se descargan la primera vez
-y se reutilizan (caché por tamaño exacto). El servidor local escucha **solo** en
+y se reutilizan (cachÃ© por tamaÃ±o exacto). El servidor local escucha **solo** en
 loopback, sin permisos de red local ni Bonjour.
 
 ## 2. Archivos del motor
 
-| Archivo local | Bytes | Qué es |
+| Archivo local | Bytes | QuÃ© es |
 |---|---:|---|
-| `index_xhr.html` | 230.654 | página del estudio (auto-arranca: pide el `.gz`, inyecta los JS) |
+| `index_xhr.html` | 230.654 | pÃ¡gina del estudio (auto-arranca: pide el `.gz`, inyecta los JS) |
 | `wardrobe-app.js` | 14.873 | bootstrap del wardrobe |
 | `wardrobe-preview.js` | 528.208 | preview three.js |
 | `wardrobe-b6178fca57b6.gz` | 5.789.396 | assets 3D comprimidos |
 | `export-f5626d75adfe-0.bin` | 16.000.000 | payload de export (parte 1) |
 | `export-f5626d75adfe-1.bin` | 14.708.227 | payload de export (parte 2) |
-| `skinassets.pack` (opcional) | 26.211.832 | iconos de la UI de la página; **no se descarga** |
+| `skinassets.pack` (opcional) | 26.211.832 | iconos de la UI de la pÃ¡gina; **no se descarga** |
 
-- El servidor local sirve esos nombres en la raíz con su `Content-Type`,
+- El servidor local sirve esos nombres en la raÃ­z con su `Content-Type`,
   `Content-Length`, `Access-Control-Allow-Origin: *` y `Cache-Control: no-store`.
-- `skinassets.pack` está desactivado (`SkinAssets.includesOptionalAssetPack`):
-  ahorra 26 MB y el preview/generación no lo necesitan (los `<img>` de la UI
-  oculta dan 404 y la página sigue). Activarlo implica descargarlo y servir
-  `/assets/**` desde el pack (`[u32 len][nombre][u32 tamaño][datos]`).
+- `skinassets.pack` estÃ¡ desactivado (no forma parte de `SkinAssets.files`):
+  ahorra 26 MB y el preview/generaciÃ³n no lo necesitan (los `<img>` de la UI
+  oculta dan 404 y la pÃ¡gina sigue). Activarlo implica descargarlo y servir
+  `/assets/**` desde el pack (`[u32 len][nombre][u32 tamaÃ±o][datos]`).
 - Si los archivos cambian en el servidor, hay que actualizar
-  `SkinAssets.files` (URL/bytes); la caché vieja se invalida por tamaño.
+  `SkinAssets.files` (URL/bytes); la cachÃ© vieja se invalida por tamaÃ±o.
 
 ## 3. Uso en el iPhone
 
-1. Abre JARVIS y entra en **Skins**. La primera vez verás el progreso de
-   descarga (~38 MB): déjalo terminar (Wi-Fi recomendado).
-2. Toca una categoría (Cabello, Camiseta, …) y elige una opción: el preview 3D
+1. Abre JARVIS y entra en **Skins**. La primera vez verÃ¡s el progreso de
+   descarga (~38 MB): dÃ©jalo terminar (Wi-Fi recomendado).
+2. Toca una categorÃ­a (Cabello, Camiseta, â€¦) y elige una opciÃ³n: el preview 3D
    se actualiza al momento.
-3. Elige el juego de destino: **NORMAL** (Free Fire) o **MÁX** (Free Fire MAX).
-4. Pulsa **GENERAR E INYECTAR SKIN**. La primera generación tarda ~13-14 s
+3. Elige el juego de destino: **NORMAL** (Free Fire) o **MÃX** (Free Fire MAX).
+4. Pulsa **GENERAR E INYECTAR SKIN**. La primera generaciÃ³n tarda ~13-14 s
    (el motor carga el payload de 40 MB); las siguientes ~1 s.
-5. Al terminar verás «Skin inyectado correctamente». Abre el juego y espera a
+5. Al terminar verÃ¡s Â«Skin inyectado correctamenteÂ». Abre el juego y espera a
    que cargue el personaje. Cierra y vuelve a abrir el juego si no lo ves.
-6. La selección se guarda entre aperturas; la caché del motor también.
+6. La selecciÃ³n se guarda entre aperturas; la cachÃ© del motor tambiÃ©n.
 
 Requisitos: Free Fire (o MAX) instalado en el mismo iPhone y un iOS donde el
 motor de parches de JARVIS tenga acceso al contenedor (ver matriz en
-`docs/MOTOR-INYECCION.md`; iOS 26.0-26.6.1 siempre que el backend esté
+`docs/MOTOR-INYECCION.md`; iOS 26.0-26.6.1 siempre que el backend estÃ©
 disponible; iOS 26.7+/27.x requiere App Group en la firma). Si no hay acceso,
 la app lo dice y no escribe nada.
 
-## 4. Qué se escribe exactamente
+## 4. QuÃ© se escribe exactamente
 
 `alokExport(selection, 'ios-normal'|'ios-max')` devuelve un ZIP con:
 
-1. `Documents/contentcache/Optional/ios/optionalavatarres/gameassetbundles/optionalab_avatar_66.…`
-   — bundle UnityFS del avatar (≈ 2,55 MB en NORMAL, ≈ 1,88 MB en MÁX).
-2. Un `.TXT` de copyright — **se ignora** (no empieza por `Documents/`).
+1. `Documents/contentcache/Optional/ios/optionalavatarres/gameassetbundles/optionalab_avatar_66.â€¦`
+   â€” bundle UnityFS del avatar (â‰ˆ 2,55 MB en NORMAL, â‰ˆ 1,88 MB en MÃX).
+2. Un `.TXT` de copyright â€” **se ignora** (no empieza por `Documents/`).
 
 JARVIS valida cada entrada (prefijo `Documents/`, sin `..`, sin `\`, sin
 caracteres de control) y la escribe en:
 
 ```
-<contenedor de Free Fire>/Documents/contentcache/Optional/ios/optionalavatarres/gameassetbundles/…
+<contenedor de Free Fire>/Documents/contentcache/Optional/ios/optionalavatarres/gameassetbundles/â€¦
 ```
 
 con `FileReplaceService.replace`:
@@ -96,36 +96,36 @@ con `FileReplaceService.replace`:
 - valida que la ruta quede dentro del contenedor y no atraviese symlinks.
 
 El registro de operaciones queda en el log del reemplazo de archivos, de modo
-que una próxima versión puede ofrecer un botón «Restaurar skin original».
+que una prÃ³xima versiÃ³n puede ofrecer un botÃ³n Â«Restaurar skin originalÂ».
 
-## 5. iOS 27 y el «túnel»
+## 5. iOS 27 y el Â«tÃºnelÂ»
 
-La app original usa en iOS 27 un túnel (Network Extension) para escribir en
-contenedores ajenos. **JARVIS no lleva túnel**: usa su vía propia (MCM /
+La app original usa en iOS 27 un tÃºnel (Network Extension) para escribir en
+contenedores ajenos. **JARVIS no lleva tÃºnel**: usa su vÃ­a propia (MCM /
 bad_query / worse_query / kernel) y aplica la matriz de `SupportPolicy`.
 
-- Si `SupportPolicy.rejectionReason` no es `nil`, el botón muestra el motivo y
-  no se ejecuta la generación (evita esperar 14 s para un error).
+- Si `SupportPolicy.rejectionReason` no es `nil`, el botÃ³n muestra el motivo y
+  no se ejecuta la generaciÃ³n (evita esperar 14 s para un error).
 - Si el contenedor no se puede resolver/abrir, el mensaje es claro:
-  «No se pudo abrir el contenedor de Free Fire…» con el detalle del motor.
-- El preview y la descarga del motor funcionan igual aunque la inyección no
-  esté disponible.
+  Â«No se pudo abrir el contenedor de Free Fireâ€¦Â» con el detalle del motor.
+- El preview y la descarga del motor funcionan igual aunque la inyecciÃ³n no
+  estÃ© disponible.
 
 ## 6. Errores frecuentes
 
-| Mensaje | Causa / solución |
+| Mensaje | Causa / soluciÃ³n |
 |---|---|
-| No se pudo descargar «…» | Red caída o host bloqueado; comprueba conexión y Reintentar. |
-| La preview 3D tardó demasiado | Proceso web lento/muerto; Reintentar (la caché se conserva). |
-| El catálogo del motor llegó dañado/vacío | Respuesta del motor inesperada; Reintentar. |
-| El motor no pudo generar el skin… | Error interno del motor (versión/asset); revisa log de la app. |
+| No se pudo descargar Â«â€¦Â» | Red caÃ­da o host bloqueado; comprueba conexiÃ³n y Reintentar. |
+| La preview 3D tardÃ³ demasiado | Proceso web lento/muerto; Reintentar (la cachÃ© se conserva). |
+| El catÃ¡logo del motor llegÃ³ daÃ±ado/vacÃ­o | Respuesta del motor inesperada; Reintentar. |
+| El motor no pudo generar el skinâ€¦ | Error interno del motor (versiÃ³n/asset); revisa log de la app. |
 | No se pudo abrir el contenedor de Free Fire | Juego no instalado, bundle distinto o backend sin App Group; ver `MOTOR-INYECCION.md`. |
 | No se pudo escribir el skin en Free Fire | Permisos del backend o archivo cambiado; Reintentar. |
-| Este iOS no permite escribir en el contenedor… | Matriz de soporte: iOS 17/18 requieren build kernel privada; 26.7+/27.x requieren App Group en la firma. |
+| Este iOS no permite escribir en el contenedorâ€¦ | Matriz de soporte: iOS 17/18 requieren build kernel privada; 26.7+/27.x requieren App Group en la firma. |
 
 ## 7. ATS (solo para builds)
 
-El `WKWebView` carga `http://127.0.0.1:<puerto>/index_xhr.html`, así que el
+El `WKWebView` carga `http://127.0.0.1:<puerto>/index_xhr.html`, asÃ­ que el
 `Info.plist` de la IPA necesita:
 
 ```
@@ -136,44 +136,44 @@ NSAppTransportSecurity
 
 `project.yml` usa `GENERATE_INFOPLIST_FILE=YES`, que no admite diccionarios
 anidados; por eso el workflow `.github/workflows/build-unsigned-ipa.yml` los
-inyecta con `PlistBuddy` después de compilar y **falla** si no están (nunca se
+inyecta con `PlistBuddy` despuÃ©s de compilar y **falla** si no estÃ¡n (nunca se
 publica una IPA sin ATS). Si se compila por Codemagic localmente, hay que
-añadir el mismo bloque `PlistBuddy` a `codemagic.yaml`.
+aÃ±adir el mismo bloque `PlistBuddy` a `codemagic.yaml`.
 
-## 8. Código
+## 8. CÃ³digo
 
 | Archivo | Responsabilidad |
 |---|---|
 | `SkinsEngine/SkinTypes.swift` | `SkinGameVersion`, `SkinExportFile`, `SkinError`. |
-| `SkinsEngine/SkinAssets.swift` | URLs, descarga con progreso, caché y validación por tamaño. |
+| `SkinsEngine/SkinAssets.swift` | URLs, descarga con progreso, cachÃ© y validaciÃ³n por tamaÃ±o. |
 | `SkinsEngine/SkinLocalServer.swift` | HTTP en 127.0.0.1 con `NWListener`. |
-| `SkinsEngine/SkinWebEngine.swift` | `WKWebView`, bridge `skin`, snippets JS, readiness, catálogo y export. |
-| `SkinsEngine/SkinInjector.swift` | Validación de rutas + escritura en el contenedor con `FileReplaceService`. |
-| `SkinCatalogRuntime.swift` | Parser del catálogo real, nombres en español y ajuste por versión. |
-| `SkinsStudioModel.swift` | Estados (descarga/preparado/generando/inyectando/éxito/error), persistencia y flujo. |
+| `SkinsEngine/SkinWebEngine.swift` | `WKWebView`, bridge `skin`, snippets JS, readiness, catÃ¡logo y export. |
+| `SkinsEngine/SkinInjector.swift` | ValidaciÃ³n de rutas + escritura en el contenedor con `FileReplaceService`. |
+| `SkinCatalogRuntime.swift` | Parser del catÃ¡logo real, nombres en espaÃ±ol y ajuste por versiÃ³n. |
+| `SkinsStudioModel.swift` | Estados (descarga/preparado/generando/inyectando/Ã©xito/error), persistencia y flujo. |
 | `SkinPreviewWebView.swift` | `UIViewRepresentable` que embebe el WKWebView del motor. |
 | `SkinsView.swift` | Interfaz del estudio (design system P0). |
-| `SkinCatalog.swift` | Catálogo local de etiquetas en español por `id` (capa de nombres). |
-| `SkinTexture.swift` | Galería de texturas (pendiente de activar en una próxima build). |
+| `SkinCatalog.swift` | CatÃ¡logo local de etiquetas en espaÃ±ol por `id` (capa de nombres). |
+| `SkinTexture.swift` | GalerÃ­a de texturas (pendiente de activar en una prÃ³xima build). |
 
 ## 9. Pruebas recomendadas (dispositivo)
 
-1. Primera apertura: descarga completa, preview 3D y catálogo visible.
-2. Segunda apertura: sin descarga (usa caché) y preview en < 5 s.
-3. Cambio de categoría/opción: el personaje cambia al momento.
-4. Cambio NORMAL↔MÁX: el inventario se repuebla y el resumen muestra la versión.
-5. GENERAR con selección por defecto: 1 archivo escrito + mensaje OK.
-6. GENERAR con otra selección: el bundle cambia (tamaño/fecha en el contenedor).
+1. Primera apertura: descarga completa, preview 3D y catÃ¡logo visible.
+2. Segunda apertura: sin descarga (usa cachÃ©) y preview en < 5 s.
+3. Cambio de categorÃ­a/opciÃ³n: el personaje cambia al momento.
+4. Cambio NORMALâ†”MÃX: el inventario se repuebla y el resumen muestra la versiÃ³n.
+5. GENERAR con selecciÃ³n por defecto: 1 archivo escrito + mensaje OK.
+6. GENERAR con otra selecciÃ³n: el bundle cambia (tamaÃ±o/fecha en el contenedor).
 7. Matar la app a mitad de descarga: al volver, retoma solo los archivos
    incompletos.
-8. iOS sin soporte de contenedor: el botón muestra el motivo y no hay crash.
+8. iOS sin soporte de contenedor: el botÃ³n muestra el motivo y no hay crash.
 9. Aim/Probador/parches siguen funcionando igual tras usar Skins.
 
 ## 10. Limitaciones conocidas (MVP)
 
-- Galería de texturas (4) preparada pero no activada en esta build.
+- GalerÃ­a de texturas (4) preparada pero no activada en esta build.
 - `skinassets.pack`: desactivado (26 MB de iconos de la UI oculta).
-- Sin botón «restaurar skin» todavía: los `FileReplaceRecord` se guardan y
-  `FileReplaceService.restore(record:)` está listo para una próxima versión.
+- Sin botÃ³n Â«restaurar skinÂ» todavÃ­a: los `FileReplaceRecord` se guardan y
+  `FileReplaceService.restore(record:)` estÃ¡ listo para una prÃ³xima versiÃ³n.
 - Los nombres de opciones son los del motor; los que tienen etiqueta en
-  `SkinCatalog.swift` se muestran en español.
+  `SkinCatalog.swift` se muestran en espaÃ±ol.

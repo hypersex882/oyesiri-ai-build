@@ -18,12 +18,19 @@ final class SkinWebEngine: NSObject, ObservableObject {
     @Published private(set) var webView: WKWebView?
     @Published private(set) var isReady: Bool = false
     @Published private(set) var stateText: String = ""
+    /// `true` si el canvas 3D ha dibujado contenido tras el chequeo; `nil` si aún no se sabe.
+    @Published private(set) var previewDraws: Bool?
+    /// Detalle de diagnóstico de la preview (para la UI y para soporte).
+    @Published private(set) var previewDetail: String = ""
 
     private var server: SkinLocalServer?
     private var exportWaiter: CheckedContinuation<[SkinExportFile], Error>?
     private var navigationError: String?
     private var styleInjected = false
     private var currentVersion: SkinGameVersion?
+    private var attachedSize: CGSize = .zero
+    private var refreshScheduled = false
+    private var jsErrors: [String] = []
 
     private override init() {
         super.init()
@@ -91,6 +98,10 @@ final class SkinWebEngine: NSObject, ObservableObject {
                     isReady = true
                     stateText = "Preview lista"
                     progress(1)
+                    // El WKWebView pudo arrancar antes de estar adjunto/tamaño
+                    // real: se fuerza un resize y se comprueba que el canvas
+                    // dibuja. Si no, la UI ofrece «Recargar preview».
+                    await finishPreviewCheck()
                     return
                 }
             }
@@ -185,6 +196,120 @@ final class SkinWebEngine: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Preview: tamaño, adjunto y diagnóstico
+
+    /// La `SkinPreviewContainer` avisa cuando el WKWebView se adjunta a la
+    /// jerarquía SwiftUI con un tamaño real. Si la página ya está cargada, se
+    /// fuerza el resize y la comprobación de dibujo.
+    func notePreviewAttached(size: CGSize) {
+        guard size.width > 1, size.height > 1 else { return }
+        let firstRealSize = attachedSize.width <= 1 || attachedSize.height <= 1
+        attachedSize = size
+        guard webView != nil, !refreshScheduled else { return }
+        if firstRealSize {
+            refreshScheduled = true
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                await self?.kickAndCheckPreview(reloadPolicy: true)
+            }
+        }
+    }
+
+    /// Botón «Recargar preview»: recarga la página del motor y vuelve a comprobar.
+    func reloadPreview() async {
+        guard let webView, let server else { return }
+        let port = server.port
+        guard port > 0, let url = URL(string: "http://127.0.0.1:\(port)/index_xhr.html") else { return }
+        isReady = false
+        previewDraws = nil
+        previewDetail = ""
+        jsErrors.removeAll()
+        navigationError = nil
+        styleInjected = false
+        let reloadStarted = Date()
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 60
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        webView.load(request)
+        let deadline = Date().addingTimeInterval(90)
+        while Date() < deadline {
+            if let value = try? await evaluateString(SkinScript.ready) {
+                if !styleInjected {
+                    _ = try? await evaluateString(SkinScript.hide)
+                    styleInjected = true
+                }
+                if SkinWebEngine.isUsableReadiness(value, allowMissingCanvas: Date().timeIntervalSince(reloadStarted) > 20) {
+                    isReady = true
+                    await finishPreviewCheck()
+                    return
+                }
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        previewDraws = false
+        previewDetail = "La página no volvió a estar lista al recargar."
+    }
+
+    private func finishPreviewCheck() async {
+        // Tres intentos de resize separados; el ResizeObserver de la página
+        // reajusta el renderer cuando el WKWebView tiene tamaño real.
+        for attempt in 0..<3 {
+            await kickPreview()
+            try? await Task.sleep(nanoseconds: attempt == 0 ? 500_000_000 : 900_000_000)
+            if await checkPreviewCanvas() {
+                return
+            }
+        }
+        previewDraws = false
+    }
+
+    /// Reintenta una sola vez (auto-recuperación) y actualiza el diagnóstico.
+    private func kickAndCheckPreview(reloadPolicy: Bool) async {
+        await kickPreview()
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        if await checkPreviewCanvas() { return }
+        if reloadPolicy {
+            await reloadPreview()
+        }
+    }
+
+    private func kickPreview() async {
+        _ = try? await evaluateString(SkinScript.kickLayout)
+    }
+
+    private func checkPreviewCanvas() async -> Bool {
+        let started = Date()
+        guard let raw = try? await evaluateString(SkinScript.canvasCheck),
+              let data = raw.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            previewDraws = false
+            previewDetail = "No se pudo comprobar el canvas 3D."
+            stateText = "Preview no confirmada"
+            return false
+        }
+        let ok = object["ok"] as? Bool ?? false
+        previewDraws = ok
+        let width = object["w"] as? Int ?? 0
+        let height = object["h"] as? Int ?? 0
+        let bytes = object["bytes"] as? Int ?? 0
+        let hidden = object["hidden"] as? Bool ?? false
+        let reason = object["reason"] as? String ?? ""
+        if let errors = object["errors"] as? [String], let first = errors.first, !first.isEmpty {
+            jsErrors = [first]
+        }
+        let firstError = jsErrors.first ?? ""
+        if ok {
+            previewDetail = "Canvas \(width)×\(height) · \(bytes) B"
+            stateText = "Preview lista"
+        } else {
+            let time = String(format: "%.1f", Date().timeIntervalSince(started) + 2.4)
+            previewDetail = "Canvas \(width)×\(height) · bytes=\(bytes) · hidden=\(hidden) · \(reason) \(firstError) [\(time)s]"
+            stateText = "Preview sin imagen 3D (toca Recargar preview)"
+            _ = await evaluateString(SkinScript.kickLayout)
+        }
+        return ok
+    }
+
     // MARK: - WebView
 
     private func makeWebView() -> WKWebView {
@@ -195,8 +320,15 @@ final class SkinWebEngine: NSObject, ObservableObject {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         let controller = WKUserContentController()
         controller.add(SkinMessageProxy(delegate: self), name: "skin")
+        controller.addUserScript(
+            WKUserScript(
+                source: SkinScript.errorCapture,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            )
+        )
         configuration.userContentController = controller
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 360, height: 460), configuration: configuration)
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
@@ -341,6 +473,47 @@ private enum SkinScript {
 
     static let catalog = """
     (function(){ try { var a = window.alokWardrobe && window.alokWardrobe.assets; if (!a || !a.itemCatalog) { return ''; } var fields = ['hair','top','bottom','shoes','mask','face','action']; var itemCatalog = {}; for (var i = 0; i < fields.length; i++) { var f = fields[i]; var list = a.itemCatalog[f] || []; var out = []; for (var j = 0; j < list.length; j++) { var it = list[j]; out.push({ id: String(it.id), name: String(it.name), isDefault: !!it.default, globalIndex: j }); } itemCatalog[f] = out; } return JSON.stringify({ characterId: a.characterId || '', characterName: a.characterName || '', versionInventory: a.versionInventory || {}, itemCatalog: itemCatalog }); } catch(e) { return ''; } })();
+    """
+
+    static let errorCapture = """
+    window.__jarvisJSErrors = [];
+    window.addEventListener('error', function(e){ try { window.__jarvisJSErrors.push(String((e && e.message) || e)); } catch(x){} });
+    window.addEventListener('unhandledrejection', function(e){ try { var r = e && e.reason; window.__jarvisJSErrors.push('reject: ' + String((r && r.message) || r)); } catch(x){} });
+    """
+
+    static let kickLayout = """
+    (function(){ try {
+      var vp = document.getElementById('viewport');
+      if (vp) { vp.style.height = '100%'; vp.style.minHeight = '320px'; }
+      var stage = document.querySelector('.stage');
+      if (stage) { stage.style.height = '100%'; stage.style.minHeight = '100%'; }
+      window.dispatchEvent(new Event('resize'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.scrollTo(0, 0);
+    } catch(e) {} })();
+    """
+
+    static let canvasCheck = """
+    (function(){ try {
+      window.__jarvisJSErrors = window.__jarvisJSErrors || [];
+      var c = document.querySelector('#viewport canvas');
+      if (!c) { return JSON.stringify({ ok: false, reason: 'sin-canvas', errors: window.__jarvisJSErrors.slice(0, 1) }); }
+      var r = c.getBoundingClientRect();
+      var data = '';
+      try { data = c.toDataURL('image/png'); } catch (e) {
+        return JSON.stringify({ ok: false, w: Math.round(r.width), h: Math.round(r.height), reason: 'canvas-protegido', errors: window.__jarvisJSErrors.slice(0, 1) });
+      }
+      var ok = r.width > 10 && r.height > 10 && data.length > 20000;
+      return JSON.stringify({
+        ok: ok,
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        bytes: data.length,
+        hidden: document.hidden === true,
+        reason: document.hidden === true ? 'documento-oculto' : (window.alokPreviewReady === true ? '' : 'preview-no-lista'),
+        errors: window.__jarvisJSErrors.slice(0, 1)
+      });
+    } catch(e) { return JSON.stringify({ ok: false, reason: String(e) }); } })();
     """
 
     static func selection(_ selectionJSON: String, version: String) -> String {

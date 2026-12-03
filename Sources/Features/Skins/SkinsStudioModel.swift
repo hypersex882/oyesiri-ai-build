@@ -87,6 +87,32 @@ final class SkinsStudioModel: ObservableObject {
         snapshot?.categories ?? []
     }
 
+    // MARK: - Diagnóstico de la preview 3D
+
+    /// `true` si el motor cargó pero el canvas 3D no está dibujando.
+    var previewNeedsReload: Bool {
+        prepared && SkinWebEngine.shared.previewDraws == false
+    }
+
+    var previewDiagnostic: String? {
+        guard previewNeedsReload else { return nil }
+        let detail = SkinWebEngine.shared.previewDetail
+        return detail.isEmpty ? "La preview 3D no está dibujando el personaje." : "Diagnóstico: \(detail)"
+    }
+
+    /// Vuelve a cargar la página del motor y reintenta el preview.
+    func reloadPreview() {
+        Task { [weak self] in
+            await SkinWebEngine.shared.reloadPreview()
+            guard let self else { return }
+            if SkinWebEngine.shared.previewDraws == false {
+                self.errorText = self.previewDiagnostic
+            } else {
+                self.errorText = nil
+            }
+        }
+    }
+
     func category(field: String) -> SkinCatalogCategory? {
         snapshot?.category(field: field)
     }

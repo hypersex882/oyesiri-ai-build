@@ -8,6 +8,7 @@ struct SkinsView: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = SkinsStudioModel()
+    @ObservedObject private var engine = SkinWebEngine.shared
 
     var body: some View {
         ZStack {
@@ -16,6 +17,9 @@ struct SkinsView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header
                     previewCard
+                    if engine.previewDraws == false {
+                        previewDiagnosticCard
+                    }
                     if model.snapshot != nil {
                         versionCard
                         catalogCard
@@ -231,6 +235,37 @@ struct SkinsView: View {
             return "Elige cabello, ropa, calzado y más para crear tu combinación."
         }
         return "\(changed.count) cambio\(changed.count == 1 ? "" : "s") seleccionado\(changed.count == 1 ? "" : "s") · listo para generar"
+    }
+
+    // MARK: - Diagnóstico de la preview
+
+    private var previewDiagnosticCard: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "display.trianglebadge.exclamationmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Tokens.warning)
+                    Text("PREVIEW 3D SIN IMAGEN")
+                        .font(Typography.micro)
+                        .kerning(1.2)
+                        .foregroundStyle(Tokens.warning)
+                }
+                Text(engine.previewDetail.isEmpty
+                     ? "El motor cargó pero el canvas 3D no está dibujando el personaje."
+                     : "Diagnóstico: \(engine.previewDetail)")
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Puedes generar e inyectar el skin igualmente; si la preview sigue en blanco, pulsa Recargar.")
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                SecondaryButton("Recargar preview", systemImage: "arrow.clockwise") {
+                    model.reloadPreview()
+                }
+            }
+        }
     }
 
     // MARK: - Versión (NORMAL / MÁX)

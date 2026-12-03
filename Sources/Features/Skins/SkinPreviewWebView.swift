@@ -26,6 +26,20 @@ struct SkinPreviewWebView: UIViewRepresentable {
 final class SkinPreviewContainer: UIView {
     private weak var attachedWebView: WKWebView?
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            SkinWebEngine.shared.notePreviewAttached(size: bounds.size)
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if window != nil {
+            SkinWebEngine.shared.notePreviewAttached(size: bounds.size)
+        }
+    }
+
     func attach(webView: WKWebView?) {
         guard let webView else {
             detach()

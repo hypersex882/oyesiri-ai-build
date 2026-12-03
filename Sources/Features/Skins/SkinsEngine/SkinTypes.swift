@@ -42,6 +42,8 @@ enum SkinError: LocalizedError {
     case notReady
     case engineUnavailable(String)
     case assetDownloadFailed(String)
+    case assetServerRejected(Int)
+    case assetContentRejected(String)
     case assetCacheFailed(String)
     case serverFailed(String)
     case previewTimeout
@@ -60,6 +62,10 @@ enum SkinError: LocalizedError {
             return "El motor de Skins no está disponible en este iOS. \(detail)"
         case .assetDownloadFailed(let name):
             return "No se pudo descargar «\(name)». Comprueba tu conexión y reintenta."
+        case .assetServerRejected(let status):
+            return "El servidor de assets rechazó la descarga (HTTP \(status)). Reintenta en unos minutos."
+        case .assetContentRejected(let detail):
+            return "La descarga no es válida: \(detail). Reintenta en unos minutos."
         case .assetCacheFailed(let name):
             return "El archivo «\(name)» llegó incompleto. Se ha borrado; reintenta la descarga."
         case .serverFailed(let detail):

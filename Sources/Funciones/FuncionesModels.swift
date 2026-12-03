@@ -68,6 +68,7 @@ struct SandboxReport {
     var identifierMapCount: Int
     var containerCount: Int
     var journalState: String
+    var parityState: String
     var securityState: String
     var systemLine: String
     var notes: [String]

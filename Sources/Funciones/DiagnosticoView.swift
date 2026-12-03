@@ -132,6 +132,7 @@ struct DiagnosticoView: View {
                 Group {
                     diagRow("CONTENEDORES", "\(report.containerCount)", monospaced: true)
                     diagRow("JOURNAL", report.journalState)
+                    diagRow("PARIDAD", report.parityState)
                     diagRow("SEGURIDAD", report.securityState)
                     diagRow("SISTEMA", report.systemLine)
                     diagRow("GENERADO", Formatting.timestamp(report.generatedAt), monospaced: true)
@@ -350,6 +351,7 @@ struct DiagnosticoView: View {
         lines.append("Mapa de identificadores: " + String(report.identifierMapCount))
         lines.append("Contenedores: " + String(report.containerCount))
         lines.append("Journal: " + report.journalState)
+        lines.append("Paridad de pesos: " + report.parityState)
         lines.append("Seguridad: " + report.securityState)
         lines.append("Sistema: " + report.systemLine)
         if !report.notes.isEmpty {

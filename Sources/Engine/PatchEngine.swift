@@ -10,9 +10,17 @@ struct PreparedPatchPackage: Codable {
     let sha256: String
 }
 
+/// Diferencia de peso entre el reemplazo y el original de una regla.
+struct PatchSizeDifference: Equatable {
+    let path: String
+    /// reemplazo − original (positivo = el parche pesa mÃ¡s).
+    let deltaBytes: Int64
+}
+
 /// MÃ©tricas de una preparaciÃ³n: peso real del paquete frente al original,
-/// diferencias de tamaÃ±o anÃ³malas y espacio libre en el volumen. Se calculan
-/// antes de publicar el journal, para abortar si no hay espacio.
+/// paridad de pesos por archivo, diferencias de tamaÃ±o anÃ³malas y espacio
+/// libre en el volumen. Se calculan antes de publicar el journal, para abortar
+/// si no hay espacio.
 struct PatchPrepareMetrics: Equatable {
     let ruleCount: Int
     let replacementBytes: Int64
@@ -21,6 +29,13 @@ struct PatchPrepareMetrics: Equatable {
     /// forma anÃ³mala respecto al original.
     let abnormalSizeChanges: [String]
     let freeBytes: Int64
+    /// Archivos existentes cuyo reemplazo respeta exactamente el peso original.
+    let sameSizeCount: Int
+    /// Archivos existentes cuyo reemplazo cambia de peso (con el delta).
+    let sizeDifferences: [PatchSizeDifference]
+
+    /// Total de archivos existentes comparados (igual peso + diferencia).
+    var comparedSizeCount: Int { sameSizeCount + sizeDifferences.count }
 }
 
 /// Por quÃ© un destino no coincide con lo que el parche escribiÃ³.
@@ -210,6 +225,15 @@ final class SandboxPatchEngine {
         let originalSHA256: String?
         let replacementSHA256: String
         let containerFingerprint: String
+        /// Peso del original al preparar (nil en journals previos a v4).
+        let originalSize: Int64?
+        /// Peso del reemplazo (siempre que exista reemplazo).
+        let replacementSize: Int64?
+        /// mtime del original al preparar; permite detectar drift con un stat.
+        let originalMTime: Double?
+        /// mtime de cada destino tras verificar la activaciÃ³n. Permite
+        /// clasificar destinos intactos sin leer su contenido (restore rÃ¡pido).
+        var writtenMTime: Double?
     }
 
     private struct DirectoryRecord: Codable {
@@ -219,12 +243,12 @@ final class SandboxPatchEngine {
     }
 
     private struct Journal: Codable {
-        let schemaVersion: Int
+        var schemaVersion: Int
         let transactionID: UUID
         var status: TransactionStatus
         let createdAt: Date
         let packageIDs: [UUID]
-        let records: [Record]
+        var records: [Record]
         var createdDirectories: [DirectoryRecord]
         let containerFingerprints: [String: String]
         /// `true` cuando la transacciÃ³n llegÃ³ a escribir en el destino. Es la
@@ -298,7 +322,10 @@ final class SandboxPatchEngine {
 
     // MARK: - Constantes y estado
 
-    private static let currentSchemaVersion = 3
+    /// v4: + `originalSize`/`replacementSize`/`originalMTime`/`writtenMTime`
+    /// por registro (paridad de pesos, drift y restore con fast-path de stat).
+    private static let currentSchemaVersion = 4
+    private static let previousSchemaVersion = 3
     private static let minimumSchemaVersion = 2
     private static let journalFilename = "journal.json"
 
@@ -579,14 +606,18 @@ final class SandboxPatchEngine {
         var replacementBytes: Int64 = 0
         var originalBytes: Int64 = 0
         var abnormal: [String] = []
+        var sameSizeCount = 0
+        var sizeDifferences: [PatchSizeDifference] = []
 
         for (index, record) in records.enumerated() {
             let replacement = Int64(plannedRules[index].rule.replacementData.count)
             replacementBytes += replacement
             guard record.originalExisted else { continue }
             let display = displayPath(bundleID: record.bundleID, relativePath: record.relativePath)
-            var original: Int64 = 0
-            if let backup = record.backupFilename {
+            // Paridad de pesos: el peso del original quedÃ³ en el journal (v4)
+            // al copiar y verificar la copia; sin Ã©l se mide el backup.
+            var original: Int64 = record.originalSize ?? 0
+            if original <= 0, let backup = record.backupFilename {
                 let backupURL = transactionDirectory.appendingPathComponent(backup)
                 if let size = (try? fileManager.attributesOfItem(atPath: backupURL.path))?[.size] as? NSNumber {
                     original = size.int64Value
@@ -594,6 +625,14 @@ final class SandboxPatchEngine {
             }
             if original > 0 {
                 originalBytes += original
+                if replacement == original {
+                    // Mismo peso exacto: el archivo queda indetectable por tamaño.
+                    sameSizeCount += 1
+                } else {
+                    sizeDifferences.append(
+                        PatchSizeDifference(path: display, deltaBytes: replacement - original)
+                    )
+                }
                 // Umbral conservador: crecer >4x + 1 MB o encoger >75% + 1 MB.
                 if replacement > original * 4 + 1_048_576
                     || replacement < max(0, original / 4 - 1_048_576) {
@@ -620,7 +659,9 @@ final class SandboxPatchEngine {
             replacementBytes: replacementBytes,
             originalBytes: originalBytes,
             abnormalSizeChanges: abnormal,
-            freeBytes: free
+            freeBytes: free,
+            sameSizeCount: sameSizeCount,
+            sizeDifferences: sizeDifferences
         )
     }
 
@@ -728,8 +769,10 @@ final class SandboxPatchEngine {
                 written.append(record)
             }
 
-            // VerificaciÃ³n final de todos los destinos.
-            for record in journal.records {
+            // VerificaciÃ³n final de todos los destinos. En el mismo pase se
+            // captura el mtime real de cada archivo: es lo que permite
+            // clasificar destinos intactos con un stat (sin leer contenido).
+            for (index, record) in journal.records.enumerated() {
                 guard let root = roots[record.bundleID] else {
                     throw PatchEngineError.invalidPackage
                 }
@@ -738,6 +781,10 @@ final class SandboxPatchEngine {
                     throw PatchEngineError.writeFailed(
                         "la verificaciÃ³n final fallÃ³ en \(record.relativePath)"
                     )
+                }
+                if let attrs = try? fileManager.attributesOfItem(atPath: target.path),
+                   let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 {
+                    journal.records[index].writtenMTime = mtime
                 }
             }
 
@@ -842,7 +889,12 @@ final class SandboxPatchEngine {
         defer { stateLock.unlock() }
         lastRecoveryReport = nil
 
-        guard fileManager.fileExists(atPath: journalURL.path) else { return false }
+        guard fileManager.fileExists(atPath: journalURL.path) else {
+            // Sin journal ninguna carpeta de Backups tiene dueÃ±o (crash entre
+            // crear la carpeta de la transacciÃ³n y publicar el journal).
+            removeOrphanTransactions(keeping: nil)
+            return lastRecoveryReport != nil
+        }
         guard let data = try? Data(contentsOf: journalURL) else {
             lastRecoveryReport = "No se pudo leer el registro del motor; no se ha borrado nada."
             return false
@@ -857,6 +909,10 @@ final class SandboxPatchEngine {
             lastRecoveryReport = "El registro del motor estÃ¡ daÃ±ado. No se ha borrado ninguna copia; abre DiagnÃ³stico para archivar el registro o vuelve a preparar el paquete."
             return false
         }
+
+        // Transacciones huÃ©rfanas: carpetas de Backups que este journal no
+        // referencia (p. ej. crash entre crear la carpeta y publicar el journal).
+        removeOrphanTransactions(keeping: journal.transactionID)
 
         switch journal.status {
         case .restored, .rolledBack:
@@ -1530,7 +1586,15 @@ final class SandboxPatchEngine {
 
         var backupFilename: String?
         var originalSHA: String?
+        var originalSize: Int64?
+        var originalMTime: Double?
         if existed {
+            // Peso y mtime del original ANTES de copiar: alimentan la paridad de
+            // pesos del journal v4 y el fast-path de drift/restore con un stat.
+            if let attrs = try? fileManager.attributesOfItem(atPath: planned.target.path) {
+                originalSize = (attrs[.size] as? NSNumber)?.int64Value
+                originalMTime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970
+            }
             let name = "\(planned.rule.id.uuidString).bak"
             let backupURL = transactionDirectory.appendingPathComponent(name)
             do {
@@ -1555,6 +1619,12 @@ final class SandboxPatchEngine {
             }
             backupFilename = name
             originalSHA = backupDigest
+            // La copia quedÃ³ verificada byte a byte: su peso es el del original
+            // (respaldo por si el stat del destino fallÃ³).
+            if originalSize == nil,
+               let backupAttrs = try? fileManager.attributesOfItem(atPath: backupURL.path) {
+                originalSize = (backupAttrs[.size] as? NSNumber)?.int64Value
+            }
         }
 
         return Record(
@@ -1565,7 +1635,11 @@ final class SandboxPatchEngine {
             backupFilename: backupFilename,
             originalSHA256: originalSHA,
             replacementSHA256: SafeFileWriter.sha256(planned.rule.replacementData),
-            containerFingerprint: fingerprints[planned.bundleID] ?? ""
+            containerFingerprint: fingerprints[planned.bundleID] ?? "",
+            originalSize: originalSize,
+            replacementSize: Int64(planned.rule.replacementData.count),
+            originalMTime: originalMTime,
+            writtenMTime: nil
         )
     }
 
@@ -1573,6 +1647,10 @@ final class SandboxPatchEngine {
 
     /// P1-6: si un destino ya no es el original que se respaldÃ³, se aborta sin
     /// escribir. TambiÃ©n falla si apareciÃ³ contenido donde no existÃ­a nada.
+    ///
+    /// Rendimiento (0.9.6): con journal v4, si el peso y el mtime del destino
+    /// coinciden con los del original no se lee su contenido (un stat basta);
+    /// solo si algo no cuadra (o el journal es v3) se calcula el SHA-256.
     private func verifyNoDrift(journal: Journal, roots: [String: URL]) throws {
         for record in journal.records {
             guard let root = roots[record.bundleID] else {
@@ -1591,6 +1669,7 @@ final class SandboxPatchEngine {
                 guard kind == .regularFile else {
                     throw PatchEngineError.targetChanged(display)
                 }
+                if metadataMatchesOriginal(record, target: target) { continue }
                 if let expected = record.originalSHA256 {
                     let current = try SafeFileWriter.sha256File(at: target)
                     guard current == expected else {
@@ -1603,6 +1682,51 @@ final class SandboxPatchEngine {
                 }
             }
         }
+    }
+
+    // MARK: - Fast-path por metadatos (stat sin leer el contenido)
+
+    /// Tolerancia al comparar el mtime guardado (Double) con el de un stat:
+    /// el redondeo por JSON es menor; una modificaciÃ³n real desplaza el mtime
+    /// mucho mÃ¡s (milisegundos o mÃ¡s).
+    private static let metadataTimeTolerance: TimeInterval = 0.000_1
+
+    /// Peso y mtime actuales; `nil` si el stat fallÃ³ (permisos/ausencia).
+    private func fileMetadata(at url: URL) -> (size: Int64, mtime: TimeInterval)? {
+        guard let attrs = try? fileManager.attributesOfItem(atPath: url.path),
+              let size = (attrs[.size] as? NSNumber)?.int64Value,
+              let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 else {
+            return nil
+        }
+        return (size, mtime)
+    }
+
+    /// `true` si el destino sigue siendo exactamente el original respaldado
+    /// (mismo peso y mtime): no se ha tocado y no hace falta leer su contenido.
+    /// Devuelve `false` si faltan metadatos (journals v3) o algo difiere; en
+    /// ese caso el llamador decide por SHA-256, como siempre.
+    private func metadataMatchesOriginal(_ record: Record, target: URL) -> Bool {
+        guard let expectedSize = record.originalSize,
+              let expectedMTime = record.originalMTime,
+              let current = fileMetadata(at: target) else {
+            return false
+        }
+        return current.size == expectedSize
+            && abs(current.mtime - expectedMTime) < Self.metadataTimeTolerance
+    }
+
+    /// `true` si el destino sigue siendo exactamente lo que el parche escribiÃ³
+    /// (activaciÃ³n verificada) o exactamente el original (preparaciÃ³n sin
+    /// escrituras). Es el fast-path de `changedTargets`/`inspectRestore`.
+    private func metadataMatchesWrittenOrOriginal(_ record: Record, target: URL) -> Bool {
+        if metadataMatchesOriginal(record, target: target) { return true }
+        guard let expectedSize = record.replacementSize,
+              let expectedMTime = record.writtenMTime,
+              let current = fileMetadata(at: target) else {
+            return false
+        }
+        return current.size == expectedSize
+            && abs(current.mtime - expectedMTime) < Self.metadataTimeTolerance
     }
 
     private func createMissingDirectories(journal: Journal, roots: [String: URL]) throws {
@@ -1860,15 +1984,23 @@ final class SandboxPatchEngine {
             }
             if verifyBackups, record.originalExisted {
                 guard let backupFilename = record.backupFilename,
-                      let expected = record.originalSHA256 else {
+                      record.originalSHA256 != nil else {
                     throw PatchEngineError.restoreFailed(
                         "falta la copia de seguridad de \(record.relativePath)"
                     )
                 }
                 let backup = transactionDirectory.appendingPathComponent(backupFilename)
-                guard fileManager.fileExists(atPath: backup.path),
-                      let digest = try? SafeFileWriter.sha256File(at: backup),
-                      digest == expected else {
+                // Pre-vuelo barato: existencia + peso (v4). El SHA-256 completo
+                // del backup se verifica UNA sola vez al leerlo para escribirlo
+                // (restoreRecord), asÃ­ DESACTIVAR no lee cada copia dos veces.
+                var info = stat()
+                guard lstat(backup.path, &info) == 0,
+                      (info.st_mode & S_IFMT) == S_IFREG else {
+                    throw PatchEngineError.restoreFailed(
+                        "la copia de seguridad de \(record.relativePath) estÃ¡ daÃ±ada o no existe"
+                    )
+                }
+                if let expectedSize = record.originalSize, Int64(info.st_size) != expectedSize {
                     throw PatchEngineError.restoreFailed(
                         "la copia de seguridad de \(record.relativePath) estÃ¡ daÃ±ada o no existe"
                     )
@@ -1899,6 +2031,12 @@ final class SandboxPatchEngine {
                     )
                 }
             case .regularFile:
+                // Fast-path (journal v4): peso + mtime intactos = sigue siendo
+                // el parche o el original sin leer el archivo. Solo si algo no
+                // cuadra (o el journal es v3) se calcula el SHA-256.
+                if metadataMatchesWrittenOrOriginal(item.record, target: item.target) {
+                    continue
+                }
                 let current = try? SafeFileWriter.sha256File(at: item.target)
                 if current == item.record.replacementSHA256 { continue }
                 if let original = item.record.originalSHA256, current == original { continue }
@@ -1987,6 +2125,9 @@ final class SandboxPatchEngine {
 
     /// SHA-256 de los campos crÃ­ticos del journal. Excluye `createdAt` (dato
     /// informativo) para que el token sea determinista tras el round-trip JSON.
+    ///
+    /// Depende de `schemaVersion`: v3 (y journals migrados de v2) usan la
+    /// fÃ³rmula clÃ¡sica; v4 aÃ±ade los campos de peso/mtime de cada registro.
     private static func integrityToken(for journal: Journal) -> String {
         var parts: [String] = []
         parts.append("v\(journal.schemaVersion)")
@@ -2011,6 +2152,16 @@ final class SandboxPatchEngine {
                     record.containerFingerprint
                 ].joined(separator: "\u{0}")
             )
+            if journal.schemaVersion >= 4 {
+                parts.append(
+                    [
+                        record.originalSize.map(String.init) ?? "nil",
+                        record.replacementSize.map(String.init) ?? "nil",
+                        record.originalMTime.map { String($0) } ?? "nil",
+                        record.writtenMTime.map { String($0) } ?? "nil"
+                    ].joined(separator: "\u{0}")
+                )
+            }
         }
         for directory in journal.createdDirectories {
             parts.append(
@@ -2031,9 +2182,10 @@ final class SandboxPatchEngine {
         let schemaVersion: Int
     }
 
-    /// Lectura estricta (M-1): versiÃ³n 3 exacta con `integrity` verificada,
-    /// versiÃ³n 2 (o 1) se migra, versiÃ³n futura lanza
-    /// `journalUnsupportedVersion` y el resto es `journalCorrupt`.
+    /// Lectura estricta (M-1): versiÃ³n 4 exacta con `integrity` verificada,
+    /// versiÃ³n 3 se decodifica con los campos nuevos en `nil` (token v3) y se
+    /// opera en v4 a partir de ahÃ­, versiÃ³n 2 (o 1) se migra, versiÃ³n futura
+    /// lanza `journalUnsupportedVersion` y el resto es `journalCorrupt`.
     private func decodeJournal(_ data: Data) throws -> Journal {
         let decoder = JSONDecoder()
         guard let header = try? decoder.decode(JournalHeader.self, from: data) else {
@@ -2048,6 +2200,22 @@ final class SandboxPatchEngine {
                 throw PatchEngineError.journalCorrupt
             }
             return current
+        }
+        if header.schemaVersion == Self.previousSchemaVersion {
+            // Journal de JARVIS hasta 0.9.x: mismo formato sin los campos de
+            // peso/mtime. Se verifica con la fÃ³rmula v3 (sin esos campos) y se
+            // opera en v4; los campos nuevos quedan `nil` = fast-path desactivado
+            // (drift/restore se verifican por SHA, como siempre).
+            guard let previous = try? decoder.decode(Journal.self, from: data) else {
+                throw PatchEngineError.journalCorrupt
+            }
+            if let integrity = previous.integrity,
+               integrity != Self.integrityToken(for: previous) {
+                throw PatchEngineError.journalCorrupt
+            }
+            var upgraded = previous
+            upgraded.schemaVersion = Self.currentSchemaVersion
+            return upgraded
         }
         if header.schemaVersion == Self.minimumSchemaVersion {
             guard let legacy = try? decoder.decode(LegacyJournal.self, from: data) else {
@@ -2088,7 +2256,11 @@ final class SandboxPatchEngine {
                 backupFilename: record.backupFilename,
                 originalSHA256: record.originalSHA256,
                 replacementSHA256: record.replacementSHA256,
-                containerFingerprint: fingerprints[bundleID] ?? ""
+                containerFingerprint: fingerprints[bundleID] ?? "",
+                originalSize: nil,
+                replacementSize: nil,
+                originalMTime: nil,
+                writtenMTime: nil
             )
         }
         let directories = try (legacy.createdDirectories ?? []).map { directory -> DirectoryRecord in
@@ -2258,6 +2430,34 @@ final class SandboxPatchEngine {
             } catch {
                 lastRecoveryReport = "Se restaurÃ³ el juego pero no se pudo borrar el registro antiguo."
             }
+        }
+    }
+
+    /// Elimina carpetas de `Backups/` que ningún journal referencia (crash
+    /// entre `createDirectory(transaction)` y publicar el journal). Solo se
+    /// borra un directorio con nombre de UUID y **nunca** la transacción viva
+    /// (`keeping`). Se ejecuta bajo `stateLock` al arrancar, cuando no puede
+    /// haber un prepare en curso.
+    private func removeOrphanTransactions(keeping current: UUID?) {
+        guard let names = try? fileManager.contentsOfDirectory(atPath: backupsRoot.path) else {
+            return
+        }
+        var removed = 0
+        for name in names {
+            guard let orphan = UUID(uuidString: name) else { continue }
+            if let current, orphan == current { continue }
+            let directory = backupsRoot.appendingPathComponent(name, isDirectory: true)
+            guard fileManager.fileExists(atPath: directory.path) else { continue }
+            do {
+                try fileManager.removeItem(at: directory)
+                removed += 1
+            } catch {
+                // Mejor esfuerzo: una carpeta que no se puede borrar no bloquea.
+            }
+        }
+        if removed > 0 {
+            let note = "Se limpiaron \(removed) transacción(es) huérfana(s) del motor (backups sin registro)."
+            lastRecoveryReport = lastRecoveryReport.map { $0 + " " + note } ?? note
         }
     }
 

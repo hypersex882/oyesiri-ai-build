@@ -1704,6 +1704,15 @@ final class AppState: ObservableObject {
                     self.appendLog("Aviso: \(metrics.abnormalSizeChanges.count) archivo(s) cambian de tamaño de forma anómala: \(preview)\(extra)", kind: .warning)
                     self.showToast("Aviso: tamaños de parche anómalos · revisa Diagnóstico", style: .info)
                 }
+                if metrics.comparedSizeCount > 0 {
+                    if metrics.sizeDifferences.isEmpty {
+                        self.appendLog("Paridad de pesos: \(metrics.sameSizeCount)/\(metrics.comparedSizeCount) originales == replacement", kind: .success)
+                    } else {
+                        let preview = metrics.sizeDifferences.prefix(3).map { "\($0.path) (\(Formatting.bytes(Int64(abs($0.deltaBytes)))) \($0.deltaBytes >= 0 ? "más" : "menos"))" }.joined(separator: ", ")
+                        let extra = metrics.sizeDifferences.count > 3 ? " y \(metrics.sizeDifferences.count - 3) más" : ""
+                        self.appendLog("Paridad de pesos: \(metrics.sameSizeCount)/\(metrics.comparedSizeCount) iguales · diferencias: \(preview)\(extra)", kind: .info)
+                    }
+                }
             }
             self.showToast("Listo Â· pulsa ACTIVAR en el 40%", style: .success)
             if self.preparedConfigKey != self.activationConfigKey {
@@ -1744,7 +1753,8 @@ final class AppState: ObservableObject {
     }
 
     /// ACTIVAR: aplica los parches ya preparados. RÃ¡pido (solo escrituras).
-    func activatePatches() {
+    /// `autoRetry` marca el reintento tras un drift (máximo uno por gesto).
+    func activatePatches(autoRetry: Bool = false) {
         guard enforceSecurityGate(action: "activate", countsAttempt: true) else {
             activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
             return
@@ -1797,6 +1807,7 @@ final class AppState: ObservableObject {
             }
             let packages = self.preparedPackages
             self.activationState = .activating
+            let activateStarted = Date()
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
@@ -1816,6 +1827,8 @@ final class AppState: ObservableObject {
                     : "Holo desactivado"
                 self.appendLog("Aplicado: \(aimText) · \(holoText)", kind: .info)
                 self.appendLog("Parches aplicados en el juego", kind: .success)
+                let activateMs = Int(Date().timeIntervalSince(activateStarted) * 1000)
+                self.appendLog("Activación aplicada en \(activateMs) ms", kind: .info)
                 if let started = self.externalCommandStartedAt {
                     let ms = Int(Date().timeIntervalSince(started) * 1000)
                     self.appendLog("Activación completada en \(ms) ms", kind: .info)
@@ -1829,7 +1842,7 @@ final class AppState: ObservableObject {
                     // activar. En vez de dejar al usuario en un bucle, se
                     // re-prepara automÃ¡ticamente con el estado actual como
                     // nuevo original (y se le dice con honestidad).
-                    await self.reprepareAfterDrift(packages: packages)
+                    await self.reprepareAfterDrift(packages: packages, autoRetry: !autoRetry)
                     return
                 }
                 let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo aplicar el parche."
@@ -1844,8 +1857,10 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// B-1/P1-6: re-prepara tras un drift y deja el paquete listo para ACTIVAR.
-    private func reprepareAfterDrift(packages: [PreparedPatchPackage]) async {
+    /// B-1/P1-6: re-prepara tras un drift y, si `autoRetry`, reintenta ACTIVAR
+    /// una sola vez (el segundo fallo de drift vuelve a dejar el control al
+    /// usuario con el paquete listo).
+    private func reprepareAfterDrift(packages: [PreparedPatchPackage], autoRetry: Bool) async {
         let key = preparedConfigKey ?? activationConfigKey
         do {
             try await Task.detached(priority: .userInitiated) {
@@ -1855,11 +1870,19 @@ final class AppState: ObservableObject {
             preparedConfigKey = key
             persistPreparedPackages(packages)
             activationState = .ready
-            let message = "El juego modificÃ³ un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
-            appendLog(message, kind: .warning)
-            showToast("Re-preparado con el estado actual Â· pulsa ACTIVAR", style: .info)
             if preparedConfigKey != activationConfigKey {
                 scheduleActivationPrepare()
+                appendLog("El juego modificó un archivo tras preparar: paquete re-preparado, pero la selección cambió. Vuelve a preparar.", kind: .warning)
+                return
+            }
+            if autoRetry {
+                appendLog("El juego modificó un archivo tras preparar: re-preparado con el estado actual. Reintentando ACTIVAR automáticamente…", kind: .warning)
+                showToast("Re-preparado · reintentando activación", style: .info)
+                activatePatches(autoRetry: true)
+            } else {
+                let message = "El juego modificÃ³ un archivo tras preparar: paquete re-preparado con el estado actual. Pulsa ACTIVAR otra vez."
+                appendLog(message, kind: .warning)
+                showToast("Re-preparado con el estado actual Â· pulsa ACTIVAR", style: .info)
             }
         } catch {
             let detail = (error as? LocalizedError)?.errorDescription ?? "No se pudo re-preparar."
@@ -2037,10 +2060,13 @@ final class AppState: ObservableObject {
             guard let self else { return }
             let bgTask = self.beginPatchBackgroundTask("JarvisDesactivar")
             defer { self.endPatchBackgroundTask(bgTask) }
+            let restoreStarted = Date()
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try SandboxPatchEngine.shared.restore()
                 }.value
+                let restoreMs = Int(Date().timeIntervalSince(restoreStarted) * 1000)
+                self.appendLog("Restauración aplicada en \(restoreMs) ms", kind: .info)
                 self.applyDeactivateSuccess()
             } catch {
                 self.handleDeactivateFailure(error)
@@ -2063,11 +2089,14 @@ final class AppState: ObservableObject {
             guard let self else { return }
             let bgTask = self.beginPatchBackgroundTask("JarvisDesactivarForzado")
             defer { self.endPatchBackgroundTask(bgTask) }
+            let restoreStarted = Date()
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try SandboxPatchEngine.shared.restore(allowChangedTargets: true)
                 }.value
-                self.appendLog("RestauraciÃ³n forzada: se descartaron cambios del juego en los archivos parcheados", kind: .warning)
+                let restoreMs = Int(Date().timeIntervalSince(restoreStarted) * 1000)
+                self.appendLog("Restauración forzada: se descartaron cambios del juego en los archivos parcheados", kind: .warning)
+                self.appendLog("Restauración forzada aplicada en \(restoreMs) ms", kind: .info)
                 self.applyDeactivateSuccess()
             } catch {
                 self.handleDeactivateFailure(error)

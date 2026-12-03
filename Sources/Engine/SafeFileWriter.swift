@@ -6,17 +6,24 @@ import Foundation
 /// `writeDataInPlace` de 3106 3.2.8).
 ///
 /// Contrato:
-/// - **Destino existente**: escritura *in situ* con `lstat` previo, rechazo de
-///   enlaces simbólicos y de destinos que no sean archivos regulares,
-///   `open(O_WRONLY | O_NOFOLLOW | O_CLOEXEC)`, comprobación de identidad
-///   `st_dev`/`st_ino` (anti-TOCTOU), `write` en bucle con `EINTR`,
-///   `ftruncate` y `fsync`. Los permisos y atributos se conservan por ser una
-///   escritura en sitio: el inodo no cambia.
+/// - **Destino existente, mismo tamaño**: escritura *in situ* con `lstat`
+///   previo, rechazo de enlaces simbólicos y de destinos que no sean archivos
+///   regulares, `open(O_WRONLY | O_NOFOLLOW | O_CLOEXEC)`, comprobación de
+///   identidad `st_dev`/`st_ino` (anti-TOCTOU), `write` en bucle con `EINTR`
+///   y `fsync`. El `ftruncate` es al mismo peso (no-op): el inodo, permisos
+///   y atributos se conservan por completo.
+/// - **Destino existente, tamaño distinto**: se escribe en un staging del
+///   mismo directorio (`O_CREAT | O_EXCL | O_NOFOLLOW`), se copian los
+///   permisos originales (`fchmod`), `write` + `fsync` + `rename` POSIX por
+///   encima + `fsync` del directorio. Nunca se hace `ftruncate` sobre el
+///   archivo vivo: si el juego lo tiene mapeado (mmap), recortar/extender el
+///   tamaño provocaría SIGBUS; con `rename` los mapeadores viejos siguen
+///   leyendo su inodo hasta cerrarlo.
 /// - **Destino nuevo**: se crea el padre si falta y se escribe en un staging
-///   del mismo directorio (`O_CREAT | O_EXCL | O_NOFOLLOW`, modo 0o644),
-///   `write` + `fsync` + `rename` POSIX. Si algo falla se limpia el staging y
-///   se lanza `PatchEngineError.writeFailed`: nunca queda un archivo a medias.
-/// - El éxito exige `write` + `fsync` (+ `rename` si el destino no existía).
+///   del mismo directorio (modo 0o644) con `rename` POSIX. Si algo falla se
+///   limpia el staging y se lanza `PatchEngineError.writeFailed`: nunca queda
+///   un archivo a medias.
+/// - El éxito exige `write` + `fsync` (+ `rename` si hubo staging).
 ///
 /// GPLv3: comportamiento derivado de 3106 (ThreeOneOSSix), ver
 /// THIRD-PARTY-NOTICES.md.
@@ -36,7 +43,11 @@ enum SafeFileWriter {
             guard type == S_IFREG else {
                 throw PatchEngineError.targetNotRegularFile(Self.displayName(path))
             }
-            try Self.writeInPlace(data, path: path, expected: info)
+            if Int64(data.count) == info.st_size {
+                try Self.writeInPlace(data, path: path, expected: info)
+            } else {
+                try Self.writeByRename(data, path: path, expected: info)
+            }
         } else {
             try Self.writeNew(data, path: path)
         }
@@ -106,6 +117,60 @@ enum SafeFileWriter {
             throw error
         } catch {
             throw PatchEngineError.writeFailed("escritura fallida en \(Self.displayName(path))")
+        }
+    }
+
+    /// Destino existente con un tamaño distinto al que se va a escribir:
+    /// staging + `rename` por encima del archivo vivo. El `rename` es atómico
+    /// y **nunca** recorta el inodo actual: si el juego lo tiene mapeado,
+    /// `ftruncate` provocaría SIGBUS al leer más allá del nuevo tamaño. Los
+    /// permisos originales se copian al staging con `fchmod`; como el inodo
+    /// es nuevo, atributos extendidos (xattr) no se heredan: en el contenedor
+    /// del juego no se usan y el resto de la protección (hash, validación de
+    /// destino) no depende de ellos.
+    private static func writeByRename(_ data: Data, path: String, expected: stat) throws {
+        let manager = FileManager.default
+        let target = URL(fileURLWithPath: path)
+        let parent = target.deletingLastPathComponent()
+
+        let staging = parent.appendingPathComponent(".jarvis-write-\(UUID().uuidString)")
+        var descriptor: Int32 = -1
+        do {
+            descriptor = open(
+                staging.path,
+                O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                mode_t(0o644)
+            )
+            guard descriptor >= 0 else {
+                throw PatchEngineError.writeFailed(
+                    Self.failureDetail("open", path: staging.path, code: errno)
+                )
+            }
+            guard fchmod(descriptor, mode_t(expected.st_mode & 0o7777)) == 0 else {
+                throw PatchEngineError.writeFailed(
+                    Self.failureDetail("fchmod", path: path, code: errno)
+                )
+            }
+            try writeAll(data, to: descriptor, path: staging.path)
+            guard fsync(descriptor) == 0 else {
+                throw PatchEngineError.writeFailed(
+                    Self.failureDetail("fsync", path: staging.path, code: errno)
+                )
+            }
+            close(descriptor)
+            descriptor = -1
+            guard rename(staging.path, path) == 0 else {
+                throw PatchEngineError.writeFailed(
+                    Self.failureDetail("rename", path: path, code: errno)
+                )
+            }
+            // Mejor esfuerzo: fsync del directorio para que el rename durable.
+            Self.syncDirectory(parent)
+        } catch {
+            if descriptor >= 0 { close(descriptor) }
+            try? manager.removeItem(at: staging)
+            if let engineError = error as? PatchEngineError { throw engineError }
+            throw PatchEngineError.writeFailed("no se pudo escribir \(Self.displayName(path))")
         }
     }
 

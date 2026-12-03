@@ -1124,6 +1124,16 @@ final class FuncionesEngine: ObservableObject {
             } else {
                 journal = "Limpio"
             }
+            let parity: String
+            if let metrics = engine.lastPrepareMetrics, metrics.comparedSizeCount > 0 {
+                if metrics.sizeDifferences.isEmpty {
+                    parity = "OK · \(metrics.sameSizeCount)/\(metrics.comparedSizeCount) iguales"
+                } else {
+                    parity = "\(metrics.sameSizeCount)/\(metrics.comparedSizeCount) iguales · \(metrics.sizeDifferences.count) con delta"
+                }
+            } else {
+                parity = "Sin preparación reciente"
+            }
             let security = SecurityGuard.blockReason ?? "Sin bloqueos"
             var notes: [String] = []
             if !probe {
@@ -1156,6 +1166,7 @@ final class FuncionesEngine: ObservableObject {
                 identifierMapCount: mapCount,
                 containerCount: count,
                 journalState: journal,
+                parityState: parity,
                 securityState: security,
                 systemLine: "iOS \(FuncionesDevice.systemVersion) · \(FuncionesDevice.machine)",
                 notes: notes

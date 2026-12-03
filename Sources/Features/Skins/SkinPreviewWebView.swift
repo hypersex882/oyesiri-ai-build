@@ -13,6 +13,9 @@ struct SkinPreviewWebView: UIViewRepresentable {
         let container = SkinPreviewContainer()
         container.backgroundColor = .clear
         container.isOpaque = false
+        // El preview no debe consumir ningún gesto: los arrastres van a la
+        // página (scroll vertical) y no pueden mover nada de lado a lado.
+        container.isUserInteractionEnabled = false
         container.attach(webView: webView)
         return container
     }
@@ -52,9 +55,11 @@ final class SkinPreviewContainer: UIView {
         attachedWebView = webView
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.isOpaque = false
+        webView.isUserInteractionEnabled = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
+        webView.scrollView.isUserInteractionEnabled = false
         webView.scrollView.bounces = false
         addSubview(webView)
         NSLayoutConstraint.activate([

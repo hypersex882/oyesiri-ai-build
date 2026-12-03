@@ -159,7 +159,6 @@ struct AimView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.bottom, 84)
         .onAppear {
             if let launch = AimView.launchAimArg {
                 aim = launch

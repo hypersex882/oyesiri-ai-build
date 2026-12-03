@@ -12,26 +12,33 @@ struct SkinsView: View {
     var body: some View {
         ZStack {
             AppBackground()
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    previewCard
-                    if engine.previewDraws == false {
-                        previewDiagnosticCard
+            // Ancho fijado EXACTAMENTE al viewport: el contenido no puede ser
+            // más ancho que la pantalla, así que el ScrollView no puede
+            // desplazarse lateralmente (ni por rebote) aunque un hijo lo pida.
+            GeometryReader { geo in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        header
+                        previewCard
+                        if engine.previewDraws == false {
+                            previewDiagnosticCard
+                        }
+                        if model.snapshot != nil {
+                            catalogCard
+                            actionCard
+                        } else {
+                            engineCard
+                        }
+                        footer
                     }
-                    if model.snapshot != nil {
-                        catalogCard
-                        actionCard
-                    } else {
-                        engineCard
-                    }
-                    footer
+                    .padding(.horizontal, Tokens.screenPadding)
+                    .padding(.top, 10)
+                    .padding(.bottom, 110)
+                    .frame(width: geo.size.width, alignment: .leading)
                 }
-                .padding(.horizontal, Tokens.screenPadding)
-                .padding(.top, 10)
-                .padding(.bottom, 110)
+                .scrollBounceBehavior(.basedOnSize)
+                .clipped()
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity)
         .clipShape(Rectangle())

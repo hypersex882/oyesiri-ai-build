@@ -37,3 +37,10 @@ release acomoda el ritual para que ambos apliquen siempre.
   de abrir, y "Activar parches" indica el refuerzo al 40% (el Holo ya se
   aplicó al abrir).
 - Toast "Reaplicado al 40% ✓" al confirmar la reescritura.
+
+## Diagnóstico
+
+- La nota "worse_query no devolvió el mapa de contenedores" solo aparece en
+  iOS 27.2+ (donde ese mapa es obligatorio). En iOS 26.x un mapa con 0 es
+  normal: MCM resuelve los contenedores sin él. En su lugar se muestra
+  "Acceso correcto. En este iOS el mapa de contenedores no aplica".

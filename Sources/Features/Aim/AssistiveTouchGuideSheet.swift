@@ -165,7 +165,7 @@ struct AssistiveTouchGuideSheet: View {
                 number: "01",
                 icon: "gamecontroller.fill",
                 title: "Abrir Free Fire",
-                detail: "Cierra Free Fire antes. Atajos → JARVIS → Abrir Free Fire (activa y abre).",
+                detail: "Cierra Free Fire antes. Debe verse «Activando parches…»; si solo abre el juego, recrea el atajo con JARVIS.",
                 tint: Color(red: 0.40, green: 0.78, blue: 0.48),
                 done: $didFreeFire
             )
@@ -375,7 +375,8 @@ struct AssistiveTouchGuideSheet: View {
     private var guideText: String {
         """
         JARVIS · AssistiveTouch
-        1) Abrir Free Fire (cierra el juego antes): Atajos → JARVIS → Abrir Free Fire. Activa los parches y luego abre el juego. (Si falla, usa Abrir app → Free Fire).
+        1) Abrir Free Fire: cierra el juego por completo (desliza arriba). Atajos → JARVIS → Abrir Free Fire.
+        Debe verse «Activando parches y abriendo Free Fire». Si solo se abre el juego, el atajo es «Abrir app»: bórralo y créalo con la acción de JARVIS.
         Si no aparece Activar: JARVIS → Controlar parches JARVIS → Acción: Activar.
         2) Activar (al 40% de la carga): Atajos → JARVIS → Activar parches. Refuerza el Aim; el Holo ya se aplicó al abrir.
         3) Desactivar: Atajos → JARVIS → Desactivar parches.

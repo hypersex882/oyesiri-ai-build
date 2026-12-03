@@ -1139,7 +1139,12 @@ final class FuncionesEngine: ObservableObject {
             if !probe {
                 notes.append("La prueba de acceso falló: revisa la firma con App Group y pulsa «Reiniciar caché de acceso».")
             }
-            if mapCount == 0 && ExploitSupport.backend == .worseQuery {
+            // El mapa path↔identifier solo lo sirve worse_query en iOS 27.2+
+            // (ahí el xattr y el metadata plist ya no se leen); en 26.x MCM
+            // resuelve sin él y un 0 es NORMAL, no una falla del swap.
+            let mapApplies = SupportPolicy.iosVersion.major > 27
+                || (SupportPolicy.iosVersion.major == 27 && SupportPolicy.iosVersion.minor >= 2)
+            if mapCount == 0 && ExploitSupport.backend == .worseQuery && mapApplies {
                 notes.append("worse_query no devolvió el mapa de contenedores; puede que el swap de Caches esté a medias.")
             }
             if ExploitSupport.backend == .unsupported {
@@ -1152,7 +1157,11 @@ final class FuncionesEngine: ObservableObject {
                         : "Backend kernel: pulsa DESBLOQUEAR en Aim (una vez por lanzamiento) antes de preparar paquetes o usar archivos."
                 )
             }
-            if probe && mapCount > 0 { notes.append("Acceso y mapa de contenedores correctos.") }
+            if probe && mapCount > 0 {
+                notes.append("Acceso y mapa de contenedores correctos.")
+            } else if probe && !mapApplies {
+                notes.append("Acceso correcto. En este iOS el mapa de contenedores no aplica (MCM resuelve sin él).")
+            }
             if let recovery = engine.lastRecoveryReport {
                 notes.append("Recuperación: " + recovery)
             }

@@ -178,10 +178,24 @@ enum SupportPolicy {
             return .worseQuery
         }
         if supportsBadQuery(major: major, minor: minor, patch: patch) {
+            // En algunas builds 26.0–26.6.1 Apple ya parcheó bad_query aunque
+            // la matriz lo liste como soportado. Si la sonda directa falla y
+            // hay App Group en la firma, se usa worse_query (motor B), que
+            // upstream cubre 26.0–26.7.2.
+            if badQueryWorks {
+                return .badQuery
+            }
+            if appGroupAvailable {
+                return .worseQuery
+            }
             return .badQuery
         }
         return .unsupported
     }
+
+    /// Resultado cacheado de la sonda directa de bad_query. Se calcula una sola
+    /// vez porque consulta al containermanager.
+    private static let badQueryWorks: Bool = ExploitSupport.probeBadQueryDirect()
 
     /// Descripción corta del estado del backend para la UI.
     static var backendDescription: String {

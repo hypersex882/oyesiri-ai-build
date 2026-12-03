@@ -211,7 +211,9 @@ private final class SkinDownloadDelegate: NSObject, URLSessionDownloadDelegate {
     private let completion: (Result<Void, Error>) -> Void
     private let lock = NSLock()
     private var finished = false
-    weak var session: URLSession?
+    /// Referencia fuerte para que la `URLSession` no se desasigne mientras la
+    /// tarea está en vuelo (el ciclo sesión↔delegado se rompe en `finish`).
+    var session: URLSession?
     var onProgress: ((Int64) -> Void)?
 
     init(destination: URL, completion: @escaping (Result<Void, Error>) -> Void) {
@@ -229,6 +231,7 @@ private final class SkinDownloadDelegate: NSObject, URLSessionDownloadDelegate {
         finished = true
         lock.unlock()
         session?.finishTasksAndInvalidate()
+        session = nil
         completion(result)
     }
 

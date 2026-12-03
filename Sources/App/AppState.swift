@@ -1858,7 +1858,7 @@ final class AppState: ObservableObject {
                self.activationState != .active,
                self.preparedConfigKey != self.activationConfigKey
                 || self.preparedPackages.isEmpty
-                || self.activationState == .failed {
+                || self.activationState.isFailed {
                 self.prepareActivationNow()
             }
             if self.activationState.isBusy

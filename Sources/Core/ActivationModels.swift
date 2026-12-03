@@ -23,6 +23,13 @@ enum ActivationState: Equatable {
         self == .ready
     }
 
+    /// `true` en `.failed` (asociado): `== .failed` no compila porque el caso
+    /// lleva payload y en posición de valor es de tipo función.
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+
     var titleKey: String {
         switch self {
         case .inactive: return "DESACTIVADO"

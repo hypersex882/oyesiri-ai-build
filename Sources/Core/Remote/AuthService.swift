@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Servicio de autenticación contra el servidor del Estudio.
-/// Protocolo: challenge anti-bot (PoW SHA-256) + auth con licencia `Hyp-...`.
+/// Protocolo: challenge anti-bot (PoW SHA-256) + auth con licencia `Jrv-...` (o `Hyp-` antigua).
 /// La clave nunca se guarda: solo el resultado de la sesión en Keychain.
 final class AuthService {
     static let shared = AuthService()

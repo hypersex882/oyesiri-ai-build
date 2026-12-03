@@ -3,7 +3,7 @@ import UIKit
 
 /// Validación de licencias contra el worker de licencias del panel
 /// (`/validate`). Contrato del sistema rx7licen:
-///   POST { key: "Hyp-XXXXXXXXXXXXXXXX", udid: "<hex del dispositivo>" }
+///   POST { key: "Jrv-XXXXXXXXXXXXXXXX", udid: "<hex del dispositivo>" }
 ///   200 → { success, key, remaining, expires_at, activated_at, plan, days, duration_days }
 ///   403 → revoked/expired/other_device/paused/share_detected/banned/maintenance/udid_required/udid_invalid/ipa_mismatch
 ///   404 → not_found

@@ -62,8 +62,8 @@ enum RemoteConfig {
     static let ffGLBPath = Obfuscated.string("enc1:7saCVoydpsgryuUHcqosjlZdyuAEaMKBz1HS9wEA2haV9E5QSYJ3SESRuWaEDA==")
     static let ffOutfitImagePath = Obfuscated.string("enc1:lyZlJqa46unedJCFI314MU2ZFy8wwB753yuWvHKI/+8M5Sfq1EEMSuyfMGmbjg==")
 
-    static let licensePrefix = Obfuscated.string("enc1:XzNpl517dzm4Ca4VkIjURqzpnMbAhCFUHJHWLEjo2D0=")
-    static let licenseKeyRegex = Obfuscated.string("enc1:ztaTF//5BFHytrzhPGCiuF+1x7H3klcqp1OKfXTWpK97fV+eZP7CuWgaqHVtIYPWTBYQ")
+    static let licensePrefix = Obfuscated.string("enc1:Ruz8ckSwLDkKDOH1rpSqisCHqGaWU0JCg9a6bU20d1M=")
+    static let licenseKeyRegex = Obfuscated.string("enc1:B5wuaMUwp8sOe7iOuGViA7rMFNfZnLHRD34rbpRrLz3ZXhgyYX5YMt5pylmMt5skKWdPatRV2icw")
 
     static let maskedLicensePlaceholder = "••••••••"
 
@@ -108,8 +108,11 @@ enum RemoteConfig {
 
     static func sanitizedLicenseMask(_ mask: String) -> String {
         var clean = mask.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean.lowercased().hasPrefix(licensePrefix) {
-            clean = String(clean.dropFirst(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+        // Quita el prefijo de la familia (Jrv- nuevo; Hyp- de claves antiguas).
+        let lowered = clean.lowercased()
+        for prefix in [licensePrefix, "hyp-"] where lowered.hasPrefix(prefix) {
+            clean = String(clean.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
         }
         return clean.isEmpty ? maskedLicensePlaceholder : clean
     }

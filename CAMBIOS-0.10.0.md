@@ -31,6 +31,4 @@
 - Sin cambios en Aim, Probador, Holo Arma, parches ni en el motor de
   inyección existente.
 
-Riesgos conocidos: modificar archivos del juego puede provocar baneo (usar
-cuenta desechable); la primera generación tarda ~13-14 s (carga el payload de
-40 MB en el motor) y las siguientes ~1 s.
+Nota: la primera generación tarda ~13-14 s (carga el payload de 40 MB en el motor) y las siguientes ~1 s.

@@ -1,12 +1,11 @@
 import SwiftUI
 import WebKit
 
-/// Pestaña Skins: estudio real con el preview 3D del motor original (WKWebView
-/// servido por un HTTP local), catálogo real por categorías y botón
+/// Pestaña Skins: estudio 3D con el motor original de la app de referencia
+/// (WKWebView servido por un HTTP local), catálogo real por categorías y botón
 /// GENERAR/INYECTAR que escribe el skin en el contenedor de Free Fire.
 struct SkinsView: View {
     @EnvironmentObject private var state: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = SkinsStudioModel()
     @ObservedObject private var engine = SkinWebEngine.shared
 
@@ -14,40 +13,29 @@ struct SkinsView: View {
         ZStack {
             AppBackground()
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     header
                     previewCard
                     if engine.previewDraws == false {
                         previewDiagnosticCard
                     }
                     if model.snapshot != nil {
-                        versionCard
                         catalogCard
                         actionCard
                     } else {
                         engineCard
                     }
-                    if let error = model.errorText,
-                       model.snapshot != nil || !model.isBusy {
-                        WarningBanner(text: error)
-                    }
                     footer
                 }
                 .padding(.horizontal, Tokens.screenPadding)
-                .padding(.top, 8)
-                .padding(.bottom, 108)
+                .padding(.top, 10)
+                .padding(.bottom, 110)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity)
         .clipShape(Rectangle())
-        .onAppear {
-            // En la demo (y en las capturas de CI) no se descargan 38 MB solos:
-            // el usuario pulsa «Preparar motor». En uso real se descarga al abrir.
-            if !state.isDemoSession {
-                model.prepare()
-            }
-        }
+        .onAppear { model.prepare() }
         .onChange(of: model.phase) { _, phase in
             handlePhaseChange(phase)
         }
@@ -60,21 +48,22 @@ struct SkinsView: View {
         ScreenHeader(
             eyebrow: "ESTUDIO 3D",
             title: "Skins",
-            subtitle: "Elige tu apariencia y genera el skin para tu cuenta."
+            subtitle: "Diseña tu apariencia y genera el skin para tu cuenta."
         ) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(engineTint)
-                    .frame(width: 5, height: 5)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: engineTint.opacity(0.8), radius: 4)
                 Text(engineLabel)
                     .font(.system(size: 9, weight: .heavy))
-                    .kerning(1.0)
+                    .kerning(1.1)
                     .foregroundStyle(engineTint)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .background(engineTint.opacity(0.10), in: Capsule())
-            .overlay(Capsule().strokeBorder(engineTint.opacity(0.35), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(engineTint.opacity(0.32), lineWidth: 1))
         }
     }
 
@@ -95,95 +84,118 @@ struct SkinsView: View {
     // MARK: - Preview
 
     private var previewCard: some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+        ZStack {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(Tokens.bgElevated)
-
-            RadialGradient(
-                colors: [Tokens.accent.opacity(0.16), Color.clear],
-                center: .top,
-                startRadius: 4,
-                endRadius: 280
-            )
 
             if let webView = SkinWebEngine.shared.webView {
                 SkinPreviewWebView(webView: webView)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             } else {
-                previewPlaceholder
+                placeholderPreview
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            if model.isBusy {
-                VStack(spacing: 8) {
-                    ProgressBar(value: min(max(model.progress, 0), 1))
-                    Text(model.statusText)
-                        .font(Typography.caption)
-                        .foregroundStyle(Tokens.textSecondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 74)
-                .frame(maxWidth: .infinity)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
-                    StatusPill(text: previewTitle, kind: previewPillKind)
-                    Spacer(minLength: 4)
-                    if model.snapshot != nil {
-                        Text(model.version.title)
-                            .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                            .kerning(0.8)
-                            .foregroundStyle(Tokens.textSecondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.34), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
-                    }
-                }
-                Text(previewHeadline)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Tokens.textPrimary)
-                    .lineLimit(2)
-                Text(previewSubheadline)
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textSecondary)
-                    .lineLimit(2)
-                Text("ARRASTRA EL PERSONAJE PARA GIRARLO · EL MOTOR ES EL ORIGINAL")
-                    .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                    .kerning(0.6)
-                    .foregroundStyle(Tokens.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
+            // Viñeta inferior para integrar la info sobre el canvas.
+            VStack {
+                Spacer()
                 LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.72)],
-                    startPoint: .center,
+                    colors: [Color.clear, Color.black.opacity(0.78)],
+                    startPoint: .top,
                     endPoint: .bottom
                 )
-            )
+                .frame(height: 128)
+                .allowsHitTesting(false)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+            // Info de estado flotante.
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center) {
+                    StatusPill(text: previewStatus, kind: previewPillKind)
+                    Spacer(minLength: 8)
+                    if model.snapshot != nil {
+                        HStack(spacing: 6) {
+                            Image(systemName: "person.fill")
+                                .font(.system(size: 8, weight: .bold))
+                            Text("ALOK 3D")
+                                .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                .kerning(0.9)
+                        }
+                        .foregroundStyle(Tokens.textSecondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.38), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
+
+                        Text(model.version.title)
+                            .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                            .kerning(0.9)
+                            .foregroundStyle(Tokens.textPrimary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Tokens.accent.opacity(0.82), in: Capsule())
+                    }
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(previewHeadline)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Tokens.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(previewSubheadline)
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .padding(16)
+
+            if model.isBusy {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .tint(Tokens.accentHi)
+                            .scaleEffect(0.8)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(model.statusText)
+                                .font(Typography.captionStrong)
+                                .foregroundStyle(Tokens.textPrimary)
+                                .lineLimit(1)
+                            ProgressBar(value: min(max(model.progress, 0), 1))
+                                .frame(width: 150)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Tokens.stroke, lineWidth: 1)
+                    )
+                    .padding(.bottom, 16)
+                }
+                .transition(.opacity)
+            }
         }
-        .frame(height: 400)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .frame(height: 430)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1)
         )
-        .shadow(color: Tokens.accent.opacity(0.10), radius: 26, x: 0, y: 16)
+        .shadow(color: Tokens.accent.opacity(0.12), radius: 28, x: 0, y: 18)
     }
 
-    private var previewPlaceholder: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "tshirt")
-                .font(.system(size: 34, weight: .light))
+    private var placeholderPreview: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "cube.transparent")
+                .font(.system(size: 36, weight: .ultraLight))
                 .foregroundStyle(Tokens.textTertiary)
-            Text(model.isBusy ? "Cargando el motor de Skins…" : "Preview no disponible")
+            Text(model.isBusy ? "Preparando el estudio…" : "Preview no disponible")
                 .font(Typography.captionStrong)
                 .foregroundStyle(Tokens.textSecondary)
             if let failure = model.phase.failureMessage {
@@ -191,28 +203,22 @@ struct SkinsView: View {
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textTertiary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
                     .lineLimit(3)
+                    .padding(.horizontal, 28)
             }
-            if model.phase.failureMessage != nil {
+            if !model.isBusy {
                 SecondaryButton("Reintentar", systemImage: "arrow.clockwise") {
                     model.retry()
                 }
                 .frame(maxWidth: 220)
-            } else if !model.isBusy && !state.isDemoSession {
-                SecondaryButton("Preparar motor", systemImage: "arrow.down.circle") {
-                    model.prepare()
-                }
-                .frame(maxWidth: 220)
             }
         }
-        .padding(.vertical, 10)
     }
 
-    private var previewTitle: String {
+    private var previewStatus: String {
         if model.isBusy { return "CARGANDO" }
         if model.phase.failureMessage != nil { return "SIN PREVIEW" }
-        return "3D · ALOK"
+        return "VISTA PREVIA"
     }
 
     private var previewPillKind: PillKind {
@@ -232,9 +238,9 @@ struct SkinsView: View {
     private var previewSubheadline: String {
         let changed = model.changedSelectionSummary
         if changed.isEmpty {
-            return "Elige cabello, ropa, calzado y más para crear tu combinación."
+            return "Elige cabello, ropa y accesorios para crear tu combinación."
         }
-        return "\(changed.count) cambio\(changed.count == 1 ? "" : "s") seleccionado\(changed.count == 1 ? "" : "s") · listo para generar"
+        return "\(changed.count) cambio\(changed.count == 1 ? "" : "s") · listo para generar"
     }
 
     // MARK: - Diagnóstico de la preview
@@ -257,10 +263,6 @@ struct SkinsView: View {
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Puedes generar e inyectar el skin igualmente; si la preview sigue en blanco, pulsa Recargar.")
-                    .font(Typography.caption)
-                    .foregroundStyle(Tokens.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
                 SecondaryButton("Recargar preview", systemImage: "arrow.clockwise") {
                     model.reloadPreview()
                 }
@@ -268,23 +270,70 @@ struct SkinsView: View {
         }
     }
 
-    // MARK: - Versión (NORMAL / MÁX)
+    // MARK: - Catálogo y versiones
 
-    private var versionCard: some View {
+    private var catalogCard: some View {
         GlassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionLabel(text: "JUEGO DE DESTINO")
-                HStack(spacing: 8) {
-                    versionChip(.normal)
-                    versionChip(.max)
+            VStack(alignment: .leading, spacing: 14) {
+                // Juego de destino
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionLabel(text: "JUEGO DE DESTINO")
+                    HStack(spacing: 8) {
+                        versionChip(.normal)
+                        versionChip(.max)
+                    }
                 }
-                Text(
-                    model.version == .normal
-                        ? "Free Fire normal (com.dts.freefireth)."
-                        : "Free Fire MAX (com.dts.freefiremax)."
-                )
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary)
+
+                Divider()
+                    .overlay(Tokens.separator)
+
+                // Catálogo
+                HStack(alignment: .firstTextBaseline) {
+                    SectionLabel(text: "CATÁLOGO")
+                    Spacer()
+                    Text("\(model.categories.reduce(0) { $0 + $1.availableItems(for: model.version).count }) OPCIONES")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(model.categories) { category in
+                            categoryChip(category)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                if let category = model.category(field: model.selectedField) {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 7),
+                            GridItem(.flexible(), spacing: 7)
+                        ],
+                        spacing: 7
+                    ) {
+                        ForEach(model.availableItems(for: category)) { item in
+                            optionChip(item, category: category)
+                        }
+                    }
+
+                    HStack {
+                        Spacer()
+                        Button {
+                            model.resetSelection()
+                        } label: {
+                            Label("Restaurar", systemImage: "arrow.counterclockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Tokens.textTertiary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(Tokens.input, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.isBusy)
+                    }
+                }
             }
         }
     }
@@ -294,97 +343,35 @@ struct SkinsView: View {
         return Button {
             model.setVersion(value)
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(value.title)
-                    .font(.system(size: 11, weight: .heavy))
-                    .kerning(0.8)
-                Text(value == .normal ? "Free Fire" : "Free Fire MAX")
-                    .font(.system(size: 9, weight: .medium))
+            HStack(spacing: 8) {
+                Image(systemName: value == .normal ? "flame.fill" : "flame")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(selected ? Color.white : Tokens.textTertiary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(value.title)
+                        .font(.system(size: 10, weight: .heavy))
+                        .kerning(0.8)
+                    Text(value == .normal ? "Free Fire" : "Free Fire MAX")
+                        .font(.system(size: 8, weight: .medium))
+                        .opacity(0.75)
+                }
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                }
             }
             .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
             .background(
                 selected ? Tokens.accent : Tokens.input,
                 in: RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Tokens.controlRadius, style: .continuous)
-                    .strokeBorder(selected ? Color.white.opacity(0.18) : Tokens.stroke, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(model.isBusy)
-    }
-
-    // MARK: - Catálogo
-
-    private var catalogCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    SectionLabel(text: "CATÁLOGO REAL")
-                    Spacer()
-                    Text("\(model.categories.reduce(0) { $0 + $1.availableItems(for: model.version).count }) OPCIONES")
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Tokens.textTertiary)
-                }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(model.categories) { category in
-                            categoryChip(category)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-
-                if let category = model.category(field: model.selectedField) {
-                    VStack(spacing: 6) {
-                        ForEach(model.availableItems(for: category)) { item in
-                            optionRow(item, category: category)
-                        }
-                    }
-                    Button {
-                        model.resetSelection()
-                    } label: {
-                        Label("Restaurar apariencia", systemImage: "arrow.counterclockwise")
-                            .font(Typography.captionStrong)
-                            .foregroundStyle(Tokens.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model.isBusy)
-                }
-            }
-        }
-    }
-
-    private func categoryChip(_ category: SkinCatalogCategory) -> some View {
-        let selected = model.selectedField == category.field
-        let current = model.selectedItem(in: category)
-        return Button {
-            model.open(field: category.field)
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(category.title)
-                    .font(.system(size: 10, weight: .heavy))
-                Text(current?.displayName ?? "—")
-                    .font(.system(size: 8, weight: .medium))
-                    .lineLimit(1)
-                    .frame(maxWidth: 108, alignment: .leading)
-            }
-            .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(
-                selected ? Tokens.accent : Tokens.input,
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(selected ? Color.white.opacity(0.16) : Tokens.stroke, lineWidth: 1)
             )
         }
@@ -392,52 +379,64 @@ struct SkinsView: View {
         .disabled(model.isBusy)
     }
 
-    private func optionRow(_ item: SkinEngineItem, category: SkinCatalogCategory) -> some View {
+    private func categoryChip(_ category: SkinCatalogCategory) -> some View {
+        let selected = model.selectedField == category.field
+        return Button {
+            model.open(field: category.field)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: SkinCatalogSnapshot.fieldIcons[category.field] ?? "square.grid.2x2")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(category.title.uppercased())
+                    .font(.system(size: 9, weight: .heavy))
+                    .kerning(0.6)
+            }
+            .foregroundStyle(selected ? Color.white : Tokens.textSecondary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(
+                selected ? Tokens.accent : Tokens.input,
+                in: Capsule()
+            )
+            .overlay(
+                Capsule().strokeBorder(selected ? Color.white.opacity(0.16) : Tokens.stroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isBusy)
+    }
+
+    private func optionChip(_ item: SkinEngineItem, category: SkinCatalogCategory) -> some View {
         let selected = model.selection[category.field] == item.globalIndex
         return Button {
             model.select(field: category.field, globalIndex: item.globalIndex)
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: SkinCatalogSnapshot.fieldIcons[category.field] ?? "square.grid.2x2")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(selected ? Tokens.accentHi : Tokens.textTertiary)
-                    .frame(width: 26, height: 26)
-                    .background(
-                        (selected ? Tokens.accentSoft : Tokens.input),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.displayName)
-                        .font(Typography.rowTitle)
-                        .foregroundStyle(Tokens.textPrimary)
-                        .lineLimit(1)
-                    if item.isDefault {
-                        Text("POR DEFECTO")
-                            .font(.system(size: 7.5, weight: .heavy, design: .monospaced))
-                            .kerning(0.6)
-                            .foregroundStyle(Tokens.textTertiary)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(selected ? Tokens.accentHi : Tokens.textTertiary.opacity(0.35))
+                    .frame(width: 5, height: 5)
+                Text(item.displayName)
+                    .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
                 if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(Tokens.accentHi)
                 }
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                selected ? Tokens.accentSoft.opacity(0.7) : Tokens.bgElevated.opacity(0.4),
-                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                selected ? Tokens.accentSoft.opacity(0.55) : Tokens.bgElevated.opacity(0.35),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(selected ? Tokens.accent.opacity(0.35) : Tokens.separator, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Tokens.accent.opacity(0.4) : Tokens.separator, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
@@ -449,49 +448,39 @@ struct SkinsView: View {
 
     private var actionCard: some View {
         VStack(spacing: 10) {
-            if model.isBusy {
-                VStack(spacing: 6) {
-                    ProgressBar(value: min(max(model.progress, 0), 1))
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .tint(Tokens.accentHi)
-                            .scaleEffect(0.7)
-                        Text(model.statusText)
-                            .font(Typography.caption)
-                            .foregroundStyle(Tokens.textSecondary)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-
             Button {
                 model.generateAndInject()
             } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: model.isBusy ? "hourglass" : "wand.and.stars")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text(model.isBusy ? "TRABAJANDO…" : "GENERAR E INYECTAR SKIN")
-                        .font(.system(size: 12, weight: .heavy))
-                        .kerning(0.6)
-                    Spacer()
+                HStack(spacing: 10) {
+                    Image(systemName: model.isBusy ? "hourglass" : "sparkles")
+                        .font(.system(size: 16, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.isBusy ? "PROCESANDO…" : "GENERAR E INYECTAR SKIN")
+                            .font(.system(size: 12, weight: .heavy))
+                            .kerning(0.6)
+                        Text(model.isBusy ? model.statusText : "Se escribirá en \(model.versionTitle)")
+                            .font(.system(size: 9, weight: .medium))
+                            .opacity(0.8)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .opacity(0.75)
+                        .font(.system(size: 13, weight: .bold))
+                        .opacity(0.8)
                 }
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .frame(height: 58)
                 .background(
                     Tokens.buttonGradient,
-                    in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                 )
-                .shadow(color: Tokens.accent.opacity(0.26), radius: 18, x: 0, y: 12)
+                .shadow(color: Tokens.accent.opacity(0.30), radius: 20, x: 0, y: 12)
             }
             .buttonStyle(.plain)
             .disabled(model.isBusy || !model.phase.isReady)
@@ -540,13 +529,9 @@ struct SkinsView: View {
                             .font(Typography.micro)
                             .kerning(1.4)
                             .foregroundStyle(Tokens.textTertiary)
-                        Text(
-                            model.isBusy
-                                ? "Preparando el estudio…"
-                                : (model.phase.failureMessage != nil ? "Motor no disponible" : "Motor en espera")
-                        )
-                        .font(Typography.cardTitle)
-                        .foregroundStyle(Tokens.textPrimary)
+                        Text(model.isBusy ? "Preparando el estudio…" : "Motor no disponible")
+                            .font(Typography.cardTitle)
+                            .foregroundStyle(Tokens.textPrimary)
                     }
                     Spacer()
                     if model.isBusy {
@@ -565,14 +550,8 @@ struct SkinsView: View {
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textTertiary)
                 if !model.isBusy {
-                    if model.phase.failureMessage != nil {
-                        SecondaryButton("Reintentar", systemImage: "arrow.clockwise") {
-                            model.retry()
-                        }
-                    } else {
-                        SecondaryButton("Preparar motor", systemImage: "arrow.down.circle") {
-                            model.prepare()
-                        }
+                    SecondaryButton("Reintentar", systemImage: "arrow.clockwise") {
+                        model.retry()
                     }
                 }
             }
@@ -582,22 +561,18 @@ struct SkinsView: View {
     // MARK: - Pie
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top, spacing: 7) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: "lock.shield")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Tokens.warning)
+                    .foregroundStyle(Tokens.textTertiary)
                     .padding(.top, 1)
-                Text("Modificar archivos del juego puede provocar el baneo de la cuenta. Usa una cuenta desechable y acepta el riesgo.")
+                Text("El skin se escribe en el contenedor de \(model.versionTitle) con copia de seguridad del archivo original.")
                     .font(Typography.caption)
                     .foregroundStyle(Tokens.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Los assets del motor se descargan en runtime y se guardan solo en este iPhone; no van dentro del IPA.")
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Al generar, JARVIS escribe el skin en el contenedor de \(model.versionTitle) (con copia de seguridad del original).")
+            Text("Los assets del motor se descargan la primera vez y quedan en caché en este iPhone.")
                 .font(Typography.caption)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

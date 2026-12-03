@@ -185,5 +185,5 @@ enum FuncionesCredits {
         Entry(title: "Free Fire (Garena)", detail: "JARVIS no incluye código del juego. Los assets de personajes y texturas son propiedad de Garena y se usan bajo riesgo del usuario.", url: nil)
     ]
 
-    static let legal = "JARVIS incluye componentes bajo GNU GPLv3. Puedes obtener el código fuente correspondiente en el repositorio del proyecto. El uso de modificaciones en el juego puede provocar el baneo de la cuenta; usa cuentas desechables."
+    static let legal = "JARVIS incluye componentes bajo GNU GPLv3. Puedes obtener el código fuente correspondiente en el repositorio del proyecto. El usuario es responsable del uso que haga de las funciones de personalización."
 }

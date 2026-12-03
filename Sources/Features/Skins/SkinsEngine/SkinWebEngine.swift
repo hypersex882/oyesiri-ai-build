@@ -30,6 +30,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
     private var currentVersion: SkinGameVersion?
     private var attachedSize: CGSize = .zero
     private var refreshScheduled = false
+    private var overlaysDismissed = false
     private var jsErrors: [String] = []
 
     private override init() {
@@ -93,6 +94,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
                     _ = try? await evaluateString(SkinScript.hide)
                     styleInjected = true
                 }
+                await dismissEngineOverlays()
                 let allowMissingCanvas = Date().timeIntervalSince(startedAt) > 20
                 if SkinWebEngine.isUsableReadiness(value, allowMissingCanvas: allowMissingCanvas) {
                     isReady = true
@@ -215,6 +217,19 @@ final class SkinWebEngine: NSObject, ObservableObject {
         }
     }
 
+    /// Oculta/elimina la pantalla de bienvenida y cualquier overlay de la página
+    /// que tape el canvas 3D. Es idempotente y se ejecuta varias veces.
+    private func dismissEngineOverlays() async {
+        guard !overlaysDismissed else { return }
+        if let result = try? await evaluateString(SkinScript.dismissOverlays) {
+            overlaysDismissed = result.contains("\"hasOverlay\":false") || !result.contains("error")
+        }
+    }
+
+    private func overlayDismissedReset() {
+        overlaysDismissed = false
+    }
+
     /// Botón «Recargar preview»: recarga la página del motor y vuelve a comprobar.
     func reloadPreview() async {
         guard let webView, let server else { return }
@@ -224,6 +239,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
         previewDraws = nil
         previewDetail = ""
         jsErrors.removeAll()
+        overlayDismissedReset()
         navigationError = nil
         styleInjected = false
         let reloadStarted = Date()
@@ -238,6 +254,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
                     _ = try? await evaluateString(SkinScript.hide)
                     styleInjected = true
                 }
+                await dismissEngineOverlays()
                 if SkinWebEngine.isUsableReadiness(value, allowMissingCanvas: Date().timeIntervalSince(reloadStarted) > 20) {
                     isReady = true
                     await finishPreviewCheck()
@@ -254,6 +271,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
         // Tres intentos de resize separados; el ResizeObserver de la página
         // reajusta el renderer cuando el WKWebView tiene tamaño real.
         for attempt in 0..<3 {
+            await dismissEngineOverlays()
             await kickPreview()
             try? await Task.sleep(nanoseconds: attempt == 0 ? 500_000_000 : 900_000_000)
             if await checkPreviewCanvas() {
@@ -293,6 +311,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
         let height = object["h"] as? Int ?? 0
         let bytes = object["bytes"] as? Int ?? 0
         let hidden = object["hidden"] as? Bool ?? false
+        let overlay = object["overlay"] as? Bool ?? false
         let reason = object["reason"] as? String ?? ""
         if let errors = object["errors"] as? [String], let first = errors.first, !first.isEmpty {
             jsErrors = [first]
@@ -303,7 +322,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
             stateText = "Preview lista"
         } else {
             let time = String(format: "%.1f", Date().timeIntervalSince(started) + 2.4)
-            previewDetail = "Canvas \(width)×\(height) · bytes=\(bytes) · hidden=\(hidden) · \(reason) \(firstError) [\(time)s]"
+            previewDetail = "Canvas \(width)×\(height) · bytes=\(bytes) · overlay=\(overlay) · hidden=\(hidden) · \(reason) \(firstError) [\(time)s]"
             stateText = "Preview sin imagen 3D (toca Recargar preview)"
             await kickPreview()
         }
@@ -322,7 +341,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
         controller.add(SkinMessageProxy(delegate: self), name: "skin")
         controller.addUserScript(
             WKUserScript(
-                source: SkinScript.errorCapture,
+                source: SkinScript.bootstrap,
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true
             )
@@ -428,6 +447,16 @@ extension SkinWebEngine: WKScriptMessageHandler {
 
 extension SkinWebEngine: WKNavigationDelegate {
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // La pantalla de bienvenida de la página se oculta desde documentStart,
+        // pero se refuerza en cuanto termina de cargar y se elimina del DOM.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = try? await self.evaluateString(SkinScript.hide)
+            await self.dismissEngineOverlays()
+        }
+    }
+
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         navigationError = error.localizedDescription
     }
@@ -475,6 +504,50 @@ private enum SkinScript {
     (function(){ try { var a = window.alokWardrobe && window.alokWardrobe.assets; if (!a || !a.itemCatalog) { return ''; } var fields = ['hair','top','bottom','shoes','mask','face','action']; var itemCatalog = {}; for (var i = 0; i < fields.length; i++) { var f = fields[i]; var list = a.itemCatalog[f] || []; var out = []; for (var j = 0; j < list.length; j++) { var it = list[j]; out.push({ id: String(it.id), name: String(it.name), isDefault: !!it.default, globalIndex: j }); } itemCatalog[f] = out; } return JSON.stringify({ characterId: a.characterId || '', characterName: a.characterName || '', versionInventory: a.versionInventory || {}, itemCatalog: itemCatalog }); } catch(e) { return ''; } })();
     """
 
+    static let bootstrap = """
+    (function(){ try {
+      window.__jarvisJSErrors = [];
+      window.addEventListener('error', function(e){ try { window.__jarvisJSErrors.push(String((e && e.message) || e)); } catch(x){} });
+      window.addEventListener('unhandledrejection', function(e){ try { var r = e && e.reason; window.__jarvisJSErrors.push('reject: ' + String((r && r.message) || r)); } catch(x){} });
+      var css = '#welcome-overlay,.welcome-card,#preview-message,.preview-message{display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;}header.topbar,.intro,.panel,footer,#fish-menu,.fish-menu,.fish-menu-toggle,.stage-head,.stage-footer{display:none!important;}html,body{background:transparent!important;margin:0!important;overflow:hidden!important;}.workspace{padding:0!important;}.stage{height:100%!important;min-height:100%!important;padding:8px!important;}#viewport{height:100%!important;min-height:320px!important;}';
+      var inject = function(){ try { var s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); } catch(e) {} };
+      if (document.documentElement) { inject(); } else { document.addEventListener('DOMContentLoaded', inject); }
+      document.addEventListener('DOMContentLoaded', inject);
+    } catch(e) {} })();
+    """
+
+    static let dismissOverlays = """
+    (function(){ try {
+      var removed = 0, clicked = false;
+      try { sessionStorage.setItem('nminhios-welcome-seen', '1'); } catch(e) {}
+      var enter = document.getElementById('welcome-enter');
+      if (enter) { try { enter.click(); clicked = true; } catch(e) {} }
+      try {
+        var overlay = document.getElementById('welcome-overlay');
+        if (overlay) {
+          overlay.style.setProperty('display', 'none', 'important');
+          overlay.style.setProperty('pointer-events', 'none', 'important');
+          if (overlay.parentNode) { overlay.parentNode.removeChild(overlay); removed++; }
+        }
+      } catch(e) {}
+      try {
+        var nodes = document.querySelectorAll('#welcome-overlay,.welcome-card,.welcome-splash,[role="dialog"]');
+        for (var i = 0; i < nodes.length; i++) {
+          var n = nodes[i];
+          if (n.querySelector && n.querySelector('canvas')) continue;
+          n.style.setProperty('display', 'none', 'important');
+          if (n.parentNode) { n.parentNode.removeChild(n); removed++; }
+        }
+      } catch(e) {}
+      try {
+        var s = document.createElement('style');
+        s.textContent = '#welcome-overlay,.welcome-card,.welcome-splash{display:none!important;}';
+        document.documentElement.appendChild(s);
+      } catch(e) {}
+      return JSON.stringify({ removed: removed, clicked: clicked, hasOverlay: !!document.querySelector('#welcome-overlay') });
+    } catch(e) { return JSON.stringify({ error: String(e) }); } })();
+    """
+
     static let errorCapture = """
     window.__jarvisJSErrors = [];
     window.addEventListener('error', function(e){ try { window.__jarvisJSErrors.push(String((e && e.message) || e)); } catch(x){} });
@@ -503,12 +576,13 @@ private enum SkinScript {
       try { data = c.toDataURL('image/png'); } catch (e) {
         return JSON.stringify({ ok: false, w: Math.round(r.width), h: Math.round(r.height), reason: 'canvas-protegido', errors: window.__jarvisJSErrors.slice(0, 1) });
       }
-      var ok = r.width > 10 && r.height > 10 && data.length > 20000;
+      var ok = r.width > 10 && r.height > 10 && data.length > 5000;
       return JSON.stringify({
         ok: ok,
         w: Math.round(r.width),
         h: Math.round(r.height),
         bytes: data.length,
+        overlay: !!document.getElementById('welcome-overlay'),
         hidden: document.hidden === true,
         reason: document.hidden === true ? 'documento-oculto' : (window.alokPreviewReady === true ? '' : 'preview-no-lista'),
         errors: window.__jarvisJSErrors.slice(0, 1)

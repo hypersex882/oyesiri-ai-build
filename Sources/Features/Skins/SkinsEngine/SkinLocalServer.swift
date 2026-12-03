@@ -7,7 +7,8 @@ import Network
 // Réplica del SkinFileServer de la app original: escucha SOLO en 127.0.0.1 en un
 // puerto efímero y sirve los 6 archivos del motor (descargados en la caché) con
 // las rutas relativas que pide `index_xhr.html`. Sin este servidor la página no
-// puede cargar su payload de ~38 MB ni generar el ZIP del skin.
+// puede cargar su payload de ~38 MB ni generar el ZIP del skin; el pack de
+// texturas (`skinassets.pack`, 26,2 MB) se sirve por `/assets/**`.
 
 final class SkinLocalServer {
 
@@ -173,9 +174,16 @@ final class SkinLocalServer {
         }
 
         if target.hasPrefix("/assets/") {
-            // skinassets.pack (miniaturas de la UI de la página) es opcional:
-            // la preview 3D y la generación funcionan sin él.
-            respond(connection, status: 404, contentType: "text/plain; charset=utf-8", body: Data(), method: method)
+            // El original descomprime `skinassets.pack` en el directorio raíz;
+            // aquí se sirve directamente desde el pack en memoria. Sin estas
+            // texturas WebP la preview 3D no renderiza y `alokPreviewReady`
+            // no se activa.
+            let name = String(target.dropFirst())
+            if let entries = assetPack(), let data = entries[name] {
+                respond(connection, status: 200, contentType: "image/webp", body: data, method: method)
+            } else {
+                respond(connection, status: 404, contentType: "text/plain; charset=utf-8", body: Data(), method: method)
+            }
             return
         }
 
@@ -220,6 +228,52 @@ final class SkinLocalServer {
         connection.send(content: payload, completion: .contentProcessed { _ in
             connection.cancel()
         })
+    }
+
+    // MARK: - skinassets.pack
+
+    private let packLock = NSLock()
+    private var cachedPackEntries: [String: Data]?
+
+    /// Entradas del pack `[u32 len][nombre][u32 tamaño][datos]…` indexadas por
+    /// su ruta (p. ej. `assets/runtime/<hash>.webp`). Se parsea una sola vez.
+    private func assetPack() -> [String: Data]? {
+        packLock.lock()
+        defer { packLock.unlock() }
+        if let cachedPackEntries { return cachedPackEntries }
+        guard let file = SkinAssets.files.first(where: { $0.localName == "skinassets.pack" }),
+              let fileURL = try? SkinAssets.localURL(for: file),
+              let raw = try? Data(contentsOf: fileURL, options: .mappedIfSafe) else {
+            return nil
+        }
+        var entries: [String: Data] = [:]
+        var offset = 0
+        let count = raw.count
+        while offset + 8 <= count {
+            let nameLength = Int(SkinLocalServer.readUInt32(raw, at: offset))
+            offset += 4
+            guard nameLength > 0, nameLength < 4096, offset + nameLength + 4 <= count else { break }
+            let nameData = raw.subdata(in: offset..<(offset + nameLength))
+            offset += nameLength
+            let size = Int(SkinLocalServer.readUInt32(raw, at: offset))
+            offset += 4
+            guard size >= 0, offset + size <= count else { break }
+            let data = raw.subdata(in: offset..<(offset + size))
+            offset += size
+            if let name = String(data: nameData, encoding: .utf8) {
+                entries[name] = data
+            }
+        }
+        cachedPackEntries = entries.isEmpty ? nil : entries
+        return cachedPackEntries
+    }
+
+    private static func readUInt32(_ data: Data, at offset: Int) -> UInt32 {
+        let b0 = UInt32(data[offset])
+        let b1 = UInt32(data[offset + 1])
+        let b2 = UInt32(data[offset + 2])
+        let b3 = UInt32(data[offset + 3])
+        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
     }
 
     // MARK: - Puerto libre

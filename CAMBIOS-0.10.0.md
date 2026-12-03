@@ -4,7 +4,8 @@
   (three.js) dentro de un `WKWebView`, servido por un HTTP local en
   `127.0.0.1`. Preview 3D real del personaje (Alok) sincronizado con la
   selección de ropa.
-- **Descarga del motor en runtime** (≈ 38,7 MB la primera vez, con progreso) y
+- **Descarga del motor en runtime** (≈ 63,5 MB la primera vez, incluido
+  `skinassets.pack` con las texturas WebP de la preview, con progreso) y
   caché en `Application Support/JARVIS/SkinsEngine`; no se empaqueta ningún
   asset grande en el IPA (el `.ipa` crece solo el código, unos pocos KB más).
 - **Catálogo real por categorías** (Cabello, Camiseta, Pantalón, Zapatos,

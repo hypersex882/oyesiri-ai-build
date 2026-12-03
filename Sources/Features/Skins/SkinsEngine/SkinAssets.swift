@@ -2,10 +2,11 @@ import Foundation
 
 // MARK: - Descarga y caché de los archivos del motor de Skins
 //
-// El motor original descarga 6 archivos desde su servidor (≈38,7 MB) la primera
+// El motor original descarga 7 archivos desde su servidor (≈63,5 MB) la primera
 // vez que se abre el tab Skins y los reutiliza después. Aquí se replica: se
 // guardan en Application Support (excluidos de backup) y se verifican por
-// tamaño exacto antes de usarlos.
+// tamaño exacto antes de usarlos. `skinassets.pack` (26,2 MB) contiene las
+// texturas WebP que la preview 3D necesita para renderizar el personaje.
 
 enum SkinAssets {
 
@@ -52,6 +53,12 @@ enum SkinAssets {
             localName: "export-f5626d75adfe-1.bin",
             urlBase64: "aHR0cHM6Ly91cGRhdGUud2FyaHlwZXguc3RvcmUvZC8yOWNlOWQ4MQ==",
             expectedBytes: 14_708_227,
+            contentType: "application/octet-stream"
+        ),
+        File(
+            localName: "skinassets.pack",
+            urlBase64: "aHR0cHM6Ly91cGRhdGUud2FyaHlwZXguc3RvcmUvZC83ZTk3MDI2Nw==",
+            expectedBytes: 26_211_832,
             contentType: "application/octet-stream"
         )
     ]

@@ -80,7 +80,7 @@ final class SkinsStudioModel: ObservableObject {
         if SkinAssets.isCached() {
             return "Assets en caché · \(Formatting.bytes(SkinAssets.cachedBytes))"
         }
-        return "La primera vez descarga los assets del motor (~38 MB)."
+        return "La primera vez descarga los assets del motor (~63 MB)."
     }
 
     var categories: [SkinCatalogCategory] {

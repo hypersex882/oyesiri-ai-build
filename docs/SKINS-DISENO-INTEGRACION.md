@@ -29,7 +29,8 @@ Decisiones de alcance:
   próxima build).
 
 No se empaqueta ningún asset grande en el IPA: todo se descarga en runtime
-(≈ 38,7 MB obligatorios; 64,7 MB con `skinassets.pack`).
+(≈ 63,5 MB obligatorios desde la revisión final: el `skinassets.pack` con las
+   texturas de la preview 3D pasó de opcional a necesario).
 
 ## 1. Mapa del código actual que se reutiliza
 

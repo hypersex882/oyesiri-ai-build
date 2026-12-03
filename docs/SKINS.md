@@ -13,7 +13,7 @@ Usuario abre Skins
       â”‚
       â–¼
 SkinStudioModel.prepare()
-      â”‚ 1) SkinAssets.ensureDownloaded   â†’ descarga 6 archivos del motor (~38,7 MB)
+      â”‚ 1) SkinAssets.ensureDownloaded   â†’ descarga 7 archivos del motor (~63,5 MB)
       â”‚                                     a Application Support/JARVIS/SkinsEngine
       â”‚ 2) SkinWebEngine.ensureReady      â†’ SkinLocalServer (127.0.0.1:<puerto aleatorio>)
       â”‚                                     + WKWebView carga /index_xhr.html
@@ -44,21 +44,21 @@ loopback, sin permisos de red local ni Bonjour.
 | `wardrobe-b6178fca57b6.gz` | 5.789.396 | assets 3D comprimidos |
 | `export-f5626d75adfe-0.bin` | 16.000.000 | payload de export (parte 1) |
 | `export-f5626d75adfe-1.bin` | 14.708.227 | payload de export (parte 2) |
-| `skinassets.pack` (opcional) | 26.211.832 | iconos de la UI de la pÃ¡gina; **no se descarga** |
+| `skinassets.pack` | 26.211.832 | texturas WebP de la preview 3D (274 runtime + 8 iconos); el servidor local sirve `/assets/**` desde el pack |
 
 - El servidor local sirve esos nombres en la raÃ­z con su `Content-Type`,
   `Content-Length`, `Access-Control-Allow-Origin: *` y `Cache-Control: no-store`.
-- `skinassets.pack` estÃ¡ desactivado (no forma parte de `SkinAssets.files`):
-  ahorra 26 MB y el preview/generaciÃ³n no lo necesitan (los `<img>` de la UI
-  oculta dan 404 y la pÃ¡gina sigue). Activarlo implica descargarlo y servir
-  `/assets/**` desde el pack (`[u32 len][nombre][u32 tamaÃ±o][datos]`).
+- `skinassets.pack` lo sirve el servidor local en `/assets/**` parseando el
+  contenedor en memoria (`[u32 len][nombre][u32 tamaÃ±o][datos]`). Es necesario
+  para que la preview 3D cargue las texturas WebP; sin Ã©l `alokPreviewReady` no
+  se activa y la preview queda sin texturas.
 - Si los archivos cambian en el servidor, hay que actualizar
   `SkinAssets.files` (URL/bytes); la cachÃ© vieja se invalida por tamaÃ±o.
 
 ## 3. Uso en el iPhone
 
 1. Abre JARVIS y entra en **Skins**. La primera vez verÃ¡s el progreso de
-   descarga (~38 MB): dÃ©jalo terminar (Wi-Fi recomendado).
+   descarga (~63,5 MB): dÃ©jalo terminar (Wi-Fi recomendado).
 2. Toca una categorÃ­a (Cabello, Camiseta, â€¦) y elige una opciÃ³n: el preview 3D
    se actualiza al momento.
 3. Elige el juego de destino: **NORMAL** (Free Fire) o **MÃX** (Free Fire MAX).

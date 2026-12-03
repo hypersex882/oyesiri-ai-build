@@ -37,12 +37,40 @@ struct ActivationBar: View {
         state.activationState == .active || state.forceDeactivateAvailable
     }
 
+    /// Resumen de lo que se va a aplicar al pulsar ACTIVAR: AIM, HOLO o la
+    /// combinación de ambos (cada opción se prepara como paquete aparte).
+    private var selectionSummary: String {
+        var parts: [String] = []
+        if state.selectedAim != .none {
+            parts.append("AIM \(t(state.selectedAim.title))")
+        }
+        if state.holoEnabled {
+            parts.append("HOLO \(state.selectedHoloArt.title)")
+        }
+        return parts.joined(separator: " + ")
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 activateButton
                 deactivateButton
                 voiceButton
+            }
+
+            if state.hasActivationSelection {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.stack.3d.up.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Tokens.textTertiary)
+                    Text(selectionSummary)
+                        .font(.system(size: 9.5, weight: .heavy))
+                        .kerning(0.5)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                }
             }
 
             HStack(alignment: .top, spacing: 6) {

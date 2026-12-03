@@ -640,10 +640,17 @@ struct AimView: View {
         }
     }
 
-    /// Con un paquete preparado o parches activos no se permite cambiar de
-    /// Aim: invalidaría la ventana del 40 %. Hay que descartar/desactivar.
+    /// Con parches activos o restauración forzada pendiente no se permite
+    /// cambiar de Aim. En PREPARADO sí: el motor invalida el paquete y
+    /// re-prepara solo (toast "Cambiar Aim/Holo invalida el paquete preparado").
     private var optionLocked: Bool {
-        state.activationState.isReady || state.activationState.isActive || state.forceDeactivateAvailable
+        state.activationState.isActive || state.forceDeactivateAvailable
+    }
+
+    private var lockReason: String {
+        state.forceDeactivateAvailable
+            ? "Primero fuerza la desactivación en Aim."
+            : "Parches activos: desactiva en Aim para cambiar la selección."
     }
 
     private var caption: some View {
@@ -654,7 +661,7 @@ struct AimView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Tokens.warning)
                         .padding(.top, 1)
-                    Text(L10n.t("Opciones bloqueadas: descarta la preparación o desactiva para cambiarlas.", state.language))
+                    Text(L10n.t(lockReason, state.language))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)

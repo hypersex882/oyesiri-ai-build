@@ -28,3 +28,11 @@ Optimización y robustez del **motor de parches** (ACTIVAR/DESACTIVAR).
   Arma; viajan en el payload del Estudio y en la clave de preparación (se
   re-prepara al soltar el control). Las sobrescripciones anteriores siguen
   siendo válidas.
+- **Aim + Holo combinables**: mientras el paquete está PREPARADO ya no se
+  bloquean las selecciones de la otra pestaña; añadir o cambiar la segunda
+  opción invalida y re-prepara solo (el motor ya lo soportaba). La barra de
+  activación muestra el resumen `AIM X + HOLO Y` y la preview de Holo añade
+  el tag `AIM` (zona elegida o NINGUNO).
+- **Bloqueos explicados**: los casos que antes cortaban en silencio (sin
+  sesión del Estudio, ya ACTIVO, límite del servidor) muestran toast y log;
+  al activar se recuerda que los parches se restauran al volver a JARVIS.

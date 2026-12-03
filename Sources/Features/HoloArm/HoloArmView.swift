@@ -89,7 +89,7 @@ struct HoloArmView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(Tokens.warning)
                             .padding(.top, 1)
-                        Text(t("Opciones bloqueadas: descarta la preparación o desactiva para cambiarlas."))
+                        Text(t(lockReason))
                             .font(Typography.caption)
                             .foregroundStyle(Tokens.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -122,8 +122,24 @@ struct HoloArmView: View {
         .onChange(of: selectedGame) { _ in scheduleHoloSync() }
     }
 
+    /// En PREPARADO no bloquea: cambiar la selección de Holo invalida el
+    /// paquete y el motor re-prepara solo (también sirve para combinar
+    /// Aim + Holo sin descartar). Solo bloquea con parches activos o
+    /// restauración forzada pendiente.
     private var optionLocked: Bool {
-        state.activationState.isReady || state.activationState.isActive || state.forceDeactivateAvailable
+        state.activationState.isActive || state.forceDeactivateAvailable
+    }
+
+    private var lockReason: String {
+        state.forceDeactivateAvailable
+            ? "Primero fuerza la desactivación en Aim."
+            : "Parches activos: desactiva en Aim para cambiar la selección."
+    }
+
+    /// Valor del tag AIM de la preview: la zona elegida en la pestaña Aim o
+    /// NINGUNO — así se ve en Holo si la activación llevará Aim + Holo.
+    private var aimTagValue: String {
+        state.selectedAim == .none ? t("NINGUNO") : t(state.selectedAim.title)
     }
 
     private func scheduleHoloSync() {
@@ -251,6 +267,7 @@ struct HoloArmView: View {
             HStack(spacing: 10) {
                 metaTag("ARTE", state.holoEnabled ? selectedArt.title : t("NINGUNO"))
                 metaTag("JUEGO", selectedGame.title)
+                metaTag("AIM", aimTagValue)
             }
 
             if let status = holoStatusText {

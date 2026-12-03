@@ -1516,7 +1516,12 @@ final class AppState: ObservableObject {
             }
             return
         }
-        guard !isDemoSession, remoteSession != nil else { return }
+        if isDemoSession { return }
+        guard remoteSession != nil else {
+            appendLog("Preparación omitida: sin sesión del Estudio", kind: .warning)
+            showToast("Sin sesión del Estudio: valida tu licencia para preparar", style: .error)
+            return
+        }
         let key = activationConfigKey
         refreshPatchEngineStateFromJournal()
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
@@ -1532,12 +1537,22 @@ final class AppState: ObservableObject {
             prepareTask?.cancel()
             return
         }
-        guard activationState != .active, !activationState.isBusy else { return }
+        if activationState == .active {
+            appendLog("Preparación omitida: ya está ACTIVO", kind: .info)
+            showToast("Ya está ACTIVO: desactiva en Aim para cambiar", style: .info)
+            return
+        }
+        guard !activationState.isBusy else { return }
         guard engineIsSupported else {
             activationState = .unsupported(engineUnavailableMessage)
             return
         }
-        if Date() < prepareBlockedUntil { return }
+        if Date() < prepareBlockedUntil {
+            let seconds = Int(ceil(prepareBlockedUntil.timeIntervalSinceNow))
+            appendLog("Preparación en espera: límite del servidor · reintenta en \(seconds) s", kind: .warning)
+            showToast("Límite del servidor · reintenta en \(seconds) s", style: .info)
+            return
+        }
         if preparedConfigKey == key, !preparedPackages.isEmpty, activationState.isReady {
             return
         }
@@ -1891,7 +1906,7 @@ final class AppState: ObservableObject {
                     self.appendLog("Activación completada en \(ms) ms", kind: .info)
                     self.externalCommandStartedAt = nil
                 }
-                self.showToast("ACTIVO Â· entra al juego", style: .success)
+                self.showToast("ACTIVO · entra al juego ahora · se restaurará al volver a JARVIS", style: .success)
             } catch {
                 if let engineError = error as? PatchEngineError,
                    case .targetChanged = engineError {

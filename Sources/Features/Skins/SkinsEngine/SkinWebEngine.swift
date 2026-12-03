@@ -305,7 +305,7 @@ final class SkinWebEngine: NSObject, ObservableObject {
             let time = String(format: "%.1f", Date().timeIntervalSince(started) + 2.4)
             previewDetail = "Canvas \(width)×\(height) · bytes=\(bytes) · hidden=\(hidden) · \(reason) \(firstError) [\(time)s]"
             stateText = "Preview sin imagen 3D (toca Recargar preview)"
-            _ = await evaluateString(SkinScript.kickLayout)
+            await kickPreview()
         }
         return ok
     }

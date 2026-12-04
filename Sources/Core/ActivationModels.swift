@@ -46,11 +46,11 @@ enum ActivationState: Equatable {
     var detailKey: String {
         switch self {
         case .inactive:
-            return "Juego original. Tu selección está lista: pulsa PREPARAR y luego ACTIVAR en el 40%."
+            return "Juego original. HOLO se activa en su pantalla; AIM · 40% añade el Aim cuando quieras."
         case .preparing:
             return "Generando el paquete en el servidor y respaldando originales. No se escribe nada en el juego."
         case .ready:
-            return "Paquete preparado y guardado: NO se ha escrito nada en el juego. Pulsa ACTIVAR en el 40%."
+            return "Paquete preparado y guardado: NO se ha escrito nada en el juego. Pulsa el botón del componente."
         case .activating:
             return "Escribiendo los parches en el juego…"
         case .active:

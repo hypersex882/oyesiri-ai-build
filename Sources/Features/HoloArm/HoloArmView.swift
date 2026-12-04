@@ -107,6 +107,7 @@ struct HoloArmView: View {
                         .disabled(optionLocked)
                         .opacity(optionLocked ? 0.55 : 1)
                 }
+                holoActivateButton
                 footnote
             }
             .padding(.horizontal, Tokens.screenPadding)
@@ -120,6 +121,62 @@ struct HoloArmView: View {
         }
         .onChange(of: selectedArt) { _ in scheduleHoloSync() }
         .onChange(of: selectedGame) { _ in scheduleHoloSync() }
+    }
+
+    /// Botón HOLO: activa SOLO el holograma (aunque en Aim tengas un Aim
+    /// elegido). Ritual: FF cerrado → este botón → entrar → pinta.
+    private var holoActivateButton: some View {
+        let activeHolo = state.activationState == .active && state.activeIncludesHolo
+        let busy = state.activationState.isBusy
+        let titleKey: String = {
+            switch state.activationState {
+            case .preparing: return "PREPARANDO…"
+            case .activating: return "ACTIVANDO…"
+            case .deactivating: return "DESACTIVANDO…"
+            case .failed: return "REINTENTAR"
+            case .ready where !activeHolo: return "ACTIVAR HOLO"
+            case .active where activeHolo: return "HOLO ACTIVO"
+            default: return "ACTIVAR HOLO"
+            }
+        }()
+        let blocked = busy
+            || !state.holoEnabled
+            || state.forceDeactivateAvailable
+            || (state.activationState == .active && activeHolo)
+        return Button {
+            state.activateHoloOnly()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: activeHolo ? "checkmark.circle.fill" : "sparkles")
+                    .font(.system(size: 14, weight: .bold))
+                Text(t(titleKey))
+                    .font(.system(size: 12, weight: .heavy))
+                    .kerning(1.0)
+                Spacer(minLength: 0)
+                if busy {
+                    ProgressView().controlSize(.small).tint(.white)
+                }
+            }
+            .foregroundStyle(Color.white)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 48)
+            .background(
+                activeHolo
+                    ? AnyShapeStyle(Tokens.success)
+                    : AnyShapeStyle(Tokens.buttonGradient),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(blocked)
+        .opacity(blocked ? 0.55 : 1)
+        .accessibilityLabel(t(titleKey))
+        .accessibilityHint("Activa solo el holograma; el Aim se añade después con AIM al 40%")
     }
 
     /// En PREPARADO no bloquea: cambiar la selección de Holo invalida el

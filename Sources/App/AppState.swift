@@ -117,6 +117,13 @@ final class AppState: ObservableObject {
     /// se preparan sin tocar el journal y se aplican con `appendActive`.
     private var stagedIncrementalPackages: [PreparedPatchPackage] = []
     private var stagedConfigKey: String?
+    /// Activación por componente (botones separados HOLO / AIM): prepara y
+    /// activa SOLO ese componente aunque la selección de la UI lleve el otro.
+    private var pendingComponentActivate: PendingComponentActivate?
+    /// Tras preparar el delta (o el componente), `appendActive`/`activate`
+    /// sin un segundo toque del usuario (AIM · 40% en un solo gesto).
+    private var autoAppendAfterPrepare = false
+    private var autoActivateAfterPrepare = false
     private var bootTask: Task<Void, Never>?
     private var prepareTask: Task<Void, Never>?
     private var preparing = false
@@ -1428,6 +1435,63 @@ final class AppState: ObservableObject {
         return key
     }
 
+    /// Componente que se prepara/activa aparte (botón HOLO o botón AIM).
+    private enum PendingComponentActivate {
+        case holoOnly
+        case aimOnly
+    }
+
+    /// Clave de configuración del componente pendiente, o `nil` si la UI ya
+    /// no permite ese componente (se cancela la activación por componente).
+    private func componentConfigKey(for component: PendingComponentActivate) -> String? {
+        switch component {
+        case .holoOnly:
+            guard holoEnabled else { return nil }
+            return Self.makeActivationConfigKey(
+                aim: .none,
+                holoEnabled: true,
+                art: selectedHoloArt,
+                game: selectedHoloGame,
+                speed: holoSpeed,
+                intensity: holoIntensity
+            )
+        case .aimOnly:
+            guard selectedAim != .none else { return nil }
+            return Self.makeActivationConfigKey(
+                aim: selectedAim,
+                holoEnabled: false,
+                art: selectedHoloArt,
+                game: selectedHoloGame,
+                speed: nil,
+                intensity: nil
+            )
+        }
+    }
+
+    /// Clave que la preparación/activación en curso debe respetar: la del
+    /// componente (HOLO/AIM solo) o la de la selección completa de la UI.
+    private var expectedPrepareKey: String {
+        if let pending = pendingComponentActivate {
+            return componentConfigKey(for: pending) ?? activationConfigKey
+        }
+        return activationConfigKey
+    }
+
+    /// `true` si la sesión activa ya lleva Aim / Holo (para los botones).
+    var activeIncludesAim: Bool {
+        guard activationState == .active, let key = activeConfigKey else { return false }
+        let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+        guard let first = parts.first else { return false }
+        return first != AimType.none.rawValue
+    }
+
+    var activeIncludesHolo: Bool {
+        guard activationState == .active, let key = activeConfigKey else { return false }
+        let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return false }
+        return parts[1] != "none"
+    }
+
     /// Relación entre la sesión `active` y la selección actual (activación
     /// incremental al 40%): solo se permite adición pura (Aim sobre Holo en
     /// frío, o Holo sobre Aim); cualquier cambio de lo ya escrito exige
@@ -1590,15 +1654,21 @@ final class AppState: ObservableObject {
     /// Guarda el paquete preparado (cifrado) para sobrevivir a un cierre/kill.
     private func persistPreparedPackages(_ packages: [PreparedPatchPackage]) {
         guard !packages.isEmpty else { return }
+        let configKey = preparedConfigKey ?? activationConfigKey
+        // aimRaw del paquete ESCRITO (clave del componente), no la UI: si se
+        // activó solo HOLO con Aim elegido, el envelope debe cuadrar con la clave.
+        let keyParts = configKey.split(separator: "|", omittingEmptySubsequences: false)
+        let aimRawFromKey = keyParts.first.map(String.init) ?? selectedAim.rawValue
+        let holoFromKey = keyParts.count >= 2 && keyParts[1] != "none"
         let envelope = PreparedPackageEnvelope(
-            configKey: preparedConfigKey ?? activationConfigKey,
+            configKey: configKey,
             activeConfigKey: activeConfigKey,
-            aimRaw: selectedAim.rawValue,
-            holoEnabled: holoEnabled,
+            aimRaw: aimRawFromKey,
+            holoEnabled: holoFromKey,
             holoArtRaw: selectedHoloArt.rawValue,
             holoGameRaw: selectedHoloGame.rawValue,
-            holoSpeed: holoSpeed,
-            holoIntensity: holoIntensity,
+            holoSpeed: holoFromKey ? holoSpeed : nil,
+            holoIntensity: holoFromKey ? holoIntensity : nil,
             savedAt: Date(),
             packages: packages
         )
@@ -1636,6 +1706,9 @@ final class AppState: ObservableObject {
             return
         }
         if isDemoSession { return }
+        // Una activación por componente (HOLO/AIM solo) en curso no debe ser
+        // invalidada por el debounce de la selección completa de la UI.
+        if pendingComponentActivate != nil { return }
         guard remoteSession != nil else {
             appendLog("Preparación omitida: sin sesión del Estudio", kind: .warning)
             showToast("Sin sesión del Estudio: valida tu licencia para preparar", style: .error)
@@ -1733,6 +1806,9 @@ final class AppState: ObservableObject {
         }
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
             // Con journal activo no se degrada a FAILED (el delta no se tocó).
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
+            autoAppendAfterPrepare = false
             activationState = SandboxPatchEngine.shared.isActive
                 ? .active
                 : .failed(securityWarning ?? "Bloqueado por seguridad.")
@@ -1743,6 +1819,9 @@ final class AppState: ObservableObject {
         }
         guard !isDemoSession, studioSessionAvailable, let session = remoteSession else {
             let detail = studioAccessError ?? "El servidor del Estudio no abriÃ³ sesiÃ³n."
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
+            autoAppendAfterPrepare = false
             activationState = SandboxPatchEngine.shared.isActive
                 ? .active
                 : .failed("Estudio: \(detail) Vuelve a validar tu licencia.")
@@ -1763,14 +1842,24 @@ final class AppState: ObservableObject {
             return
         }
         guard hasActivationSelection else {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
             activationState = .inactive
             return
         }
-        let key = activationConfigKey
+        let key = expectedPrepareKey
+        if let pending = pendingComponentActivate, componentConfigKey(for: pending) == nil {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
+            autoAppendAfterPrepare = false
+            activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
+            return
+        }
         // Sesión ACTIVA: solo se prepara un delta puro (Aim sobre Holo en
         // frío, o Holo sobre Aim); el journal no se toca hasta appendActive.
+        // La activación por componente solo corre con el journal inactivo.
         var incrementalDelta: SelectionDelta?
-        if SandboxPatchEngine.shared.isActive {
+        if SandboxPatchEngine.shared.isActive, pendingComponentActivate == nil {
             switch selectionDelta(fromActive: activeConfigKey ?? preparedConfigKey ?? "", to: key) {
             case .none:
                 activationState = .active
@@ -1840,6 +1929,29 @@ final class AppState: ObservableObject {
                     case .none, .incompatible:
                         remotePackages = []
                     }
+                } else if let component = self.pendingComponentActivate {
+                    // Activación por componente: SOLO ese paquete, aunque la
+                    // UI tenga el otro seleccionado (botón HOLO / AIM · 40%).
+                    switch component {
+                    case .holoOnly:
+                        let holoPackage = try await RemoteControlService.shared.prepareHolo(
+                            art: selectedHoloArt,
+                            game: selectedHoloGame,
+                            speed: holoSpeed,
+                            intensity: holoIntensity,
+                            session: session,
+                            udid: udid
+                        )
+                        remotePackages = [holoPackage]
+                    case .aimOnly:
+                        let aimPackage = try await RemoteControlService.shared.prepareAim(
+                            aim: selectedAim.rawValue,
+                            game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
+                            session: session,
+                            udid: udid
+                        )
+                        remotePackages = [aimPackage]
+                    }
                 } else if selectedAim != .none, holoEnabled {
                     // Aim y Holo en paralelo: reduce casi a la mitad la espera
                     // de red de una preparación (solo se ejecuta una a la vez).
@@ -1892,11 +2004,15 @@ final class AppState: ObservableObject {
                     }
                 }
             }
-            guard key == activationConfigKey, !Task.isCancelled else {
+            guard key == self.expectedPrepareKey, !Task.isCancelled else {
                 activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
                 return
             }
             guard !remotePackages.isEmpty else {
+                if self.pendingComponentActivate != nil {
+                    self.pendingComponentActivate = nil
+                    self.autoActivateAfterPrepare = false
+                }
                 activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
                 return
             }
@@ -1941,9 +2057,13 @@ final class AppState: ObservableObject {
                 return (prepared, remaps)
             }.value
 
-            guard key == self.activationConfigKey, !Task.isCancelled else {
+            guard key == self.expectedPrepareKey, !Task.isCancelled else {
                 // La selección cambió mientras se respaldaba. Con journal
                 // activo se vuelve a `.active`; si no, `.inactive`.
+                if self.pendingComponentActivate != nil {
+                    self.pendingComponentActivate = nil
+                    self.autoActivateAfterPrepare = false
+                }
                 self.activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
                 return
             }
@@ -1962,18 +2082,34 @@ final class AppState: ObservableObject {
                 }
                 let prepareMs = Int(Date().timeIntervalSince(prepareStarted) * 1000)
                 self.appendLog("Preparación del delta completada en \(prepareMs) ms", kind: .info)
-                self.showToast("Listo · pulsa ACTIVAR para añadir al 40%", style: .success)
+                // AIM · 40% en un solo toque: si el usuario vino de
+                // `activateAimAt40`/`activateHoloOnly`, añadir ya sin AÑADIR.
+                if self.autoAppendAfterPrepare {
+                    self.autoAppendAfterPrepare = false
+                    self.startIncrementalAppend(thenOpenFreeFire: false)
+                } else {
+                    self.showToast("Listo · pulsa AÑADIR para añadir al 40%", style: .success)
+                }
                 return
             }
             self.preparedPackages = packages
             self.preparedConfigKey = key
             self.activationState = .ready
-            self.aimSync = .applied
-            self.holoSync = holoEnabled ? .applied : .idle
-            let aimRules = selectedAim == .none ? 0 : packages[0].project.rules.count
-            let holoStart = selectedAim == .none ? 0 : 1
-            let holoRules = (holoEnabled && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
-            self.appendLog("AIM \(selectedAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(holoEnabled ? "\(holoRules) reglas" : "desactivado")", kind: .info)
+            let scopeAim: AimType
+            let scopeHolo: Bool
+            if let pending = self.pendingComponentActivate {
+                scopeAim = pending == .holoOnly ? .none : self.selectedAim
+                scopeHolo = pending == .aimOnly ? false : true
+            } else {
+                scopeAim = self.selectedAim
+                scopeHolo = self.holoEnabled
+            }
+            self.aimSync = scopeAim == .none ? .idle : .applied
+            self.holoSync = scopeHolo ? .applied : .idle
+            let aimRules = scopeAim == .none ? 0 : packages[0].project.rules.count
+            let holoStart = scopeAim == .none ? 0 : 1
+            let holoRules = (scopeHolo && holoStart < packages.count) ? packages[holoStart].project.rules.count : 0
+            self.appendLog("AIM \(scopeAim == .none ? "desactivado" : "\(aimRules) reglas") Â· Holo \(scopeHolo ? "\(holoRules) reglas" : "desactivado")", kind: .info)
             self.appendLog("Paquete preparado y originales respaldados", kind: .success)
             if !shaderRemaps.isEmpty {
                 self.appendLog("Shaders remapeados al juego actual: \(shaderRemaps.joined(separator: ", "))", kind: .info)
@@ -2002,11 +2138,28 @@ final class AppState: ObservableObject {
                     }
                 }
             }
-            self.showToast("Listo Â· pulsa ACTIVAR en el 40%", style: .success)
-            if self.preparedConfigKey != self.activationConfigKey {
-                self.scheduleActivationPrepare()
+            if self.autoActivateAfterPrepare, self.pendingComponentActivate != nil {
+                // Activación por componente (HOLO solo / AIM solo): escribir
+                // ya con la clave del componente y limpiar el pending al salir.
+                self.autoActivateAfterPrepare = false
+                let started = self.startActivation(autoRetry: false, thenOpenFreeFire: false)
+                if !started {
+                    self.pendingComponentActivate = nil
+                }
+            } else if self.pendingComponentActivate != nil {
+                self.pendingComponentActivate = nil
+                self.autoActivateAfterPrepare = false
+                self.showToast("Listo · pulsa ACTIVAR HOLO o AIM · 40%", style: .success)
+            } else {
+                self.showToast("Listo · pulsa ACTIVAR en el 40%", style: .success)
+                if self.preparedConfigKey != self.activationConfigKey {
+                    self.scheduleActivationPrepare()
+                }
             }
         } catch is CancellationError {
+            self.pendingComponentActivate = nil
+            self.autoActivateAfterPrepare = false
+            self.autoAppendAfterPrepare = false
             if SandboxPatchEngine.shared.isActive {
                 self.activationState = .active
             } else if self.preparedConfigKey == self.activationConfigKey,
@@ -2017,12 +2170,18 @@ final class AppState: ObservableObject {
                 self.scheduleActivationPrepare()
             }
         } catch let urlError as URLError where urlError.code == .cancelled {
+            self.pendingComponentActivate = nil
+            self.autoActivateAfterPrepare = false
+            self.autoAppendAfterPrepare = false
             if SandboxPatchEngine.shared.isActive {
                 self.activationState = .active
             } else {
                 self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
             }
         } catch let error as RemoteError {
+            self.pendingComponentActivate = nil
+            self.autoActivateAfterPrepare = false
+            self.autoAppendAfterPrepare = false
             if case .rateLimited(let retry) = error.code {
                 self.prepareBlockedUntil = Date().addingTimeInterval(TimeInterval(max(5, retry)))
             }
@@ -2036,6 +2195,9 @@ final class AppState: ObservableObject {
                 self.studioSessionAvailable = false
             }
         } catch {
+            self.pendingComponentActivate = nil
+            self.autoActivateAfterPrepare = false
+            self.autoAppendAfterPrepare = false
             let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo preparar el paquete."
             self.activationState = SandboxPatchEngine.shared.isActive
                 ? .active
@@ -2048,6 +2210,101 @@ final class AppState: ObservableObject {
                 // `discardPrepared` se niega y deja el journal intacto (B-1).
                 _ = SandboxPatchEngine.shared.discardPrepared()
             }
+        }
+    }
+
+    /// Botón HOLO: prepara y activa SOLO el Holo (aunque la UI tenga Aim
+    /// elegido). Con FF cerrado el holograma pinta al entrar; el Aim se
+    /// añade después con el botón AIM al 40%.
+    func activateHoloOnly() {
+        guard !activationState.isBusy else { return }
+        guard holoEnabled else {
+            showToast("Selecciona un arte de Holo para activar", style: .info)
+            return
+        }
+        refreshPatchEngineStateFromJournal()
+        if activationState == .active {
+            if activeIncludesHolo {
+                showToast("Holo ya está ACTIVO", style: .info)
+                if preparedConfigKey == activationConfigKey, !preparedPackages.isEmpty {
+                    startReapply(thenOpenFreeFire: false)
+                }
+                return
+            }
+            if hasStagedIncrementalForCurrentSelection {
+                startIncrementalAppend(thenOpenFreeFire: false)
+                return
+            }
+            if needsIncrementalPrepareForCurrentSelection {
+                autoAppendAfterPrepare = true
+                prepareActivationNow()
+                return
+            }
+            showToast("Desactiva en Aim para cambiar Aim/Holo", style: .info)
+            return
+        }
+        // Frío: solo el paquete Holo (clave aim=none), sin tocar la UI.
+        pendingComponentActivate = .holoOnly
+        autoActivateAfterPrepare = true
+        autoAppendAfterPrepare = false
+        if activationState.isReady,
+           preparedConfigKey == expectedPrepareKey,
+           !preparedPackages.isEmpty {
+            autoActivateAfterPrepare = false
+            _ = startActivation(autoRetry: false, thenOpenFreeFire: false)
+            return
+        }
+        prepareTask?.cancel()
+        pendingPrepareKey = nil
+        prepareTask = Task { @MainActor [weak self] in
+            await self?.prepareActivation(force: true)
+        }
+    }
+
+    /// Botón AIM · 40%: un solo toque. Inactivo → prepara y activa SOLO el
+    /// Aim. Activo sin Aim → prepara el delta (si falta) y lo añade solo.
+    func activateAimAt40() {
+        guard !activationState.isBusy else { return }
+        guard selectedAim != .none else {
+            showToast("Elige una zona de Aim primero", style: .info)
+            return
+        }
+        refreshPatchEngineStateFromJournal()
+        if activationState == .active {
+            if activeIncludesAim {
+                showToast("Aim ya está ACTIVO", style: .info)
+                if stagedConfigKey == activationConfigKey || preparedConfigKey == activationConfigKey {
+                    activatePatches()
+                }
+                return
+            }
+            if hasStagedIncrementalForCurrentSelection {
+                startIncrementalAppend(thenOpenFreeFire: false)
+                return
+            }
+            if needsIncrementalPrepareForCurrentSelection {
+                autoAppendAfterPrepare = true
+                prepareActivationNow()
+                return
+            }
+            showToast("Desactiva en Aim para cambiar Aim/Holo", style: .info)
+            return
+        }
+        // Frío: solo el paquete Aim (clave holo=none).
+        pendingComponentActivate = .aimOnly
+        autoActivateAfterPrepare = true
+        autoAppendAfterPrepare = false
+        if activationState.isReady,
+           preparedConfigKey == expectedPrepareKey,
+           !preparedPackages.isEmpty {
+            autoActivateAfterPrepare = false
+            _ = startActivation(autoRetry: false, thenOpenFreeFire: false)
+            return
+        }
+        prepareTask?.cancel()
+        pendingPrepareKey = nil
+        prepareTask = Task { @MainActor [weak self] in
+            await self?.prepareActivation(force: true)
         }
     }
 
@@ -2123,12 +2380,20 @@ final class AppState: ObservableObject {
     /// la bloqueó y corresponde abrir de todos modos.
     private func startActivation(autoRetry: Bool, thenOpenFreeFire: Bool) -> Bool {
         guard enforceSecurityGate(action: "activate", countsAttempt: true) else {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
             activationState = SandboxPatchEngine.shared.isActive
                 ? .active
                 : .failed(securityWarning ?? "Bloqueado por seguridad.")
             return false
         }
-        guard !activationState.isBusy else { return false }
+        guard !activationState.isBusy else {
+            if pendingComponentActivate != nil, autoActivateAfterPrepare {
+                // Otra operación en curso: se reintenta al terminar.
+                return false
+            }
+            return false
+        }
         // M-4/M-11: alinea Aim con el journal real antes de decidir.
         refreshPatchEngineStateFromJournal()
         // Fase B: con la sesión ya ACTIVA, ACTIVAR reescribe los destinos
@@ -2145,7 +2410,7 @@ final class AppState: ObservableObject {
             // Selección es adición pura pero aún sin stagear: preparar el delta.
             if needsIncrementalPrepareForCurrentSelection {
                 appendLog("Preparando el componente nuevo para añadirlo al 40%…", kind: .info)
-                showToast("Preparando el componente nuevo · espera y pulsa ACTIVAR", style: .info)
+                showToast("Preparando el componente nuevo · espera y pulsa AÑADIR", style: .info)
                 scheduleActivationPrepare()
                 return false
             }
@@ -2153,45 +2418,62 @@ final class AppState: ObservableObject {
             return true
         }
         guard !isDemoSession, remoteSession != nil else {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
             activationState = .failed("No hay sesiÃ³n del Estudio. Vuelve a validar tu licencia.")
             return false
         }
-        guard hasActivationSelection else {
+        guard hasActivationSelection || pendingComponentActivate != nil else {
             activationState = .failed("Selecciona al menos un Aim o un Holo antes de activar.")
             return false
         }
         guard engineIsSupported else {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
             activationState = .unsupported(engineUnavailableMessage)
             return false
         }
         guard !requiresKernelUnlock else {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
             activationState = .failed("Desbloquea el motor kernel antes de activar (botÃ³n DESBLOQUEAR en Aim).")
             return false
         }
         guard remoteSession?.license?.isActive != false else {
+            pendingComponentActivate = nil
+            autoActivateAfterPrepare = false
             activationState = .failed("La licencia ha caducado. Renueva tu clave.")
             return false
         }
 
         // Regla de seguridad: ACTIVAR solo escribe si el paquete estÃ¡ PREPARADO.
         // Si aÃºn no lo estÃ¡, solo se prepara (nada se escribe en el juego).
+        // Con activación por componente (HOLO/AIM solo) la clave esperada es
+        // la del componente, no la selección completa de la UI.
+        let expectedKey = expectedPrepareKey
         guard activationState.isReady,
               !preparedPackages.isEmpty,
-              preparedConfigKey == activationConfigKey else {
+              preparedConfigKey == expectedKey else {
             appendLog("ActivaciÃ³n bloqueada: el paquete no estÃ¡ PREPARADO. Se prepara ahora sin escribir en el juego.", kind: .info)
             showToast("Preparando paquete Â· espera PREPARADO y pulsa ACTIVAR", style: .info)
+            if pendingComponentActivate != nil {
+                pendingComponentActivate = nil
+                autoActivateAfterPrepare = false
+            }
             scheduleActivationPrepare()
             return false
         }
-
         Task { @MainActor [weak self] in
             guard let self else { return }
             let bgTask = self.beginPatchBackgroundTask("JarvisActivar")
             defer { self.endPatchBackgroundTask(bgTask) }
+            let expectedInner = self.expectedPrepareKey
             guard !self.preparedPackages.isEmpty,
-                  self.preparedConfigKey == self.activationConfigKey,
+                  self.preparedConfigKey == expectedInner,
                   self.activationState.isReady else {
                 self.appendLog("La preparaciÃ³n cambiÃ³ antes de activar; vuelve a intentarlo.", kind: .warning)
+                self.pendingComponentActivate = nil
+                self.autoActivateAfterPrepare = false
                 self.scheduleActivationPrepare()
                 if thenOpenFreeFire {
                     _ = FreeFireLauncher.open()
@@ -2206,16 +2488,21 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
-                self.activeConfigKey = self.preparedConfigKey ?? self.activationConfigKey
+                self.activeConfigKey = self.preparedConfigKey ?? expectedInner
+                self.pendingComponentActivate = nil
+                self.autoActivateAfterPrepare = false
+                self.autoAppendAfterPrepare = false
                 self.activatedAt = Date()
                 self.backgroundedAt = nil
                 self.autoRestoreInFlight = false
                 if let audioError = ActivationSoundPlayer.shared.playActivate(voiceActive: voiceEnabled) { self.appendLog("Audio activar: \(audioError)", kind: .warning) }
                 ConfirmationVoice.shared.speak("Parches activados", voiceActive: voiceEnabled)
-                let aimText = self.selectedAim == .none
-                    ? "Aim desactivado"
-                    : "Aim \(self.selectedAim.title)"
-                let holoText = self.holoEnabled
+                let aimText = self.activeConfigKey?.split(separator: "|").first.map(String.init)
+                    .flatMap { AimType(rawValue: $0) }
+                    .map { $0 == .none ? "Aim desactivado" : "Aim \($0.title)" }
+                    ?? (self.selectedAim == .none ? "Aim desactivado" : "Aim \(self.selectedAim.title)")
+                let holoPart = self.activeConfigKey?.split(separator: "|").dropFirst().first.map(String.init) ?? "none"
+                let holoText = holoPart != "none"
                     ? "Holo \(self.selectedHoloArt.title)/\(self.selectedHoloGame.title)"
                     : "Holo desactivado"
                 self.appendLog("Aplicado: \(aimText) · \(holoText)", kind: .info)
@@ -2229,10 +2516,25 @@ final class AppState: ObservableObject {
                 }
                 self.persistPreparedPackages(packages)
                 self.showToast("ACTIVO · entra al juego ahora · se restaurará al volver a JARVIS", style: .success)
+                // Resumen honesto del componente realmente escrito (puede
+                // diferir de la UI si vino del botón HOLO o AIM solo).
+                if let written = self.activeConfigKey {
+                    let parts = written.split(separator: "|", omittingEmptySubsequences: false)
+                    let writtenAim = parts.first.map(String.init) ?? "none"
+                    let writtenHolo = parts.count >= 2 ? parts[1] : "none"
+                    if writtenAim == AimType.none.rawValue && self.selectedAim != .none {
+                        self.appendLog("Escrito solo HOLO · el Aim elegido se añade con AIM · 40%", kind: .info)
+                    } else if writtenHolo == "none" && self.holoEnabled {
+                        self.appendLog("Escrito solo AIM · el Holo se activa con su botón (FF cerrado)", kind: .info)
+                    }
+                }
                 if thenOpenFreeFire {
                     _ = FreeFireLauncher.open()
                 }
             } catch {
+                self.pendingComponentActivate = nil
+                self.autoActivateAfterPrepare = false
+                self.autoAppendAfterPrepare = false
                 if let engineError = error as? PatchEngineError,
                    case .targetChanged = engineError {
                     // B-1/P1-6: el juego cambiÃ³ un archivo entre preparar y
@@ -2315,7 +2617,7 @@ final class AppState: ObservableObject {
     private func startIncrementalAppend(thenOpenFreeFire: Bool) {
         guard !stagedIncrementalPackages.isEmpty, stagedConfigKey == activationConfigKey else {
             appendLog("Añadir no disponible: falta preparar el componente nuevo", kind: .warning)
-            showToast("Prepara el componente nuevo y pulsa ACTIVAR", style: .error)
+            showToast("Prepara el componente nuevo y pulsa AÑADIR", style: .error)
             if thenOpenFreeFire {
                 _ = FreeFireLauncher.open()
             }
@@ -2455,6 +2757,9 @@ final class AppState: ObservableObject {
                 PreparedPackageStore.clear()
                 self.preparedPackages = []
                 self.preparedConfigKey = nil
+                self.pendingComponentActivate = nil
+                self.autoActivateAfterPrepare = false
+                self.autoAppendAfterPrepare = false
                 self.activationState = .inactive
                 self.appendLog("PreparaciÃ³n descartada Â· nada escrito en el juego", kind: .info)
                 self.showToast("PreparaciÃ³n descartada Â· nada escrito en el juego", style: .info)
@@ -2665,6 +2970,9 @@ final class AppState: ObservableObject {
         remotePackageCache.removeAll()
         stagedIncrementalPackages = []
         stagedConfigKey = nil
+        pendingComponentActivate = nil
+        autoAppendAfterPrepare = false
+        autoActivateAfterPrepare = false
     }
 
     private func applyDeactivateSuccess() {

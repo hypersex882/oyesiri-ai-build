@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Barra de activación: botones ACTIVAR/DESACTIVAR y micrófono para voz.
+/// Barra de activación: botón AIM · 40% (un toque), DESACTIVAR y micrófono.
+/// El Holo se activa con su propio botón en la pantalla Holo.
 struct ActivationBar: View {
     @EnvironmentObject private var state: AppState
 
@@ -37,8 +38,7 @@ struct ActivationBar: View {
         state.activationState == .active || state.forceDeactivateAvailable
     }
 
-    /// Resumen de lo que se va a aplicar al pulsar ACTIVAR: AIM, HOLO o la
-    /// combinación de ambos (cada opción se prepara como paquete aparte).
+    /// Resumen de lo que hay escrito / listo: AIM, HOLO o ambos.
     private var selectionSummary: String {
         var parts: [String] = []
         if state.selectedAim != .none {
@@ -53,7 +53,7 @@ struct ActivationBar: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                activateButton
+                aimButton
                 deactivateButton
                 voiceButton
             }
@@ -235,54 +235,46 @@ struct ActivationBar: View {
         .accessibilityLabel(t("Descartar preparación"))
     }
 
-    private var activateButton: some View {
-        let stagedIncremental = state.hasStagedIncrementalForCurrentSelection
-        let needsDeltaPrepare = state.needsIncrementalPrepareForCurrentSelection
-        // Con sesión ACTIVA el botón solo se habilita si hay una adición pura
-        // (Aim/Holo nuevo): stageado → AÑADIR; sin stagear → PREPARAR.
-        let incrementalAction = state.activationState.isActive
-            && (stagedIncremental || needsDeltaPrepare)
+    /// AIM · 40%: un solo gesto. Inactivo → prepara y activa SOLO el Aim.
+    /// Activo sin Aim → prepara el delta (si falta) y lo añade solo.
+    private var aimButton: some View {
+        let activeAim = state.activationState == .active && state.activeIncludesAim
+        let staged = state.hasStagedIncrementalForCurrentSelection
+        let needsDelta = state.needsIncrementalPrepareForCurrentSelection
         let titleKey: String = {
             switch state.activationState {
-            case .ready: return "ACTIVAR"
             case .preparing: return "PREPARANDO…"
             case .activating: return "ACTIVANDO…"
             case .deactivating: return "DESACTIVANDO…"
             case .failed: return "REINTENTAR"
-            case .active where stagedIncremental: return "AÑADIR"
-            case .active where needsDeltaPrepare: return "PREPARAR"
-            case .active: return "ACTIVO"
-            default: return "PREPARAR"
+            case .ready where !activeAim: return "ACTIVAR AIM"
+            case .active where activeAim: return "AIM ACTIVO"
+            case .active where staged || needsDelta: return "AÑADIR AIM"
+            default: return "AIM · 40%"
             }
         }()
-        // En ACTIVO stageado se añade (ACTIVAR); si falta el delta, preparar.
-        let isPrepare: Bool = {
-            if state.activationState == .active { return !stagedIncremental }
-            return state.activationState != .ready
-        }()
-        let action = {
-            if isPrepare {
-                state.prepareActivationNow()
-            } else {
-                state.activatePatches()
-            }
-        }
         let blocked = state.activationState.isBusy
-            || !state.hasActivationSelection
-            || (state.activationState.isActive && !incrementalAction)
-        return Button(action: action) {
+            || state.selectedAim == .none
+            || state.forceDeactivateAvailable
+            || (state.activationState == .active && activeAim && !staged && !needsDelta)
+        return Button {
+            state.activateAimAt40()
+        } label: {
             HStack(spacing: 6) {
-                Image(systemName: isPrepare ? "arrow.clockwise" : "bolt.fill")
+                Image(systemName: activeAim ? "checkmark.circle.fill" : "scope")
                     .font(.system(size: 12, weight: .bold))
                 Text(t(titleKey))
                     .font(.system(size: 11, weight: .heavy))
-                    .kerning(0.8)
+                    .kerning(0.7)
+                if state.activationState.isBusy {
+                    ProgressView().controlSize(.mini).tint(.white)
+                }
             }
             .foregroundStyle(Color.white)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 44)
             .background(
-                state.activationState.isActive
+                activeAim
                     ? AnyShapeStyle(Tokens.success)
                     : AnyShapeStyle(Tokens.buttonGradient),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -297,6 +289,7 @@ struct ActivationBar: View {
         .disabled(blocked)
         .opacity(blocked ? 0.55 : 1)
         .accessibilityLabel(t(titleKey))
+        .accessibilityHint("Activa o añade solo el Aim; el Holo se activa en su pantalla")
     }
 
     private var deactivateButton: some View {

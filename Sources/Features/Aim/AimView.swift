@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// Tipos de AIM (los mismos del Estudio: cabeza, cuello, pecho, drag y balas mágicas).
+/// Tipos de AIM (los mismos del Estudio: cabeza, cuello, pecho, drag y balas mÃ¡gicas).
 enum AimType: String, CaseIterable, Identifiable {
     case none
     case cabeza
@@ -21,7 +21,7 @@ enum AimType: String, CaseIterable, Identifiable {
         case .cuello: return "Cuello"
         case .pecho: return "Pecho"
         case .drag: return "Drag"
-        case .balasMagicas: return "Balas mágicas"
+        case .balasMagicas: return "Balas mÃ¡gicas"
         }
     }
 
@@ -38,7 +38,7 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .none: return "Sin Aim seleccionado no se aplicará ningún parche de puntería."
+        case .none: return "Sin Aim seleccionado no se aplicarÃ¡ ningÃºn parche de punterÃ­a."
         case .cabeza: return "El punto de mira se coloca por encima de la cabeza real del avatar."
         case .cuello: return "El punto de mira cae en el cuello, a la altura de la cabeza real."
         case .pecho: return "El punto de mira apunta al pecho, entre la columna y el cuello."
@@ -47,7 +47,7 @@ enum AimType: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Posición del check dentro de la tarjeta (0...1).
+    /// PosiciÃ³n del check dentro de la tarjeta (0...1).
     var checkAnchor: CGPoint {
         switch self {
         case .none: return CGPoint(x: 0.5, y: 0.92)
@@ -59,7 +59,7 @@ enum AimType: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Punto del avatar al que apunta la línea del check (0...1).
+    /// Punto del avatar al que apunta la lÃ­nea del check (0...1).
     var targetAnchor: CGPoint {
         switch self {
         case .none: return CGPoint(x: 0.5, y: 0.92)
@@ -78,7 +78,7 @@ final class AimZoneTracker: ObservableObject {
     @Published var positions: [AimType: CGPoint] = [:]
 }
 
-/// Acentos enterprise de la pestaña AIM: esmeralda + teal sobre el rojo de marca.
+/// Acentos enterprise de la pestaÃ±a AIM: esmeralda + teal sobre el rojo de marca.
 enum AimEnterprise {
     static let green = Color(red: 0.22, green: 0.88, blue: 0.65)
     static let greenHi = Color(red: 0.52, green: 1.0, blue: 0.82)
@@ -94,7 +94,7 @@ enum AimEnterprise {
     }
 }
 
-/// Versión real del dispositivo (no mock).
+/// VersiÃ³n real del dispositivo (no mock).
 enum RealDevice {
     static var modelLabel: String {
         UIDevice.current.model
@@ -109,14 +109,14 @@ enum RealDevice {
     }
 }
 
-/// Pestaña Aim: tarjeta grande con el personaje 3D real (de frente, levitando
-/// y con partículas) y los checks AIM colocados alrededor, dentro de la tarjeta.
-/// Esquinas: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
+/// PestaÃ±a Aim: tarjeta grande con el personaje 3D real (de frente, levitando
+/// y con partÃ­culas) y los checks AIM colocados alrededor, dentro de la tarjeta.
+/// Esquinas: versiÃ³n real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var state: AppState
     @StateObject private var tracker = AimZoneTracker()
-    /// Outfit de Free Fire: descarga/caché del GLB y estado para el chip.
+    /// Outfit de Free Fire: descarga/cachÃ© del GLB y estado para el chip.
     @StateObject private var outfit = OutfitViewModel()
     @State private var aim: AimType = AimView.launchAim
     @State private var showAssistiveGuide = false
@@ -140,20 +140,16 @@ struct AimView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 0.10.17: el preview deja aire para el rail de zonas y para la
-            // mini-tarjeta de Holo; el personaje se sigue viendo completo.
-            let previewHeight = max(340, geo.size.height * 0.52)
+            // 0.10.18: las zonas Aim vuelven dentro del preview (pills + lÃ­neas)
+            // y la mini-tarjeta de Holo queda debajo, como selector.
+            let previewHeight = max(340, geo.size.height * 0.56)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
                     header
                     deviceStatus
                     previewCard
                         .frame(height: previewHeight)
-                    zoneRail
-                    HStack(alignment: .center, spacing: 10) {
-                        HoloMiniCard()
-                        assistiveShortcutButton
-                    }
+                    HoloMiniCard()
                     ActivationBar()
                     caption
                 }
@@ -174,7 +170,7 @@ struct AimView: View {
         }
         .onChange(of: aim) { value in
             // Al recrear la vista, onAppear sincroniza im con el estado; eso
-            // NO debe lanzar una preparación (solo un cambio real del usuario).
+            // NO debe lanzar una preparaciÃ³n (solo un cambio real del usuario).
             guard state.selectedAim != value else { return }
             state.selectedAim = value
             state.scheduleActivationPrepare()
@@ -206,7 +202,7 @@ struct AimView: View {
         }
     }
 
-    /// Clave de recarga del outfit: identidad FF + sesión. Si cambia (vincular,
+    /// Clave de recarga del outfit: identidad FF + sesiÃ³n. Si cambia (vincular,
     /// desvincular, otra cuenta) `.task(id:)` cancela y vuelve a empezar.
     private var outfitTaskKey: String {
         let uid = state.ffIdentity?.uid ?? "-"
@@ -219,7 +215,7 @@ struct AimView: View {
 
     private var header: some View {
         ScreenHeader(
-            eyebrow: "AIM · PRECISION",
+            eyebrow: "AIM Â· PRECISION",
             title: "Aim",
             subtitle: "Ajusta la zona de apuntado y comprueba el estado del motor.",
             tint: Tokens.accentHi
@@ -234,7 +230,7 @@ struct AimView: View {
                 .font(.system(size: 9, weight: .semibold))
             Text(RealDevice.modelLabel)
                 .font(.system(size: 9.5, weight: .semibold))
-            Text("·")
+            Text("Â·")
             Text(RealDevice.systemLine)
                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
             Spacer(minLength: 0)
@@ -274,7 +270,7 @@ struct AimView: View {
                     characterRevision: outfit.revision,
                     animates: !reduceMotion,
                     onLoadFailure: { error in
-                        // 0.8.2: diagnóstico del GLB en el servidor + aviso al usuario.
+                        // 0.8.2: diagnÃ³stico del GLB en el servidor + aviso al usuario.
                         let name = outfit.modelURL?.lastPathComponent ?? "sin-url"
                         let total = outfit.outfit?.clothes.count ?? 0
                         let detail = "\(error.localizedDescription) | file=\(name) | 3d=\(outfit.renderedCount)/\(total)"
@@ -285,7 +281,7 @@ struct AimView: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                // 0.8.1: sin overlay de preview 2D (arte promocional genérico del API):
+                // 0.8.1: sin overlay de preview 2D (arte promocional genÃ©rico del API):
                 // el preview es siempre el personaje/GLB 3D. Si no hay GLB, el chip de
                 // estado lo indica y se mantiene el personaje de la app.
 
@@ -349,15 +345,15 @@ struct AimView: View {
                     .controlSize(.small)
                     .tint(AimEnterprise.greenHi)
                 outfitChipLabel(
-                    L10n.t("OUTFIT…", state.language),
+                    L10n.t("OUTFITâ€¦", state.language),
                     icon: "cube.transparent",
                     tint: AimEnterprise.greenHi
                 )
             }
         case .ready:
-            // `demo` es un éxito del servidor (modo DEMO explícito), no un
+            // `demo` es un Ã©xito del servidor (modo DEMO explÃ­cito), no un
             // error. El chip es interactivo para revincular la cuenta cuando
-            // el Estudio ya tiene API real (salir de DEMO sin cerrar sesión).
+            // el Estudio ya tiene API real (salir de DEMO sin cerrar sesiÃ³n).
             Button {
                 showFFLink = true
             } label: {
@@ -432,93 +428,21 @@ struct AimView: View {
 
     // MARK: - Checks dentro del preview
 
-    /// 0.10.17: dentro del 3D solo vive la zona seleccionada (etiqueta + línea).
-    /// Las demás zonas se eligen desde el rail de abajo, no encima del cuerpo.
     private func zoneOverlay(in size: CGSize) -> some View {
         ZStack {
-            if aim != .none {
-                connectorLine(for: aim, in: size)
-                selectedZoneBadge(for: aim)
+            ForEach(AimType.allCases.filter { $0 != .none }) { option in
+                connectorLine(for: option, in: size)
+            }
+            ForEach(AimType.allCases) { option in
+                zonePill(option)
                     .position(
-                        x: size.width * aim.checkAnchor.x,
-                        y: size.height * aim.checkAnchor.y
+                        x: size.width * option.checkAnchor.x,
+                        y: size.height * option.checkAnchor.y
                     )
             }
+            assistiveShortcutButton
+                .position(x: size.width * 0.78, y: size.height * 0.92)
         }
-    }
-
-    private func selectedZoneBadge(for option: AimType) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                aim = .none
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "scope")
-                    .font(.system(size: 9, weight: .bold))
-                Text(L10n.t(option.title, state.language).uppercased())
-                    .font(.system(size: 9.5, weight: .heavy))
-                    .kerning(0.8)
-            }
-            .foregroundStyle(Tokens.textPrimary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(Tokens.bgElevated.opacity(0.80), in: Capsule())
-            .overlay(Capsule().strokeBorder(Tokens.accent.opacity(0.55), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .disabled(optionLocked)
-        .opacity(optionLocked ? 0.55 : 1)
-        .accessibilityLabel("Quitar AIM \(option.title)")
-    }
-
-    // MARK: - Rail de zonas (debajo del preview)
-
-    private var zoneRail: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(AimType.allCases) { option in
-                    zoneChip(option)
-                }
-            }
-            .padding(.horizontal, 1)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private func zoneChip(_ option: AimType) -> some View {
-        let selected = option == aim
-        return Button {
-            guard !optionLocked else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                aim = option
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: option == .none ? "nosign" : "scope")
-                    .font(.system(size: 11, weight: .bold))
-                Text(option == .none ? L10n.t("SIN AIM", state.language) : L10n.t(option.title, state.language))
-                    .font(.system(size: 11, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(selected ? Tokens.accentSoft : Tokens.surface, in: Capsule())
-            .overlay(
-                Capsule().strokeBorder(
-                    selected ? Tokens.accent.opacity(0.60) : Tokens.stroke,
-                    lineWidth: 1
-                )
-            )
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(optionLocked)
-        .opacity(optionLocked ? 0.5 : 1)
-        .accessibilityLabel(L10n.t(option == .none ? "SIN AIM" : option.title, state.language))
-        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 
     private var assistiveShortcutButton: some View {
@@ -527,28 +451,42 @@ struct AimView: View {
             showAssistiveGuide = true
         } label: {
             VStack(spacing: 2) {
-                ShortcutsGlyph(size: 22)
+                ShortcutsGlyph(size: 24)
                 Text("ATAJOS")
-                    .font(.system(size: 8, weight: .heavy))
+                    .font(.system(size: 5.8, weight: .heavy))
                     .kerning(0.5)
                     .foregroundStyle(Tokens.textSecondary)
             }
-            .frame(width: 54, height: 54)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Tokens.surface)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Tokens.surface.opacity(0.94))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Tokens.stroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(AimEnterprise.green.opacity(0.55), lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: AimEnterprise.green.opacity(0.22), radius: 8, x: 0, y: 3)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Crear accesos de AssistiveTouch")
     }
 
+    /// Color de la guÃ­a segÃºn la zona (mismo lenguaje visual del Estudio).
+    private func guideColor(for option: AimType) -> Color {
+        switch option {
+        case .none: return Tokens.textTertiary
+        case .cabeza: return AimEnterprise.green
+        case .cuello: return AimEnterprise.teal
+        case .pecho: return Color(red: 0.95, green: 0.72, blue: 0.30)
+        case .drag: return AimEnterprise.greenHi
+        case .balasMagicas: return Color(red: 0.62, green: 0.82, blue: 1.0)
+        }
+    }
+
     private func connectorLine(for option: AimType, in size: CGSize) -> some View {
+        guard option != .none else { return AnyView(EmptyView().frame(width: 0, height: 0)) }
         let start = CGPoint(
             x: size.width * option.checkAnchor.x,
             y: size.height * option.checkAnchor.y
@@ -561,7 +499,8 @@ struct AimView: View {
         // levita y la mira se mueve con el drag).
         let projected = tracker.positions[option]
         let end = projected.map { CGPoint(x: $0.x, y: $0.y) } ?? fallbackTarget
-        let tint = Tokens.accentHi
+        let selected = option == aim
+        let tint = guideColor(for: option)
 
         // Curva suave con un arco ligero hacia un lado (aspecto de instrumento).
         let dx = end.x - start.x
@@ -569,7 +508,7 @@ struct AimView: View {
         let length = max(1.0, sqrt(dx * dx + dy * dy))
         let nx = -dy / length
         let ny = dx / length
-        let bow = min(30.0, length * 0.16)
+        let bow = min(34.0, length * 0.18) * (selected ? 1.0 : 0.7)
         let c1 = CGPoint(x: start.x + dx * 0.32 + nx * bow,
                          y: start.y + dy * 0.32 + ny * bow)
         let c2 = CGPoint(x: start.x + dx * 0.68 + nx * bow * 0.7,
@@ -579,43 +518,101 @@ struct AimView: View {
             path.move(to: start)
             path.addCurve(to: end, control1: c1, control2: c2)
         }
-        return ZStack {
-            // halo suave
-            guide
-                .stroke(tint.opacity(0.14), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-            // línea principal con degradado
-            guide
-                .stroke(
-                    LinearGradient(
-                        colors: [tint.opacity(0.90), tint.opacity(0.30)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
-                )
-            // marca de inicio
-            Circle()
-                .fill(tint.opacity(0.55))
-                .frame(width: 5, height: 5)
-                .position(start)
-            // punta: anillo + punto (estilo visor)
+        let opacity = selected ? 1.0 : 0.42
+        return AnyView(
             ZStack {
+                // halo suave
+                guide
+                    .stroke(tint.opacity(0.12 * opacity), style: StrokeStyle(lineWidth: selected ? 6 : 4, lineCap: .round))
+                // lÃ­nea principal con degradado
+                guide
+                    .stroke(
+                        LinearGradient(
+                            colors: [tint.opacity(0.85 * opacity), tint.opacity(0.22 * opacity)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        style: StrokeStyle(
+                            lineWidth: selected ? 1.6 : 1.0,
+                            lineCap: .round,
+                            dash: selected ? [] : [4, 4]
+                        )
+                    )
+                // marca de inicio
                 Circle()
-                    .strokeBorder(tint.opacity(0.90), lineWidth: 1.4)
-                    .frame(width: 15, height: 15)
-                Circle()
-                    .fill(tint)
-                    .frame(width: 4, height: 4)
-            }
-            .position(end)
-            // halo del punto final
-            Circle()
-                .fill(tint.opacity(0.16))
-                .frame(width: 26, height: 26)
+                    .fill(tint.opacity(0.55 * opacity))
+                    .frame(width: 5, height: 5)
+                    .position(start)
+                // punta: anillo + punto (estilo visor)
+                ZStack {
+                    Circle()
+                        .strokeBorder(tint.opacity(0.85 * opacity), lineWidth: selected ? 1.4 : 1.0)
+                        .frame(width: selected ? 15 : 11, height: selected ? 15 : 11)
+                    Circle()
+                        .fill(tint.opacity(0.95 * opacity))
+                        .frame(width: 4, height: 4)
+                }
                 .position(end)
+                // halo del punto final
+                Circle()
+                    .fill(tint.opacity(0.16 * opacity))
+                    .frame(width: selected ? 26 : 18, height: selected ? 26 : 18)
+                    .position(end)
+            }
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+        )
+    }
+
+    private func zonePill(_ option: AimType) -> some View {
+        let selected = option == aim
+        return Button {
+            if reduceMotion {
+                aim = option
+            } else {
+                withAnimation(.easeOut(duration: 0.16)) { aim = option }
+            }
+            _ = option
+        } label: {
+            HStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(selected ? AimEnterprise.green : Color.clear)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(selected ? AimEnterprise.green : Tokens.textTertiary.opacity(0.6), lineWidth: 1.3)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 7.5, weight: .black))
+                            .foregroundStyle(AimEnterprise.greenHi)
+                    }
+                }
+                .frame(width: 14, height: 14)
+                Text(L10n.t(option.title, state.language))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                (selected ? AimEnterprise.greenSoft : Tokens.bg.opacity(0.55)),
+                in: Capsule()
+            )
+            .overlay(
+                Capsule().strokeBorder(
+                    selected ? AimEnterprise.green.opacity(0.55) : Tokens.stroke,
+                    lineWidth: 1
+                )
+            )
+            .contentShape(Capsule())
         }
-        .frame(width: size.width, height: size.height)
-        .allowsHitTesting(false)
+        .buttonStyle(.plain)
+        .frame(minHeight: 32)
+        .disabled(optionLocked)
+        .opacity(optionLocked ? 0.55 : 1)
+        .accessibilityLabel("AIM \(option.title)")
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 
     // MARK: - Pie
@@ -643,9 +640,9 @@ struct AimView: View {
         }
     }
 
-    /// Con restauración forzada pendiente no se permite cambiar de Aim. Con
-    /// sesión ACTIVA solo se desbloquea si aún no hay Aim (adición pura al
-    /// 40% sobre un Holo activado en frío). En PREPARADO sí: el motor
+    /// Con restauraciÃ³n forzada pendiente no se permite cambiar de Aim. Con
+    /// sesiÃ³n ACTIVA solo se desbloquea si aÃºn no hay Aim (adiciÃ³n pura al
+    /// 40% sobre un Holo activado en frÃ­o). En PREPARADO sÃ­: el motor
     /// invalida el paquete y re-prepara solo.
     private var optionLocked: Bool {
         if state.forceDeactivateAvailable { return true }
@@ -655,8 +652,8 @@ struct AimView: View {
 
     private var lockReason: String {
         state.forceDeactivateAvailable
-            ? "Primero fuerza la desactivación en Aim."
-            : "Parches activos: desactiva en Aim para cambiar la selección."
+            ? "Primero fuerza la desactivaciÃ³n en Aim."
+            : "Parches activos: desactiva en Aim para cambiar la selecciÃ³n."
     }
 
     private var caption: some View {
@@ -691,7 +688,7 @@ struct AimView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AimEnterprise.teal)
                         .padding(.top, 1)
-                    Text(L10n.t("Vista previa de demostración. Cuando la cuenta de Free Fire esté configurada en el Estudio, toca el chip DEMO · OUTFIT para vincular tu cuenta real.", state.language))
+                    Text(L10n.t("Vista previa de demostraciÃ³n. Cuando la cuenta de Free Fire estÃ© configurada en el Estudio, toca el chip DEMO Â· OUTFIT para vincular tu cuenta real.", state.language))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -706,9 +703,9 @@ struct AimView: View {
                         Text(L10n.t("ROPA EQUIPADA", state.language))
                             .font(.system(size: 9.5, weight: .heavy))
                             .kerning(0.8)
-                        Text("·")
+                        Text("Â·")
                             .foregroundStyle(Tokens.textTertiary)
-                        Text("\(model.clothes.count) · \(model.renderableCount) 3D")
+                        Text("\(model.clothes.count) Â· \(model.renderableCount) 3D")
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(Tokens.textSecondary)
                         Spacer(minLength: 0)
@@ -730,7 +727,7 @@ struct AimView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(Tokens.warning)
                             .padding(.top, 1)
-                        Text("\(model.clothes.count - model.renderableCount) · " + L10n.t("prendas sin malla 3D todavía. El catálogo sigue ampliándose.", state.language))
+                        Text("\(model.clothes.count - model.renderableCount) Â· " + L10n.t("prendas sin malla 3D todavÃ­a. El catÃ¡logo sigue ampliÃ¡ndose.", state.language))
                             .font(Typography.caption)
                             .foregroundStyle(Tokens.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -741,8 +738,8 @@ struct AimView: View {
     }
 }
 
-/// Fondo del estudio del preview 3D: neutro, con foco cenital y viñeta, para
-/// que el personaje (outfit real) sea lo único saturado del cuadro.
+/// Fondo del estudio del preview 3D: neutro, con foco cenital y viÃ±eta, para
+/// que el personaje (outfit real) sea lo Ãºnico saturado del cuadro.
 private struct AimStudioBackdrop: View {
     var body: some View {
         ZStack {

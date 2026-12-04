@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Mini-tarjeta de Holo dentro de la pantalla Aim (0.10.17).
+/// Mini-tarjeta de Holo dentro de la pantalla Aim (0.10.18).
 ///
-/// Sustituye a la antigua pestaña «Holo Arma»: por defecto muestra `SIN HOLO`;
-/// al tocarla abre el selector con las fotos reales de los 5 artes. El botón
-/// `ACTIVAR HOLO` conserva el ritual en frío (Holo escrito con Free Fire
-/// cerrado) sin añadir pasos.
+/// Es solo un **selector**: por defecto muestra `SIN HOLO` y al tocarla abre la
+/// hoja con la misma configuración de Holo (arte con su foto, servidor y
+/// ajustes). No incluye botón de activación: el Holo se activa con el flujo
+/// normal de la app (ATAJOS/voz, «Abrir Free Fire» o el botón AIM · 40 %).
 struct HoloMiniCard: View {
     @EnvironmentObject private var state: AppState
     @State private var showPicker = false
@@ -33,39 +33,36 @@ struct HoloMiniCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                showPicker = true
-            } label: {
-                HStack(spacing: 10) {
-                    thumbnail
-                    VStack(alignment: .leading, spacing: 3) {
-                        titleRow
-                        Text(subtitle)
-                            .font(Typography.caption)
-                            .foregroundStyle(Tokens.textSecondary)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
-                    }
-                    Spacer(minLength: 4)
+        Button {
+            showPicker = true
+        } label: {
+            HStack(spacing: 10) {
+                thumbnail
+                VStack(alignment: .leading, spacing: 3) {
+                    titleRow
+                    Text(subtitle)
+                        .font(Typography.caption)
+                        .foregroundStyle(Tokens.textSecondary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Tokens.textTertiary)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(state.holoEnabled
-                ? "Holo \(state.selectedHoloArt.title). Toca para cambiarlo"
-                : "Sin holo. Toca para elegir un holograma")
-
-            if state.holoEnabled {
-                activateButton
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 64)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(cardBorder)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(minHeight: 68)
-        .background(cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(cardBorder)
+        .buttonStyle(.plain)
+        .accessibilityLabel(state.holoEnabled
+            ? "Holo \(state.selectedHoloArt.title). Toca para cambiarlo"
+            : "Sin holo. Toca para elegir un holograma")
         .sheet(isPresented: $showPicker) {
             HoloPickerSheet()
                 .environmentObject(state)
@@ -79,23 +76,23 @@ struct HoloMiniCard: View {
             if state.holoEnabled {
                 HoloArtImage(asset: state.selectedHoloArt.asset)
                     .scaledToFill()
-                    .frame(width: 46, height: 46)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(state.selectedHoloArt.accent.opacity(0.55), lineWidth: 1)
                     )
             } else {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Tokens.bgElevated)
-                    .frame(width: 46, height: 46)
+                    .frame(width: 44, height: 44)
                     .overlay(
                         Image(systemName: "sparkles")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Tokens.textTertiary)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(
                                 Tokens.textTertiary.opacity(0.45),
                                 style: StrokeStyle(lineWidth: 1, dash: [4, 3])
@@ -104,14 +101,14 @@ struct HoloMiniCard: View {
             }
             if locked {
                 Image(systemName: "lock.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(Tokens.warning)
-                    .padding(4)
+                    .padding(3)
                     .background(Tokens.bgElevated, in: Circle())
-                    .offset(x: 16, y: 16)
+                    .offset(x: 15, y: 15)
             }
         }
-        .frame(width: 46, height: 46)
+        .frame(width: 44, height: 44)
     }
 
     private var titleRow: some View {
@@ -175,48 +172,6 @@ struct HoloMiniCard: View {
                 .background(tint.opacity(0.12), in: Capsule())
                 .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 0.8))
         )
-    }
-
-    // MARK: - CTA de activación (ritual en frío)
-
-    private var activateButton: some View {
-        let activeHolo = state.activationState == .active && state.activeIncludesHolo
-        let busy = state.activationState.isBusy
-        let blocked = busy
-            || activeHolo
-            || state.forceDeactivateAvailable
-            || !state.holoEnabled
-
-        return Button {
-            state.activateHoloOnly()
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: activeHolo ? "checkmark.circle.fill" : "sparkles")
-                    .font(.system(size: 13, weight: .bold))
-                Text(activeHolo ? t("ACTIVO") : t("ACTIVAR HOLO"))
-                    .font(.system(size: 7.5, weight: .heavy))
-                    .kerning(0.4)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(Color.white)
-            .frame(width: 74, height: 46)
-            .background(
-                activeHolo
-                    ? AnyShapeStyle(Tokens.success)
-                    : AnyShapeStyle(Tokens.buttonGradient),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(blocked)
-        .opacity(blocked ? 0.55 : 1)
-        .accessibilityLabel(activeHolo ? "Holo activo" : "Activar Holo")
     }
 
     // MARK: - Estilo

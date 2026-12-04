@@ -251,10 +251,10 @@ final class SandboxPatchEngine {
         let transactionID: UUID
         var status: TransactionStatus
         let createdAt: Date
-        let packageIDs: [UUID]
+        var packageIDs: [UUID]
         var records: [Record]
         var createdDirectories: [DirectoryRecord]
-        let containerFingerprints: [String: String]
+        var containerFingerprints: [String: String]
         /// `true` cuando la transacciÃ³n llegÃ³ a escribir en el destino. Es la
         /// distinciÃ³n explÃ­cita que hace inequÃ­voco un journal `prepared`
         /// (P1-6/B-1): `nil` = journal legacy/migrado sin el campo.
@@ -936,6 +936,274 @@ final class SandboxPatchEngine {
         }
         // El estado sigue en `active`: solo se persisten los mtime nuevos.
         try writeJournal(journal)
+    }
+
+    /// Añade paquetes NUEVOS a una sesión ya `active` sin reescribir los
+    /// existentes (activación incremental al 40%: p. ej. Aim sobre un Holo
+    /// activado en frío). Los IDs nuevos deben ser disjuntos; los backups de
+    /// los originales van al MISMO `transactionDirectory`; el status se
+    /// mantiene `.active` (como `reapplyActive`). Solo se escriben y verifican
+    /// los destinos NUEVOS; los antiguos no se tocan.
+    func appendActive(packages: [PreparedPatchPackage]) throws {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+
+        try ensureBackendUsable()
+        guard !packages.isEmpty else { throw PatchEngineError.invalidPackage }
+        guard let data = try? Data(contentsOf: journalURL),
+              var journal = try? decodeJournal(data) else {
+            throw PatchEngineError.noPreparedSession
+        }
+        guard journal.status == .active else {
+            throw PatchEngineError.noPreparedSession
+        }
+
+        let newIDs = packages.map(\.project.id)
+        guard Set(newIDs).isDisjoint(with: Set(journal.packageIDs)) else {
+            throw PatchEngineError.invalidPackage
+        }
+
+        // Solo los bundles de los paquetes nuevos (los existentes ya tienen
+        // grants/fingerprints en el journal y no se re-escriben).
+        var bundleIDs: [String] = []
+        var seenBundleIDs = Set<String>()
+        for package in packages {
+            for rule in package.project.rules {
+                let canonical = try canonicalBundle(rule.bundleID)
+                if seenBundleIDs.insert(canonical).inserted { bundleIDs.append(canonical) }
+            }
+            for directory in package.project.directories {
+                let canonical = try canonicalBundle(directory.bundleID)
+                if seenBundleIDs.insert(canonical).inserted { bundleIDs.append(canonical) }
+            }
+        }
+        guard !bundleIDs.isEmpty else { throw PatchEngineError.invalidPackage }
+
+        var roots: [String: URL] = [:]
+        for bundleID in bundleIDs {
+            roots[bundleID] = try resolveContainer(bundleID)
+        }
+        var leases: [Int64] = []
+        defer {
+            for handle in leases where handle >= 0 {
+                ExploitSupport.release(handle)
+            }
+        }
+        for bundleID in bundleIDs {
+            guard let root = roots[bundleID] else { continue }
+            leases.append(try acquireRootGrant(root, bundleID: bundleID))
+        }
+
+        var fingerprints: [String: String] = [:]
+        for bundleID in bundleIDs {
+            guard let root = roots[bundleID] else { continue }
+            fingerprints[bundleID] = try containerFingerprint(root, bundleID: bundleID)
+        }
+
+        let plannedDirectories = try planDirectories(packages: packages, roots: roots)
+        let newCreatedDirectories = plannedDirectories
+            .filter { !$0.existed }
+            .map { directory in
+                DirectoryRecord(
+                    bundleID: directory.bundleID,
+                    relativePath: directory.relativePath,
+                    containerFingerprint: fingerprints[directory.bundleID] ?? ""
+                )
+            }
+
+        let plannedRules = try planRules(
+            packages: packages,
+            roots: roots,
+            directoryPaths: Set(plannedDirectories.map(\.target.path))
+        )
+
+        // Sin solapes con lo ya activo (mismo target o misma regla).
+        let existingKeys = Set(journal.records.map { $0.bundleID + "\u{0}" + $0.relativePath })
+        let existingRuleIDs = Set(journal.records.map(\.ruleID))
+        for planned in plannedRules {
+            let key = planned.bundleID + "\u{0}" + planned.relativePath
+            guard !existingKeys.contains(key), !existingRuleIDs.contains(planned.rule.id) else {
+                throw PatchEngineError.duplicateTarget(
+                    displayPath(bundleID: planned.bundleID, relativePath: planned.relativePath)
+                )
+            }
+        }
+
+        let transactionDirectory = transactionDirectory(for: journal)
+        var newRecords: [Record] = []
+        do {
+            for planned in plannedRules {
+                // Reintento tras un fallo parcial: el .bak de una regla puede
+                // haber quedado de un intento anterior en el mismo directorio.
+                let backupURL = transactionDirectory.appendingPathComponent("\(planned.rule.id.uuidString).bak")
+                if fileManager.fileExists(atPath: backupURL.path) {
+                    try? fileManager.removeItem(at: backupURL)
+                }
+                newRecords.append(
+                    try makeRecord(planned, transactionDirectory: transactionDirectory, fingerprints: fingerprints)
+                )
+            }
+            let metrics = try makePrepareMetrics(
+                plannedRules: plannedRules,
+                records: newRecords,
+                transactionDirectory: transactionDirectory
+            )
+            syncDirectory(transactionDirectory)
+            syncDirectory(backupsRoot)
+
+            // Se publica el journal con los registros nuevos ANTES de escribir
+            // destinos: un crash a partir de aquí ya sabe que hay backups y
+            // puede restaurar/reaplicar. Status sigue `.active`.
+            journal.packageIDs.append(contentsOf: newIDs)
+            journal.records.append(contentsOf: newRecords)
+            for directory in newCreatedDirectories where !journal.createdDirectories.contains(where: {
+                $0.bundleID == directory.bundleID && $0.relativePath == directory.relativePath
+            }) {
+                journal.createdDirectories.append(directory)
+            }
+            for (bundleID, fingerprint) in fingerprints {
+                journal.containerFingerprints[bundleID] = fingerprint
+            }
+            journal.wroteTargets = true
+            try writeJournal(journal)
+            lastPrepareMetrics = metrics
+        } catch {
+            // Journal aún sin los registros nuevos: se limpian solo los .bak
+            // recién creados de ESTE intento (los del journal previo se quedan).
+            for record in newRecords {
+                if let name = record.backupFilename {
+                    try? fileManager.removeItem(at: transactionDirectory.appendingPathComponent(name))
+                }
+            }
+            throw error
+        }
+
+        do {
+            // Solo directorios NUEVOS (los del journal antiguo ya existen).
+            for directory in newCreatedDirectories {
+                guard let root = roots[directory.bundleID] else {
+                    throw PatchEngineError.containerUnavailable(directory.bundleID)
+                }
+                let target = try targetURL(relativePath: directory.relativePath, containerRoot: root)
+                try EngineTargetValidator.validateDirectoryTarget(
+                    target,
+                    relativePath: directory.relativePath,
+                    containerRoot: root
+                )
+                switch EngineTargetValidator.kind(of: target) {
+                case .missing:
+                    let parent = target.deletingLastPathComponent()
+                    try GrantRetry.withGrant(path: parent.path, writable: true) {
+                        do {
+                            try fileManager.createDirectory(at: target, withIntermediateDirectories: false)
+                        } catch {
+                            throw PatchEngineError.writeFailed(
+                                "no se pudo crear la carpeta \(directory.relativePath)"
+                            )
+                        }
+                    }
+                case .directory:
+                    continue
+                case .symbolicLink:
+                    throw PatchEngineError.symbolicLinkUnsupported(directory.relativePath)
+                case .regularFile, .other:
+                    throw PatchEngineError.unsafePath
+                }
+            }
+
+            var rules: [UUID: EnginePatchRule] = [:]
+            for package in packages {
+                for rule in package.project.rules {
+                    rules[rule.id] = rule
+                }
+            }
+
+            var writtenRecords: [Record] = []
+            for record in newRecords {
+                guard let rule = rules[record.ruleID],
+                      let root = roots[record.bundleID] else {
+                    throw PatchEngineError.invalidPackage
+                }
+                let target = try targetURL(relativePath: record.relativePath, containerRoot: root)
+                try EngineTargetValidator.validateFileTarget(
+                    target,
+                    relativePath: record.relativePath,
+                    containerRoot: root,
+                    allowMissingParents: true
+                )
+                let parent = target.deletingLastPathComponent()
+                do {
+                    try GrantRetry.withGrant(path: parent.path, writable: true) {
+                        try SafeFileWriter.write(rule.replacementData, to: target)
+                    }
+                } catch {
+                    writtenRecords.append(record)
+                    throw error
+                }
+                let attributes = try? fileManager.attributesOfItem(atPath: target.path)
+                let size = (attributes?[.size] as? NSNumber)?.int64Value
+                guard size == Int64(rule.replacementData.count) else {
+                    writtenRecords.append(record)
+                    throw PatchEngineError.writeFailed(
+                        "el tamaño escrito no coincide en \(record.relativePath)"
+                    )
+                }
+                writtenRecords.append(record)
+            }
+
+            // Solo se verifican y actualizan mtime de los registros NUEVOS.
+            let newRuleIDs = Set(newRecords.map(\.ruleID))
+            for index in journal.records.indices where newRuleIDs.contains(journal.records[index].ruleID) {
+                let record = journal.records[index]
+                guard let root = roots[record.bundleID] else {
+                    throw PatchEngineError.invalidPackage
+                }
+                let target = try targetURL(relativePath: record.relativePath, containerRoot: root)
+                guard try SafeFileWriter.sha256File(at: target) == record.replacementSHA256 else {
+                    throw PatchEngineError.writeFailed(
+                        "la verificación final falló en \(record.relativePath)"
+                    )
+                }
+                if let attrs = try? fileManager.attributesOfItem(atPath: target.path),
+                   let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 {
+                    journal.records[index].writtenMTime = mtime
+                }
+            }
+            // Status sigue en `active`: solo se persisten los mtime nuevos.
+            try writeJournal(journal)
+        } catch {
+            // Rollback de los destinos NUEVOS (restaurar el original sobre un
+            // destino intacto es inocuo: mismos bytes). Si la reversión se
+            // verifica, se quitan los registros nuevos del journal y la sesión
+            // vuelve a ser la anterior (solo los paquetes previos, `active`).
+            // Si no, el journal conserva los nuevos para DESACTIVAR/forzar.
+            let rolledBack = rollbackActivation(
+                records: newRecords,
+                roots: roots,
+                transactionDirectory: transactionDirectory,
+                createdDirectories: newCreatedDirectories
+            )
+            if rolledBack {
+                let newRuleIDs = Set(newRecords.map(\.ruleID))
+                let newPackageIDs = Set(newIDs)
+                let newDirKeys = Set(newCreatedDirectories.map { $0.bundleID + "\u{0}" + $0.relativePath })
+                journal.packageIDs.removeAll { newPackageIDs.contains($0) }
+                journal.records.removeAll { newRuleIDs.contains($0.ruleID) }
+                journal.createdDirectories.removeAll {
+                    newDirKeys.contains($0.bundleID + "\u{0}" + $0.relativePath)
+                }
+                for bundleID in fingerprints where !journal.records.contains(where: { $0.bundleID == bundleID })
+                    && !journal.createdDirectories.contains(where: { $0.bundleID == bundleID }) {
+                    journal.containerFingerprints.removeValue(forKey: bundleID)
+                }
+                do {
+                    try writeJournal(journal)
+                } catch {
+                    // El journal de newRecords sigue en disco: force-deactivate.
+                }
+            }
+            throw error
+        }
     }
 
     // MARK: - inspectRestore

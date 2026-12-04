@@ -6,6 +6,10 @@ import Foundation
 /// el paquete ya no vive solo en RAM. Queda excluido de iCloud/iTunes.
 struct PreparedPackageEnvelope: Codable {
     let configKey: String
+    /// Clave de lo que está escrito en el journal `active` (puede diferir de
+    /// `configKey` si hay una selección más nueva aún no aplicada). `nil` en
+    /// sobrescripciones anteriores a 0.10.14 → se asume `configKey`.
+    let activeConfigKey: String?
     let aimRaw: String
     let holoEnabled: Bool
     let holoArtRaw: String

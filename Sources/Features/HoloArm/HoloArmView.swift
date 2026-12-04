@@ -123,11 +123,14 @@ struct HoloArmView: View {
     }
 
     /// En PREPARADO no bloquea: cambiar la selección de Holo invalida el
-    /// paquete y el motor re-prepara solo (también sirve para combinar
-    /// Aim + Holo sin descartar). Solo bloquea con parches activos o
-    /// restauración forzada pendiente.
+    /// paquete y el motor re-prepara solo. Con sesión ACTIVA solo se
+    /// desbloquea si aún no hay Holo (adición pura al 40%; el Holo recién
+    /// añadido solo pintará con FF cerrado). Con restauración forzada
+    /// pendiente, siempre bloqueado.
     private var optionLocked: Bool {
-        state.activationState.isActive || state.forceDeactivateAvailable
+        if state.forceDeactivateAvailable { return true }
+        if state.activationState.isActive { return !state.canAddHoloWhileActive }
+        return false
     }
 
     private var lockReason: String {

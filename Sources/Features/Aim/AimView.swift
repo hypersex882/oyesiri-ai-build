@@ -639,11 +639,14 @@ struct AimView: View {
         }
     }
 
-    /// Con parches activos o restauración forzada pendiente no se permite
-    /// cambiar de Aim. En PREPARADO sí: el motor invalida el paquete y
-    /// re-prepara solo (toast "Cambiar Aim/Holo invalida el paquete preparado").
+    /// Con restauración forzada pendiente no se permite cambiar de Aim. Con
+    /// sesión ACTIVA solo se desbloquea si aún no hay Aim (adición pura al
+    /// 40% sobre un Holo activado en frío). En PREPARADO sí: el motor
+    /// invalida el paquete y re-prepara solo.
     private var optionLocked: Bool {
-        state.activationState.isActive || state.forceDeactivateAvailable
+        if state.forceDeactivateAvailable { return true }
+        if state.activationState.isActive { return !state.canAddAimWhileActive }
+        return false
     }
 
     private var lockReason: String {

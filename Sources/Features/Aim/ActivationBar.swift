@@ -236,6 +236,12 @@ struct ActivationBar: View {
     }
 
     private var activateButton: some View {
+        let stagedIncremental = state.hasStagedIncrementalForCurrentSelection
+        let needsDeltaPrepare = state.needsIncrementalPrepareForCurrentSelection
+        // Con sesión ACTIVA el botón solo se habilita si hay una adición pura
+        // (Aim/Holo nuevo): stageado → AÑADIR; sin stagear → PREPARAR.
+        let incrementalAction = state.activationState.isActive
+            && (stagedIncremental || needsDeltaPrepare)
         let titleKey: String = {
             switch state.activationState {
             case .ready: return "ACTIVAR"
@@ -243,10 +249,17 @@ struct ActivationBar: View {
             case .activating: return "ACTIVANDO…"
             case .deactivating: return "DESACTIVANDO…"
             case .failed: return "REINTENTAR"
+            case .active where stagedIncremental: return "AÑADIR"
+            case .active where needsDeltaPrepare: return "PREPARAR"
+            case .active: return "ACTIVO"
             default: return "PREPARAR"
             }
         }()
-        let isPrepare = state.activationState != .ready
+        // En ACTIVO stageado se añade (ACTIVAR); si falta el delta, preparar.
+        let isPrepare: Bool = {
+            if state.activationState == .active { return !stagedIncremental }
+            return state.activationState != .ready
+        }()
         let action = {
             if isPrepare {
                 state.prepareActivationNow()
@@ -254,6 +267,9 @@ struct ActivationBar: View {
                 state.activatePatches()
             }
         }
+        let blocked = state.activationState.isBusy
+            || !state.hasActivationSelection
+            || (state.activationState.isActive && !incrementalAction)
         return Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: isPrepare ? "arrow.clockwise" : "bolt.fill")
@@ -278,12 +294,8 @@ struct ActivationBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(state.activationState.isBusy
-                  || state.activationState.isActive
-                  || !state.hasActivationSelection)
-        .opacity(state.activationState.isBusy
-                 || state.activationState.isActive
-                 || !state.hasActivationSelection ? 0.55 : 1)
+        .disabled(blocked)
+        .opacity(blocked ? 0.55 : 1)
         .accessibilityLabel(t(titleKey))
     }
 

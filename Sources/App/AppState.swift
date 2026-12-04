@@ -110,6 +110,13 @@ final class AppState: ObservableObject {
     /// Paquetes .3106 SOLO en memoria, ya preparados (backup de originales).
     private var preparedPackages: [PreparedPatchPackage] = []
     private var preparedConfigKey: String?
+    /// Clave de lo que está escrito en el journal `active` (puede diferir de
+    /// `preparedConfigKey` si hay una selección más nueva aún no aplicada).
+    private var activeConfigKey: String?
+    /// Paquetes NUEVOS preparados para añadir a la sesión activa (delta):
+    /// se preparan sin tocar el journal y se aplican con `appendActive`.
+    private var stagedIncrementalPackages: [PreparedPatchPackage] = []
+    private var stagedConfigKey: String?
     private var bootTask: Task<Void, Never>?
     private var prepareTask: Task<Void, Never>?
     private var preparing = false
@@ -1282,6 +1289,7 @@ final class AppState: ObservableObject {
         clearTransientPatchWork()
         preparedPackages = []
         preparedConfigKey = nil
+        activeConfigKey = nil
         activationState = .inactive
         remoteSession = nil
         studioSessionAvailable = false
@@ -1420,6 +1428,97 @@ final class AppState: ObservableObject {
         return key
     }
 
+    /// Relación entre la sesión `active` y la selección actual (activación
+    /// incremental al 40%): solo se permite adición pura (Aim sobre Holo en
+    /// frío, o Holo sobre Aim); cualquier cambio de lo ya escrito exige
+    /// DESACTIVAR.
+    private enum SelectionDelta {
+        case none
+        case addAim
+        case addHolo
+        case incompatible
+    }
+
+    private func selectionDelta(fromActive activeKey: String, to candidateKey: String) -> SelectionDelta {
+        let a = activeKey.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let c = candidateKey.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard a.count >= 3, c.count >= 3 else { return .incompatible }
+        // El paquete Aim depende del token de juego: debe coincidir siempre.
+        guard a[2] == c[2] else { return .incompatible }
+        let activeAim = a[0]
+        let candidateAim = c[0]
+        let activeHoloToken = a[1]
+        let candidateHoloToken = c[1]
+        let activeHasHolo = activeHoloToken != "none"
+        let candidateHasHolo = candidateHoloToken != "none"
+        if activeHasHolo && candidateHasHolo {
+            guard activeHoloToken == candidateHoloToken else { return .incompatible }
+            let activeSpeed = a.count > 3 ? a[3] : nil
+            let candidateSpeed = c.count > 3 ? c[3] : nil
+            let activeIntensity = a.count > 4 ? a[4] : nil
+            let candidateIntensity = c.count > 4 ? c[4] : nil
+            guard activeSpeed == candidateSpeed, activeIntensity == candidateIntensity else {
+                return .incompatible
+            }
+            if activeAim == candidateAim { return .none }
+            if activeAim == AimType.none.rawValue, candidateAim != AimType.none.rawValue {
+                return .addAim
+            }
+            return .incompatible
+        }
+        if !activeHasHolo, candidateHasHolo {
+            guard activeAim == candidateAim else { return .incompatible }
+            return .addHolo
+        }
+        if activeHasHolo, !candidateHasHolo {
+            return .incompatible
+        }
+        if activeAim == candidateAim { return .none }
+        if activeAim == AimType.none.rawValue, candidateAim != AimType.none.rawValue {
+            return .addAim
+        }
+        return .incompatible
+    }
+
+    /// `true` cuando la sesión activa no lleva Aim: el selector de Aim se
+    /// desbloquea para añadirlo al 40% sin desactivar el Holo.
+    var canAddAimWhileActive: Bool {
+        guard activationState == .active, let key = activeConfigKey else { return false }
+        let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+        guard let first = parts.first else { return false }
+        return first == AimType.none.rawValue
+    }
+
+    /// `true` cuando la sesión activa no lleva Holo: se puede añadir Holo
+    /// (sobre Aim ya activo) sin desactivar. El Holo recién añadido solo
+    /// pintará con FF cerrado (lectura de shaders al arrancar).
+    var canAddHoloWhileActive: Bool {
+        guard activationState == .active, let key = activeConfigKey else { return false }
+        let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return false }
+        return parts[1] == "none"
+    }
+
+    /// `true` si hay sesión activa y la selección actual es una adición pura
+    /// aún no preparada en `stagedIncrementalPackages`.
+    var needsIncrementalPrepareForCurrentSelection: Bool {
+        guard activationState == .active, let activeKey = activeConfigKey else { return false }
+        switch selectionDelta(fromActive: activeKey, to: activationConfigKey) {
+        case .addAim, .addHolo:
+            return stagedConfigKey != activationConfigKey || stagedIncrementalPackages.isEmpty
+        case .none, .incompatible:
+            return false
+        }
+    }
+
+    /// `true` cuando el delta de la selección actual ya está stageado y
+    /// ACTIVAR puede hacer `appendActive` sin volver a preparar.
+    var hasStagedIncrementalForCurrentSelection: Bool {
+        activationState == .active
+            && !stagedIncrementalPackages.isEmpty
+            && stagedConfigKey == activationConfigKey
+    }
+
     private var engineIsSupported: Bool {
         ExploitSupport.backend != .unsupported
     }
@@ -1470,6 +1569,9 @@ final class AppState: ObservableObject {
         }
         preparedPackages = envelope.packages
         preparedConfigKey = envelope.configKey
+        activeConfigKey = envelope.activeConfigKey ?? envelope.configKey
+        stagedIncrementalPackages = []
+        stagedConfigKey = nil
         aimSync = .applied
         holoSync = envelope.holoEnabled ? .applied : .idle
         if activeSession {
@@ -1490,6 +1592,7 @@ final class AppState: ObservableObject {
         guard !packages.isEmpty else { return }
         let envelope = PreparedPackageEnvelope(
             configKey: preparedConfigKey ?? activationConfigKey,
+            activeConfigKey: activeConfigKey,
             aimRaw: selectedAim.rawValue,
             holoEnabled: holoEnabled,
             holoArtRaw: selectedHoloArt.rawValue,
@@ -1512,8 +1615,12 @@ final class AppState: ObservableObject {
     func prepareActivationNow() {
         guard hasActivationSelection,
               !activationState.isBusy,
-              activationState != .active,
               !isDemoSession else { return }
+        // Con sesión ACTIVA solo se prepara si la selección es una adición
+        // pura (incremental al 40%); el resto ya lo bloquea prepareActivation.
+        if activationState == .active, !needsIncrementalPrepareForCurrentSelection {
+            return
+        }
         prepareTask?.cancel()
         pendingPrepareKey = nil
         prepareTask = Task { @MainActor [weak self] in
@@ -1537,7 +1644,9 @@ final class AppState: ObservableObject {
         let key = activationConfigKey
         refreshPatchEngineStateFromJournal()
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
-            activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
+            activationState = SandboxPatchEngine.shared.isActive
+                ? .active
+                : .failed(securityWarning ?? "Bloqueado por seguridad.")
             return
         }
         // Selecciones durante una preparación en curso: encolar la última y
@@ -1550,9 +1659,24 @@ final class AppState: ObservableObject {
             return
         }
         if activationState == .active {
-            appendLog("Preparación omitida: ya está ACTIVO", kind: .info)
-            showToast("Ya está ACTIVO: desactiva en Aim para cambiar", style: .info)
-            return
+            let delta = selectionDelta(fromActive: activeConfigKey ?? preparedConfigKey ?? "", to: key)
+            switch delta {
+            case .none:
+                appendLog("Preparación omitida: ya está ACTIVO", kind: .info)
+                showToast("Ya está ACTIVO: desactiva en Aim para cambiar", style: .info)
+                return
+            case .incompatible:
+                appendLog("Preparación omitida: cambio incompatible con la sesión activa", kind: .info)
+                showToast("Desactiva en Aim para cambiar Aim/Holo", style: .info)
+                return
+            case .addAim, .addHolo:
+                // Adición pura: se prepara SOLO el componente nuevo (delta)
+                // sin tocar el journal; ACTIVAR lo añadirá con appendActive.
+                if stagedConfigKey == key, !stagedIncrementalPackages.isEmpty {
+                    return
+                }
+                break
+            }
         }
         guard !activationState.isBusy else { return }
         guard engineIsSupported else {
@@ -1608,7 +1732,10 @@ final class AppState: ObservableObject {
             }
         }
         guard enforceSecurityGate(action: "prepare", countsAttempt: false) else {
-            activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
+            // Con journal activo no se degrada a FAILED (el delta no se tocó).
+            activationState = SandboxPatchEngine.shared.isActive
+                ? .active
+                : .failed(securityWarning ?? "Bloqueado por seguridad.")
             return
         }
         if !studioSessionAvailable {
@@ -1616,23 +1743,23 @@ final class AppState: ObservableObject {
         }
         guard !isDemoSession, studioSessionAvailable, let session = remoteSession else {
             let detail = studioAccessError ?? "El servidor del Estudio no abriÃ³ sesiÃ³n."
-            activationState = .failed("Estudio: \(detail) Vuelve a validar tu licencia.")
+            activationState = SandboxPatchEngine.shared.isActive
+                ? .active
+                : .failed("Estudio: \(detail) Vuelve a validar tu licencia.")
             return
         }
         guard engineIsSupported else {
-            activationState = .unsupported(engineUnavailableMessage)
-            return
-        }
-        // B-1: si hay una sesiÃ³n activa/a medias no tiene sentido pedir otro
-        // paquete al servidor: se falla rÃ¡pido y se ofrece desactivar.
-        if SandboxPatchEngine.shared.isActive {
-            activationState = .failed(
-                "Hay parches activos de una sesiÃ³n anterior. DesactÃ­valos (o pulsa Â«Forzar desactivaciÃ³nÂ») antes de preparar otro paquete."
-            )
+            if !SandboxPatchEngine.shared.isActive {
+                activationState = .unsupported(engineUnavailableMessage)
+            }
             return
         }
         guard !requiresKernelUnlock else {
-            activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. El motor clÃ¡sico tarda 10â€“30 s y hay que hacerlo una vez por lanzamiento.")
+            if SandboxPatchEngine.shared.isActive {
+                activationState = .active
+            } else {
+                activationState = .failed("iOS 17/18: pulsa DESBLOQUEAR el motor (en Aim) antes de preparar el paquete. El motor clÃ¡sico tarda 10â€“30 s y hay que hacerlo una vez por lanzamiento.")
+            }
             return
         }
         guard hasActivationSelection else {
@@ -1640,8 +1767,34 @@ final class AppState: ObservableObject {
             return
         }
         let key = activationConfigKey
-        if !force, preparedConfigKey == key, !preparedPackages.isEmpty {
+        // Sesión ACTIVA: solo se prepara un delta puro (Aim sobre Holo en
+        // frío, o Holo sobre Aim); el journal no se toca hasta appendActive.
+        var incrementalDelta: SelectionDelta?
+        if SandboxPatchEngine.shared.isActive {
+            switch selectionDelta(fromActive: activeConfigKey ?? preparedConfigKey ?? "", to: key) {
+            case .none:
+                activationState = .active
+                return
+            case .incompatible:
+                // La sesión sigue activa: no se degrada a FAILED (el journal
+                // no se tocó); solo se avisa de que hay que desactivar.
+                appendLog("Cambio incompatible con la sesión activa · desactiva para cambiar", kind: .warning)
+                showToast("Desactiva en Aim para cambiar Aim/Holo", style: .info)
+                activationState = .active
+                return
+            case .addAim:
+                incrementalDelta = .addAim
+            case .addHolo:
+                incrementalDelta = .addHolo
+            }
+        }
+        if !force, preparedConfigKey == key, !preparedPackages.isEmpty, incrementalDelta == nil {
             activationState = .ready
+            return
+        }
+        if incrementalDelta != nil,
+           stagedConfigKey == key, !stagedIncrementalPackages.isEmpty {
+            activationState = .active
             return
         }
         preparingConfigKey = key
@@ -1649,17 +1802,45 @@ final class AppState: ObservableObject {
         activationState = .preparing
         aimSync = .syncing
         holoSync = .syncing
+        // El delta usa una clave de caché aparte: la clave completa podría
+        // traer de vuelta AMBOS paquetes (aim+holo) y el append fallaría por
+        // duplicado con lo ya activo.
+        let cacheKey = incrementalDelta == nil ? key : "delta:\(key)"
         do {
             // Caché corta por configuración: tocar A→B→A no vuelve a pedir los
             // mismos paquetes al servidor (la red es la parte más lenta y la
             // que provoca 429 si el usuario explora opciones rápido).
             let remotePackages: [RemotePreparedPackage]
-            if let cached = remotePackageCache[key],
+            if let cached = remotePackageCache[cacheKey],
                Date().timeIntervalSince(cached.at) < Self.remotePackageCacheTTL {
                 remotePackages = cached.packages
             } else {
                 let udid = verifiedUDID.isEmpty ? (remoteSession?.udid ?? "") : verifiedUDID
-                if selectedAim != .none, holoEnabled {
+                if let incrementalDelta {
+                    // Solo el componente NUEVO (el otro ya está en el journal).
+                    switch incrementalDelta {
+                    case .addAim:
+                        let aimPackage = try await RemoteControlService.shared.prepareAim(
+                            aim: selectedAim.rawValue,
+                            game: RemoteControlService.shared.aimGameToken(for: selectedHoloGame),
+                            session: session,
+                            udid: udid
+                        )
+                        remotePackages = [aimPackage]
+                    case .addHolo:
+                        let holoPackage = try await RemoteControlService.shared.prepareHolo(
+                            art: selectedHoloArt,
+                            game: selectedHoloGame,
+                            speed: holoSpeed,
+                            intensity: holoIntensity,
+                            session: session,
+                            udid: udid
+                        )
+                        remotePackages = [holoPackage]
+                    case .none, .incompatible:
+                        remotePackages = []
+                    }
+                } else if selectedAim != .none, holoEnabled {
                     // Aim y Holo en paralelo: reduce casi a la mitad la espera
                     // de red de una preparación (solo se ejecuta una a la vez).
                     async let aimRequest = RemoteControlService.shared.prepareAim(
@@ -1700,11 +1881,11 @@ final class AppState: ObservableObject {
                     remotePackages = []
                 }
                 if Task.isCancelled {
-                    activationState = .inactive
+                    activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
                     return
                 }
                 if !remotePackages.isEmpty {
-                    remotePackageCache[key] = (remotePackages, Date())
+                    remotePackageCache[cacheKey] = (remotePackages, Date())
                     if remotePackageCache.count > Self.remotePackageCacheLimit {
                         let oldest = remotePackageCache.min { $0.value.at < $1.value.at }?.key
                         if let oldest { remotePackageCache.removeValue(forKey: oldest) }
@@ -1712,11 +1893,11 @@ final class AppState: ObservableObject {
                 }
             }
             guard key == activationConfigKey, !Task.isCancelled else {
-                activationState = .inactive
+                activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
                 return
             }
             guard !remotePackages.isEmpty else {
-                activationState = .inactive
+                activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
                 return
             }
             let (packages, shaderRemaps) = try await Task.detached(priority: .userInitiated) { () throws -> ([PreparedPatchPackage], [String]) in
@@ -1742,23 +1923,46 @@ final class AppState: ObservableObject {
                     )
                 }
                 let engine = SandboxPatchEngine.shared
-                if engine.hasJournal, !engine.isActive {
-                    // B-1: una preparaciÃ³n sin escrituras se puede descartar; si
-                    // no fuera seguro, `reprepare` la reintenta/decide.
-                    _ = engine.discardPrepared()
+                if incrementalDelta == nil {
+                    // Ruta normal: el journal no está activo (o no hay delta).
+                    if engine.hasJournal, !engine.isActive {
+                        // B-1: una preparaciÃ³n sin escrituras se puede descartar; si
+                        // no fuera seguro, `reprepare` la reintenta/decide.
+                        _ = engine.discardPrepared()
+                    }
+                    if engine.hasJournal, !engine.isActive {
+                        try engine.reprepare(packages: prepared)
+                    } else {
+                        try engine.prepare(packages: prepared)
+                    }
                 }
-                if engine.hasJournal, !engine.isActive {
-                    try engine.reprepare(packages: prepared)
-                } else {
-                    try engine.prepare(packages: prepared)
-                }
+                // Delta incremental: NO se toca el journal (sigue `active` con
+                // los paquetes antiguos); solo se stagean para appendActive.
                 return (prepared, remaps)
             }.value
 
             guard key == self.activationConfigKey, !Task.isCancelled else {
-                // La selección cambió mientras se respaldaba: el journal
-                // prepared se descartará/repreparará en la siguiente vuelta.
-                self.activationState = .inactive
+                // La selección cambió mientras se respaldaba. Con journal
+                // activo se vuelve a `.active`; si no, `.inactive`.
+                self.activationState = SandboxPatchEngine.shared.isActive ? .active : .inactive
+                return
+            }
+            if let incrementalDelta {
+                self.stagedIncrementalPackages = packages
+                self.stagedConfigKey = key
+                // La sesión sigue ACTIVA; el staging no se persiste (si iOS
+                // mata JARVIS se re-prepara el delta en la próxima vuelta).
+                self.activationState = .active
+                self.aimSync = .applied
+                self.holoSync = holoEnabled ? .applied : .idle
+                let component = incrementalDelta == .addAim ? "Aim" : "Holo"
+                self.appendLog("\(component) listo para añadir · originales respaldados (sin tocar el journal)", kind: .success)
+                if !shaderRemaps.isEmpty {
+                    self.appendLog("Shaders remapeados al juego actual: \(shaderRemaps.joined(separator: ", "))", kind: .info)
+                }
+                let prepareMs = Int(Date().timeIntervalSince(prepareStarted) * 1000)
+                self.appendLog("Preparación del delta completada en \(prepareMs) ms", kind: .info)
+                self.showToast("Listo · pulsa ACTIVAR para añadir al 40%", style: .success)
                 return
             }
             self.preparedPackages = packages
@@ -1803,20 +2007,29 @@ final class AppState: ObservableObject {
                 self.scheduleActivationPrepare()
             }
         } catch is CancellationError {
-            if self.preparedConfigKey == self.activationConfigKey,
-               !self.preparedPackages.isEmpty {
+            if SandboxPatchEngine.shared.isActive {
+                self.activationState = .active
+            } else if self.preparedConfigKey == self.activationConfigKey,
+                      !self.preparedPackages.isEmpty {
                 self.activationState = .ready
             } else {
                 self.activationState = .inactive
                 self.scheduleActivationPrepare()
             }
         } catch let urlError as URLError where urlError.code == .cancelled {
-            self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
+            if SandboxPatchEngine.shared.isActive {
+                self.activationState = .active
+            } else {
+                self.activationState = self.preparedPackages.isEmpty ? .inactive : .ready
+            }
         } catch let error as RemoteError {
             if case .rateLimited(let retry) = error.code {
                 self.prepareBlockedUntil = Date().addingTimeInterval(TimeInterval(max(5, retry)))
             }
-            self.activationState = .failed(error.message)
+            // Con journal activo un fallo del delta NO degrada la sesión.
+            self.activationState = SandboxPatchEngine.shared.isActive
+                ? .active
+                : .failed(error.message)
             self.aimSync = .failed(error.message)
             self.holoSync = .failed(error.message)
             if error.code == .unauthorized {
@@ -1824,7 +2037,9 @@ final class AppState: ObservableObject {
             }
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo preparar el paquete."
-            self.activationState = .failed(message)
+            self.activationState = SandboxPatchEngine.shared.isActive
+                ? .active
+                : .failed(message)
             self.aimSync = .failed(message)
             self.holoSync = .failed(message)
             self.appendLog("PreparaciÃ³n fallida: \(message)", kind: .warning)
@@ -1853,12 +2068,16 @@ final class AppState: ObservableObject {
         // inerte y solo aplicaría el Aim (leído tras el 40%).
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Con sesión ACTIVA solo se prepara si la selección es una adición
+            // pura aún sin stagear (incremental al 40%).
+            let needsDeltaPrepare = self.needsIncrementalPrepareForCurrentSelection
             if self.hasActivationSelection,
                !self.activationState.isBusy,
-               self.activationState != .active,
+               (self.activationState != .active || needsDeltaPrepare),
                self.preparedConfigKey != self.activationConfigKey
                 || self.preparedPackages.isEmpty
-                || self.activationState.isFailed {
+                || self.activationState.isFailed
+                || needsDeltaPrepare {
                 self.prepareActivationNow()
             }
             if self.activationState.isBusy
@@ -1904,15 +2123,32 @@ final class AppState: ObservableObject {
     /// la bloqueó y corresponde abrir de todos modos.
     private func startActivation(autoRetry: Bool, thenOpenFreeFire: Bool) -> Bool {
         guard enforceSecurityGate(action: "activate", countsAttempt: true) else {
-            activationState = .failed(securityWarning ?? "Bloqueado por seguridad.")
+            activationState = SandboxPatchEngine.shared.isActive
+                ? .active
+                : .failed(securityWarning ?? "Bloqueado por seguridad.")
             return false
         }
         guard !activationState.isBusy else { return false }
         // M-4/M-11: alinea Aim con el journal real antes de decidir.
         refreshPatchEngineStateFromJournal()
         // Fase B: con la sesión ya ACTIVA, ACTIVAR reescribe los destinos
-        // (refuerzo al 40%) en vez de ignorar el toque.
+        // (refuerzo al 40%) o AÑADE el delta preparado (incremental).
         if activationState == .active {
+            if !stagedIncrementalPackages.isEmpty, stagedConfigKey == activationConfigKey {
+                startIncrementalAppend(thenOpenFreeFire: thenOpenFreeFire)
+                return true
+            }
+            if preparedConfigKey == activationConfigKey, !preparedPackages.isEmpty {
+                startReapply(thenOpenFreeFire: thenOpenFreeFire)
+                return true
+            }
+            // Selección es adición pura pero aún sin stagear: preparar el delta.
+            if needsIncrementalPrepareForCurrentSelection {
+                appendLog("Preparando el componente nuevo para añadirlo al 40%…", kind: .info)
+                showToast("Preparando el componente nuevo · espera y pulsa ACTIVAR", style: .info)
+                scheduleActivationPrepare()
+                return false
+            }
             startReapply(thenOpenFreeFire: thenOpenFreeFire)
             return true
         }
@@ -1970,6 +2206,7 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.activatePrepared(packages: packages)
                 }.value
                 self.activationState = .active
+                self.activeConfigKey = self.preparedConfigKey ?? self.activationConfigKey
                 self.activatedAt = Date()
                 self.backgroundedAt = nil
                 self.autoRestoreInFlight = false
@@ -1990,6 +2227,7 @@ final class AppState: ObservableObject {
                     self.appendLog("Activación completada en \(ms) ms", kind: .info)
                     self.externalCommandStartedAt = nil
                 }
+                self.persistPreparedPackages(packages)
                 self.showToast("ACTIVO · entra al juego ahora · se restaurará al volver a JARVIS", style: .success)
                 if thenOpenFreeFire {
                     _ = FreeFireLauncher.open()
@@ -2062,6 +2300,73 @@ final class AppState: ObservableObject {
                 // DESACTIVAR y el reintento es seguro.
                 self.activationState = .active
                 self.appendLog("Falló el reaplicado: \(message)", kind: .warning)
+                self.showToast(message, style: .error)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
+            }
+        }
+    }
+
+    /// Activación incremental al 40%: añade el delta preparado (p. ej. Aim
+    /// sobre un Holo activado en frío) al journal `active` SIN reescribir los
+    /// paquetes ya aplicados. Tras el éxito, los paquetes en memoria pasan a
+    /// ser el conjunto completo (antiguos + nuevos) para reaplicar/desactivar.
+    private func startIncrementalAppend(thenOpenFreeFire: Bool) {
+        guard !stagedIncrementalPackages.isEmpty, stagedConfigKey == activationConfigKey else {
+            appendLog("Añadir no disponible: falta preparar el componente nuevo", kind: .warning)
+            showToast("Prepara el componente nuevo y pulsa ACTIVAR", style: .error)
+            if thenOpenFreeFire {
+                _ = FreeFireLauncher.open()
+            }
+            return
+        }
+        let deltaPackages = stagedIncrementalPackages
+        let newKey = stagedConfigKey ?? activationConfigKey
+        let previousPackages = preparedPackages
+        activationState = .activating
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let bgTask = self.beginPatchBackgroundTask("JarvisAnadir")
+            defer { self.endPatchBackgroundTask(bgTask) }
+            let started = Date()
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try SandboxPatchEngine.shared.appendActive(packages: deltaPackages)
+                }.value
+                // Conjunto completo para reapply/restore posteriores.
+                var full = previousPackages
+                for package in deltaPackages where !full.contains(where: { $0.project.id == package.project.id }) {
+                    full.append(package)
+                }
+                self.preparedPackages = full
+                self.preparedConfigKey = newKey
+                self.activeConfigKey = newKey
+                self.stagedIncrementalPackages = []
+                self.stagedConfigKey = nil
+                self.activationState = .active
+                self.aimSync = .applied
+                self.holoSync = self.holoEnabled ? .applied : .idle
+                self.persistPreparedPackages(full)
+                let ms = Int(Date().timeIntervalSince(started) * 1000)
+                self.appendLog("Añadido al 40% en \(ms) ms · \(deltaPackages.count) paquete(s) nuevos", kind: .success)
+                self.appendLog("Aplicado: Aim \(self.selectedAim == .none ? "desactivado" : self.selectedAim.title) · Holo \(self.holoEnabled ? "\(self.selectedHoloArt.title)/\(self.selectedHoloGame.title)" : "desactivado")", kind: .info)
+                if let external = self.externalCommandStartedAt {
+                    let externalMs = Int(Date().timeIntervalSince(external) * 1000)
+                    self.appendLog("Añadido (atajo) en \(externalMs) ms", kind: .info)
+                    self.externalCommandStartedAt = nil
+                }
+                self.showToast("Añadido al 40% ✓", style: .success)
+                if thenOpenFreeFire {
+                    _ = FreeFireLauncher.open()
+                }
+            } catch {
+                let message = (error as? LocalizedError)?.errorDescription ?? "No se pudo añadir el parche."
+                // appendActive revierte el delta si falla a medias; la sesión
+                // previa sigue activa. Si el journal quedó sucio, DESACTIVAR
+                // ofrecerá la vía forzada (targetChanged).
+                self.activationState = .active
+                self.appendLog("Falló el añadido: \(message)", kind: .warning)
                 self.showToast(message, style: .error)
                 if thenOpenFreeFire {
                     _ = FreeFireLauncher.open()
@@ -2180,9 +2485,12 @@ final class AppState: ObservableObject {
                 )
             }
         } else {
-            if !preparedPackages.isEmpty || preparedConfigKey != nil {
+            if !preparedPackages.isEmpty || preparedConfigKey != nil || activeConfigKey != nil {
                 preparedPackages = []
                 preparedConfigKey = nil
+                activeConfigKey = nil
+                stagedIncrementalPackages = []
+                stagedConfigKey = nil
                 if activationState.isReady || activationState == .active {
                     activationState = .inactive
                 }
@@ -2282,6 +2590,7 @@ final class AppState: ObservableObject {
             clearTransientPatchWork()
             preparedPackages = []
             preparedConfigKey = nil
+            activeConfigKey = nil
             PreparedPackageStore.clear()
             forceDeactivateAvailable = false
             activationState = .inactive
@@ -2354,6 +2663,8 @@ final class AppState: ObservableObject {
         pendingPrepareKey = nil
         preparingConfigKey = nil
         remotePackageCache.removeAll()
+        stagedIncrementalPackages = []
+        stagedConfigKey = nil
     }
 
     private func applyDeactivateSuccess() {
@@ -2364,6 +2675,7 @@ final class AppState: ObservableObject {
         autoRestoreInFlight = false
         preparedPackages = []
         preparedConfigKey = nil
+        activeConfigKey = nil
         activationState = .inactive
         forceDeactivateAvailable = false
         if let audioError = ActivationSoundPlayer.shared.playDeactivate(voiceActive: voiceEnabled) { appendLog("Audio desactivar: \(audioError)", kind: .warning) }

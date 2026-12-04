@@ -1192,7 +1192,8 @@ final class SandboxPatchEngine {
                 journal.createdDirectories.removeAll {
                     newDirKeys.contains($0.bundleID + "\u{0}" + $0.relativePath)
                 }
-                for bundleID in fingerprints where !journal.records.contains(where: { $0.bundleID == bundleID })
+                for bundleID in fingerprints.keys
+                where !journal.records.contains(where: { $0.bundleID == bundleID })
                     && !journal.createdDirectories.contains(where: { $0.bundleID == bundleID }) {
                     journal.containerFingerprints.removeValue(forKey: bundleID)
                 }

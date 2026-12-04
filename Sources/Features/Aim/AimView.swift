@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// Tipos de AIM (los mismos del Estudio: cabeza, cuello, pecho, drag y balas mÃ¡gicas).
+/// Tipos de AIM (los mismos del Estudio: cabeza, cuello, pecho, drag y balas mágicas).
 enum AimType: String, CaseIterable, Identifiable {
     case none
     case cabeza
@@ -21,7 +21,7 @@ enum AimType: String, CaseIterable, Identifiable {
         case .cuello: return "Cuello"
         case .pecho: return "Pecho"
         case .drag: return "Drag"
-        case .balasMagicas: return "Balas mÃ¡gicas"
+        case .balasMagicas: return "Balas mágicas"
         }
     }
 
@@ -38,7 +38,7 @@ enum AimType: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .none: return "Sin Aim seleccionado no se aplicarÃ¡ ningÃºn parche de punterÃ­a."
+        case .none: return "Sin Aim seleccionado no se aplicará ningún parche de puntería."
         case .cabeza: return "El punto de mira se coloca por encima de la cabeza real del avatar."
         case .cuello: return "El punto de mira cae en el cuello, a la altura de la cabeza real."
         case .pecho: return "El punto de mira apunta al pecho, entre la columna y el cuello."
@@ -47,7 +47,7 @@ enum AimType: String, CaseIterable, Identifiable {
         }
     }
 
-    /// PosiciÃ³n del check dentro de la tarjeta (0...1).
+    /// Posición del check dentro de la tarjeta (0...1).
     var checkAnchor: CGPoint {
         switch self {
         case .none: return CGPoint(x: 0.5, y: 0.92)
@@ -59,7 +59,7 @@ enum AimType: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Punto del avatar al que apunta la lÃ­nea del check (0...1).
+    /// Punto del avatar al que apunta la línea del check (0...1).
     var targetAnchor: CGPoint {
         switch self {
         case .none: return CGPoint(x: 0.5, y: 0.92)
@@ -78,7 +78,7 @@ final class AimZoneTracker: ObservableObject {
     @Published var positions: [AimType: CGPoint] = [:]
 }
 
-/// Acentos enterprise de la pestaÃ±a AIM: esmeralda + teal sobre el rojo de marca.
+/// Acentos enterprise de la pestaña AIM: esmeralda + teal sobre el rojo de marca.
 enum AimEnterprise {
     static let green = Color(red: 0.22, green: 0.88, blue: 0.65)
     static let greenHi = Color(red: 0.52, green: 1.0, blue: 0.82)
@@ -94,7 +94,7 @@ enum AimEnterprise {
     }
 }
 
-/// VersiÃ³n real del dispositivo (no mock).
+/// Versión real del dispositivo (no mock).
 enum RealDevice {
     static var modelLabel: String {
         UIDevice.current.model
@@ -109,14 +109,14 @@ enum RealDevice {
     }
 }
 
-/// PestaÃ±a Aim: tarjeta grande con el personaje 3D real (de frente, levitando
-/// y con partÃ­culas) y los checks AIM colocados alrededor, dentro de la tarjeta.
-/// Esquinas: versiÃ³n real del dispositivo (izquierda) y LIVE en verde (derecha).
+/// Pestaña Aim: tarjeta grande con el personaje 3D real (de frente, levitando
+/// y con partículas) y los checks AIM colocados alrededor, dentro de la tarjeta.
+/// Esquinas: versión real del dispositivo (izquierda) y LIVE en verde (derecha).
 struct AimView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var state: AppState
     @StateObject private var tracker = AimZoneTracker()
-    /// Outfit de Free Fire: descarga/cachÃ© del GLB y estado para el chip.
+    /// Outfit de Free Fire: descarga/caché del GLB y estado para el chip.
     @StateObject private var outfit = OutfitViewModel()
     @State private var aim: AimType = AimView.launchAim
     @State private var showAssistiveGuide = false
@@ -140,7 +140,7 @@ struct AimView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 0.10.18: las zonas Aim vuelven dentro del preview (pills + lÃ­neas)
+            // 0.10.18: las zonas Aim vuelven dentro del preview (pills + líneas)
             // y la mini-tarjeta de Holo queda debajo, como selector.
             let previewHeight = max(340, geo.size.height * 0.56)
             ScrollView(.vertical, showsIndicators: false) {
@@ -170,7 +170,7 @@ struct AimView: View {
         }
         .onChange(of: aim) { value in
             // Al recrear la vista, onAppear sincroniza im con el estado; eso
-            // NO debe lanzar una preparaciÃ³n (solo un cambio real del usuario).
+            // NO debe lanzar una preparación (solo un cambio real del usuario).
             guard state.selectedAim != value else { return }
             state.selectedAim = value
             state.scheduleActivationPrepare()
@@ -202,7 +202,7 @@ struct AimView: View {
         }
     }
 
-    /// Clave de recarga del outfit: identidad FF + sesiÃ³n. Si cambia (vincular,
+    /// Clave de recarga del outfit: identidad FF + sesión. Si cambia (vincular,
     /// desvincular, otra cuenta) `.task(id:)` cancela y vuelve a empezar.
     private var outfitTaskKey: String {
         let uid = state.ffIdentity?.uid ?? "-"
@@ -215,7 +215,7 @@ struct AimView: View {
 
     private var header: some View {
         ScreenHeader(
-            eyebrow: "AIM Â· PRECISION",
+            eyebrow: "AIM · PRECISION",
             title: "Aim",
             subtitle: "Ajusta la zona de apuntado y comprueba el estado del motor.",
             tint: Tokens.accentHi
@@ -230,7 +230,7 @@ struct AimView: View {
                 .font(.system(size: 9, weight: .semibold))
             Text(RealDevice.modelLabel)
                 .font(.system(size: 9.5, weight: .semibold))
-            Text("Â·")
+            Text("·")
             Text(RealDevice.systemLine)
                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
             Spacer(minLength: 0)
@@ -270,7 +270,7 @@ struct AimView: View {
                     characterRevision: outfit.revision,
                     animates: !reduceMotion,
                     onLoadFailure: { error in
-                        // 0.8.2: diagnÃ³stico del GLB en el servidor + aviso al usuario.
+                        // 0.8.2: diagnóstico del GLB en el servidor + aviso al usuario.
                         let name = outfit.modelURL?.lastPathComponent ?? "sin-url"
                         let total = outfit.outfit?.clothes.count ?? 0
                         let detail = "\(error.localizedDescription) | file=\(name) | 3d=\(outfit.renderedCount)/\(total)"
@@ -281,7 +281,7 @@ struct AimView: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                // 0.8.1: sin overlay de preview 2D (arte promocional genÃ©rico del API):
+                // 0.8.1: sin overlay de preview 2D (arte promocional genérico del API):
                 // el preview es siempre el personaje/GLB 3D. Si no hay GLB, el chip de
                 // estado lo indica y se mantiene el personaje de la app.
 
@@ -345,15 +345,15 @@ struct AimView: View {
                     .controlSize(.small)
                     .tint(AimEnterprise.greenHi)
                 outfitChipLabel(
-                    L10n.t("OUTFITâ€¦", state.language),
+                    L10n.t("OUTFIT…", state.language),
                     icon: "cube.transparent",
                     tint: AimEnterprise.greenHi
                 )
             }
         case .ready:
-            // `demo` es un Ã©xito del servidor (modo DEMO explÃ­cito), no un
+            // `demo` es un éxito del servidor (modo DEMO explícito), no un
             // error. El chip es interactivo para revincular la cuenta cuando
-            // el Estudio ya tiene API real (salir de DEMO sin cerrar sesiÃ³n).
+            // el Estudio ya tiene API real (salir de DEMO sin cerrar sesión).
             Button {
                 showFFLink = true
             } label: {
@@ -473,7 +473,7 @@ struct AimView: View {
         .accessibilityLabel("Crear accesos de AssistiveTouch")
     }
 
-    /// Color de la guÃ­a segÃºn la zona (mismo lenguaje visual del Estudio).
+    /// Color de la guía según la zona (mismo lenguaje visual del Estudio).
     private func guideColor(for option: AimType) -> Color {
         switch option {
         case .none: return Tokens.textTertiary
@@ -524,7 +524,7 @@ struct AimView: View {
                 // halo suave
                 guide
                     .stroke(tint.opacity(0.12 * opacity), style: StrokeStyle(lineWidth: selected ? 6 : 4, lineCap: .round))
-                // lÃ­nea principal con degradado
+                // línea principal con degradado
                 guide
                     .stroke(
                         LinearGradient(
@@ -640,9 +640,9 @@ struct AimView: View {
         }
     }
 
-    /// Con restauraciÃ³n forzada pendiente no se permite cambiar de Aim. Con
-    /// sesiÃ³n ACTIVA solo se desbloquea si aÃºn no hay Aim (adiciÃ³n pura al
-    /// 40% sobre un Holo activado en frÃ­o). En PREPARADO sÃ­: el motor
+    /// Con restauración forzada pendiente no se permite cambiar de Aim. Con
+    /// sesión ACTIVA solo se desbloquea si aún no hay Aim (adición pura al
+    /// 40% sobre un Holo activado en frío). En PREPARADO sí: el motor
     /// invalida el paquete y re-prepara solo.
     private var optionLocked: Bool {
         if state.forceDeactivateAvailable { return true }
@@ -652,8 +652,8 @@ struct AimView: View {
 
     private var lockReason: String {
         state.forceDeactivateAvailable
-            ? "Primero fuerza la desactivaciÃ³n en Aim."
-            : "Parches activos: desactiva en Aim para cambiar la selecciÃ³n."
+            ? "Primero fuerza la desactivación en Aim."
+            : "Parches activos: desactiva en Aim para cambiar la selección."
     }
 
     private var caption: some View {
@@ -688,7 +688,7 @@ struct AimView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AimEnterprise.teal)
                         .padding(.top, 1)
-                    Text(L10n.t("Vista previa de demostraciÃ³n. Cuando la cuenta de Free Fire estÃ© configurada en el Estudio, toca el chip DEMO Â· OUTFIT para vincular tu cuenta real.", state.language))
+                    Text(L10n.t("Vista previa de demostración. Cuando la cuenta de Free Fire esté configurada en el Estudio, toca el chip DEMO · OUTFIT para vincular tu cuenta real.", state.language))
                         .font(Typography.caption)
                         .foregroundStyle(Tokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -703,9 +703,9 @@ struct AimView: View {
                         Text(L10n.t("ROPA EQUIPADA", state.language))
                             .font(.system(size: 9.5, weight: .heavy))
                             .kerning(0.8)
-                        Text("Â·")
+                        Text("·")
                             .foregroundStyle(Tokens.textTertiary)
-                        Text("\(model.clothes.count) Â· \(model.renderableCount) 3D")
+                        Text("\(model.clothes.count) · \(model.renderableCount) 3D")
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(Tokens.textSecondary)
                         Spacer(minLength: 0)
@@ -727,7 +727,7 @@ struct AimView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(Tokens.warning)
                             .padding(.top, 1)
-                        Text("\(model.clothes.count - model.renderableCount) Â· " + L10n.t("prendas sin malla 3D todavÃ­a. El catÃ¡logo sigue ampliÃ¡ndose.", state.language))
+                        Text("\(model.clothes.count - model.renderableCount) · " + L10n.t("prendas sin malla 3D todavía. El catálogo sigue ampliándose.", state.language))
                             .font(Typography.caption)
                             .foregroundStyle(Tokens.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -738,8 +738,8 @@ struct AimView: View {
     }
 }
 
-/// Fondo del estudio del preview 3D: neutro, con foco cenital y viÃ±eta, para
-/// que el personaje (outfit real) sea lo Ãºnico saturado del cuadro.
+/// Fondo del estudio del preview 3D: neutro, con foco cenital y viñeta, para
+/// que el personaje (outfit real) sea lo único saturado del cuadro.
 private struct AimStudioBackdrop: View {
     var body: some View {
         ZStack {

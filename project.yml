@@ -1,4 +1,4 @@
-﻿name: OyeSiri
+name: OyeSiri
 
 options:
   bundleIdPrefix: com.oyesiri
@@ -38,7 +38,7 @@ settings:
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "JARVIS necesita acceso a tus fotos para previsualizar fondos."
-    INFOPLIST_KEY_NSMicrophoneUsageDescription: "JARVIS usa el micrÃ³fono para reconocer los comandos de voz activar y desactivar."
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: "JARVIS usa el micrófono para reconocer los comandos de voz activar y desactivar."
     INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "JARVIS reconoce en el dispositivo los comandos activar y desactivar."
     INFOPLIST_KEY_UIFileSharingEnabled: "YES"
     INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
@@ -53,12 +53,12 @@ targets:
     sources:
       - path: Sources
         excludes:
-          # La build pÃºblica NO incluye la cadena kernel (solo la build privada
-          # con project-kernel.yml). Skins SÃ se incluye desde la 0.10.0.
+          # La build pública NO incluye la cadena kernel (solo la build privada
+          # con project-kernel.yml). Skins SÍ se incluye desde la 0.10.0.
           - "Engine/Kernel/**"
       - path: Resources
         excludes:
-          # 0.4.7: el personaje del preview y las imÃ¡genes de las tarjetas Holo
+          # 0.4.7: el personaje del preview y las imágenes de las tarjetas Holo
           # vuelven a incluirse (el usuario quiere el aspecto de antes). Se
           # excluyen solo los recursos pesados que no usa el runtime.
           - "Character/Textures/**"

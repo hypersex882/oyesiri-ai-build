@@ -32,7 +32,7 @@ struct StatsView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Tokens.bg)
-        .navigationTitle("Estadísticas")
+        .navigationTitle("Estado")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .refreshable { await load() }
@@ -69,8 +69,8 @@ struct StatsView: View {
 
     private var header: some View {
         ScreenHeader(
-            eyebrow: "PERFIL",
-            title: "Estadísticas",
+            eyebrow: "FREE FIRE",
+            title: "Estado",
             subtitle: "Rendimiento y datos reales de tu cuenta."
         ) {
             Button {

@@ -37,12 +37,14 @@ struct AppShell: View {
         switch state.selectedTab {
         case .aim:
             AimView()
+        case .estado:
+            StatsView()
+        case .skins:
+            SkinsView()
         case .funciones:
             // Las pantallas internas de Funciones se muestran como capa, sin
             // NavigationStack (no hay gesto de arrastre posible).
             FuncionesHubView()
-        case .skins:
-            SkinsView()
         case .cofing:
             ConfigView()
         }

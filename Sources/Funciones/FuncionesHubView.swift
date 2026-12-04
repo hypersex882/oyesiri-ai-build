@@ -5,7 +5,6 @@ enum FuncionesRoute: String, Identifiable, Hashable {
     case dispositivo
     case diagnostico
     case limpiador
-    case estadisticas
     case probador
 
     var id: String { rawValue }
@@ -15,7 +14,6 @@ enum FuncionesRoute: String, Identifiable, Hashable {
         case .dispositivo: return "Dispositivo"
         case .diagnostico: return "Diagnóstico"
         case .limpiador: return "Limpiador"
-        case .estadisticas: return "Estadísticas"
         case .probador: return "Probador"
         }
     }
@@ -80,7 +78,6 @@ struct FuncionesHubView: View {
         case .dispositivo: DispositivoView()
         case .diagnostico: DiagnosticoView()
         case .limpiador: LimpiadorView()
-        case .estadisticas: StatsView()
         case .probador: TryOnView()
         }
     }
@@ -190,13 +187,6 @@ struct FuncionesHubView: View {
                 title: "Diagnóstico",
                 subtitle: "Acceso, journal y reparación",
                 tint: Tokens.warning
-            )
-            tileButton(
-                route: .estadisticas,
-                icon: "chart.bar.xaxis",
-                title: "Estadísticas",
-                subtitle: "Nivel, rangos, clan y más",
-                tint: Tokens.accentHi
             )
             tileButton(
                 route: .probador,

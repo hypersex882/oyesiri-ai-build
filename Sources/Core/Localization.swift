@@ -113,6 +113,7 @@ enum L10n {
         "QUITAR HOLO": "REMOVE HOLO",
         "LISTO": "DONE",
         "Añade un holograma al Aim": "Add a hologram to your Aim",
+        "Toca para cambiar de holo": "Tap to change the holo",
         "Elige el arte holográfico y el servidor. Se prepara al elegir.": "Pick the holographic art and the server. It prepares when you choose.",
         "ACTIVAR AIM": "ACTIVATE AIM",
         "AIM ACTIVO": "AIM ACTIVE",

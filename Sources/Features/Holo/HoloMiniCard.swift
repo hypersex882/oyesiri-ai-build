@@ -1,14 +1,16 @@
 import SwiftUI
+import UIKit
 
-/// Mini-tarjeta de Holo dentro de la pantalla Aim (0.10.18).
+/// Mini-tarjeta de Holo dentro de la pantalla Aim (0.10.19).
 ///
-/// Es solo un **selector**: por defecto muestra `SIN HOLO` y al tocarla abre la
-/// hoja con la misma configuración de Holo (arte con su foto, servidor y
-/// ajustes). No incluye botón de activación: el Holo se activa con el flujo
-/// normal de la app (ATAJOS/voz, «Abrir Free Fire» o el botón AIM · 40 %).
+/// Es un **ciclo directo**: cada toque cambia de holograma mostrando su foto
+/// completa (sin recortes), sin abrir ninguna configuración.
+/// Secuencia: `SIN HOLO → HOLO VERDE → FUEGO → CALAVERA → SANGRE → HALOWEN → SIN HOLO`.
+/// No incluye botón de activación: el Holo se activa con el flujo normal de la
+/// app (ATAJOS/voz, «Abrir Free Fire» o el botón AIM · 40 %).
 struct HoloMiniCard: View {
     @EnvironmentObject private var state: AppState
-    @State private var showPicker = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func t(_ key: String) -> String {
         L10n.t(key, state.language)
@@ -34,10 +36,10 @@ struct HoloMiniCard: View {
 
     var body: some View {
         Button {
-            showPicker = true
+            cycleHolo()
         } label: {
-            HStack(spacing: 10) {
-                thumbnail
+            HStack(spacing: 12) {
+                artwork
                 VStack(alignment: .leading, spacing: 3) {
                     titleRow
                     Text(subtitle)
@@ -47,68 +49,65 @@ struct HoloMiniCard: View {
                         .minimumScaleFactor(0.85)
                 }
                 Spacer(minLength: 6)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Tokens.textTertiary)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(state.holoEnabled ? Tokens.accentHi : Tokens.textTertiary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .frame(minHeight: 64)
+            .frame(minHeight: 78)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(cardBorder)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(state.holoEnabled
-            ? "Holo \(state.selectedHoloArt.title). Toca para cambiarlo"
-            : "Sin holo. Toca para elegir un holograma")
-        .sheet(isPresented: $showPicker) {
-            HoloPickerSheet()
-                .environmentObject(state)
-        }
+        .disabled(locked)
+        .opacity(locked ? 0.7 : 1)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityHint(t("Toca para cambiar de holo"))
     }
 
-    // MARK: - Contenido
+    // MARK: - Arte (foto completa, sin recortes)
 
-    private var thumbnail: some View {
+    private var artwork: some View {
         ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Tokens.bgElevated)
+                .frame(width: 104, height: 58)
+
             if state.holoEnabled {
                 HoloArtImage(asset: state.selectedHoloArt.asset)
-                    .scaledToFill()
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(state.selectedHoloArt.accent.opacity(0.55), lineWidth: 1)
-                    )
+                    .scaledToFit()
+                    .frame(width: 100, height: 54)
             } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Tokens.bgElevated)
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Tokens.textTertiary)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(
-                                Tokens.textTertiary.opacity(0.45),
-                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])
-                            )
-                    )
+                Image(systemName: "sparkles")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Tokens.textTertiary)
             }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    state.holoEnabled
+                        ? state.selectedHoloArt.accent.opacity(0.55)
+                        : Tokens.textTertiary.opacity(0.45),
+                    style: StrokeStyle(
+                        lineWidth: 1,
+                        dash: state.holoEnabled ? [] : [4, 3]
+                    )
+                )
+        )
+        .overlay(alignment: .topTrailing) {
             if locked {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(Tokens.warning)
                     .padding(3)
                     .background(Tokens.bgElevated, in: Circle())
-                    .offset(x: 15, y: 15)
+                    .padding(3)
             }
         }
-        .frame(width: 44, height: 44)
     }
 
     private var titleRow: some View {
@@ -122,12 +121,13 @@ struct HoloMiniCard: View {
             if let status = statusPill {
                 status
             }
+            Spacer(minLength: 0)
         }
     }
 
     private var subtitle: String {
         if !state.holoEnabled {
-            return t("Añade un holograma al Aim")
+            return t("Toca para cambiar de holo")
         }
         if locked {
             return lockText
@@ -137,6 +137,13 @@ struct HoloMiniCard: View {
 
     private func formatted(_ value: Double) -> String {
         String(format: "%.1f", value)
+    }
+
+    private var accessibilityText: String {
+        if state.holoEnabled {
+            return "Holo \(state.selectedHoloArt.title). Toca para cambiar al siguiente"
+        }
+        return "Sin holo. Toca para poner un holograma"
     }
 
     private var statusPill: AnyView? {
@@ -172,6 +179,44 @@ struct HoloMiniCard: View {
                 .background(tint.opacity(0.12), in: Capsule())
                 .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 0.8))
         )
+    }
+
+    // MARK: - Acción: ciclo directo de hologramas
+
+    private func cycleHolo() {
+        guard !locked else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+        if !reduceMotion {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                advanceHolo()
+            }
+        } else {
+            advanceHolo()
+        }
+        schedulePrepare()
+    }
+
+    private func advanceHolo() {
+        guard state.holoEnabled,
+              let index = HoloArt.allCases.firstIndex(of: state.selectedHoloArt) else {
+            // Sin holo → primer arte.
+            state.holoEnabled = true
+            state.selectedHoloArt = .verde
+            return
+        }
+        let next = index + 1
+        if next < HoloArt.allCases.count {
+            state.selectedHoloArt = HoloArt.allCases[next]
+        } else {
+            // Después del último arte → sin holo.
+            state.holoEnabled = false
+        }
+    }
+
+    private func schedulePrepare() {
+        guard !state.isDemoSession, state.remoteSession != nil else { return }
+        state.scheduleActivationPrepare()
     }
 
     // MARK: - Estilo

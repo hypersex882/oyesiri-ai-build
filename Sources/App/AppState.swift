@@ -143,6 +143,9 @@ final class AppState: ObservableObject {
     private var activatedAt: Date?
     private var backgroundedAt: Date?
     private var autoRestoreInFlight = false
+    /// Reintento automatico de restauracion al volver a primer plano: si un
+    /// DESACTIVAR fallo a medias, se reintenta forzado (max. 1/minuto).
+    private var lastDeactivateResumeAt: Date?
     /// Inicio del último comando ACTIVAR/DESACTIVAR (Atajo/Back Tap/voz) para
     /// medir la latencia real en el log sin instrumentar cada llamada.
     private var externalCommandStartedAt: Date?
@@ -1503,6 +1506,16 @@ final class AppState: ObservableObject {
         case incompatible
     }
 
+    /// Relacion entre la sesion `active` y la seleccion actual (activacion
+    /// incremental al 40%): solo se permite adicion pura (Aim sobre Holo en
+    /// frio, o Holo sobre Aim); cualquier cambio de lo ya escrito exige
+    /// DESACTIVAR.
+    ///
+    /// 0.10.16: Arte/Juego se comparan con las 3 primeras partes de la clave;
+    /// velocidad/intensidad solo se exigen iguales cuando el Aim ya esta
+    /// escrito (cambiar el tuning exige desactivar). Asi una clave antigua, o
+    /// un ajuste distinto del Holo, ya no bloquea "anadir Aim al 40%" sobre un
+    /// Holo activado en frio (era el motivo de que AIM · 40% no hiciera nada).
     private func selectionDelta(fromActive activeKey: String, to candidateKey: String) -> SelectionDelta {
         let a = activeKey.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         let c = candidateKey.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
@@ -1511,21 +1524,19 @@ final class AppState: ObservableObject {
         guard a[2] == c[2] else { return .incompatible }
         let activeAim = a[0]
         let candidateAim = c[0]
-        let activeHoloToken = a[1]
-        let candidateHoloToken = c[1]
-        let activeHasHolo = activeHoloToken != "none"
-        let candidateHasHolo = candidateHoloToken != "none"
+        let activeHasHolo = a[1] != "none"
+        let candidateHasHolo = c[1] != "none"
         if activeHasHolo && candidateHasHolo {
-            guard activeHoloToken == candidateHoloToken else { return .incompatible }
-            let activeSpeed = a.count > 3 ? a[3] : nil
-            let candidateSpeed = c.count > 3 ? c[3] : nil
-            let activeIntensity = a.count > 4 ? a[4] : nil
-            let candidateIntensity = c.count > 4 ? c[4] : nil
-            guard activeSpeed == candidateSpeed, activeIntensity == candidateIntensity else {
-                return .incompatible
+            guard a[1] == c[1] else { return .incompatible }
+            if activeAim == candidateAim {
+                // Misma configuracion: reaplicar solo si el tuning coincide.
+                guard tuningPartsEqual(a, c) else { return .incompatible }
+                return .none
             }
-            if activeAim == candidateAim { return .none }
             if activeAim == AimType.none.rawValue, candidateAim != AimType.none.rawValue {
+                // Anadir Aim sobre el Holo ya aplicado: el tuning no puede
+                // cambiar en el mismo gesto (si cambio, exige DESACTIVAR).
+                guard tuningPartsEqual(a, c) else { return .incompatible }
                 return .addAim
             }
             return .incompatible
@@ -1542,6 +1553,18 @@ final class AppState: ObservableObject {
             return .addAim
         }
         return .incompatible
+    }
+
+    /// Velocidad/intensidad del Holo iguales, o ausentes en ambas claves
+    /// (sobrescrituras anteriores a 0.10.5). Solo se usa cuando ambos
+    /// componentes ya estan activos.
+    private func tuningPartsEqual(_ a: [String], _ c: [String]) -> Bool {
+        // Clave antigua (anterior a 0.10.5, sin velocidad/intensidad):
+        // compatible con la actual para no bloquear la adicion del Aim.
+        guard a.count > 3, c.count > 3 else { return true }
+        guard a[3] == c[3] else { return false }
+        if a.count > 4, c.count > 4, a[4] != c[4] { return false }
+        return true
     }
 
     /// `true` cuando la sesión activa no lleva Aim: el selector de Aim se
@@ -2489,6 +2512,7 @@ final class AppState: ObservableObject {
                 }.value
                 self.activationState = .active
                 self.activeConfigKey = self.preparedConfigKey ?? expectedInner
+                self.forceDeactivateAvailable = false
                 self.pendingComponentActivate = nil
                 self.autoActivateAfterPrepare = false
                 self.autoAppendAfterPrepare = false
@@ -2585,6 +2609,7 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.reapplyActive(packages: packages)
                 }.value
                 self.activationState = .active
+                self.forceDeactivateAvailable = false
                 let ms = Int(Date().timeIntervalSince(started) * 1000)
                 self.appendLog("Reaplicado en \(ms) ms · \(packages.count) paquete(s) reescritos", kind: .success)
                 if let external = self.externalCommandStartedAt {
@@ -2647,6 +2672,7 @@ final class AppState: ObservableObject {
                 self.stagedIncrementalPackages = []
                 self.stagedConfigKey = nil
                 self.activationState = .active
+                self.forceDeactivateAvailable = false
                 self.aimSync = .applied
                 self.holoSync = self.holoEnabled ? .applied : .idle
                 self.persistPreparedPackages(full)
@@ -2783,6 +2809,12 @@ final class AppState: ObservableObject {
                 if !activationState.isBusy, activationState != .active {
                     activationState = .active
                 }
+                // 0.10.16: al recuperar la sesion por el journal (sobre
+                // cifrado ausente o app actualizada) puede faltar la clave de
+                // lo escrito; sin ella el selector de Aim se bloqueaba.
+                if activeConfigKey == nil, let prepared = preparedConfigKey {
+                    activeConfigKey = prepared
+                }
             } else if !activationState.isBusy, !activationState.isReady {
                 activationState = .failed(
                     engine.lastRecoveryReport
@@ -2881,15 +2913,20 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// DESACTIVAR: restaura los originales y borra backups/journal.
+    /// DESACTIVAR: restaura los originales (Aim y Holo) y borra backups/journal.
     ///
-    /// Fail-closed: si algÃºn archivo del juego cambiÃ³ despuÃ©s de aplicar el
-    /// parche, `restore()` lanza `restoreTargetsChanged` y NO toca nada. En ese
-    /// caso se ofrece `forceDeactivatePatches()` (pierde esos cambios externos).
-    func deactivatePatches() {
+    /// Fail-closed: si algun archivo del juego cambio despues de aplicar el
+    /// parche, `restore()` lanza `restoreTargetsChanged` y NO toca nada. En el
+    /// boton se ofrece entonces «Forzar desactivacion» (pierde esos cambios).
+    ///
+    /// `forceIfNeeded` lo usan los Atajos/Siri/voz: si la restauracion normal
+    /// falla, se reintenta en modo forzado automaticamente para que al pulsar
+    /// DESACTIVAR con el atajo los originales de Aim y Holo queden SIEMPRE
+    /// restaurados (es lo que el usuario espera del atajo en el lobby).
+    func deactivatePatches(forceIfNeeded: Bool = false) {
         guard !activationState.isBusy else { return }
         if activationState == .inactive { return }
-        // Estado FAILED de una preparación (sin journal): no hay nada que
+        // Estado FAILED de una preparacion (sin journal): no hay nada que
         // restaurar. Evita lanzar un restore sobre un journal inexistente.
         if !SandboxPatchEngine.shared.hasJournal {
             clearTransientPatchWork()
@@ -2904,7 +2941,7 @@ final class AppState: ObservableObject {
         }
 
         if activationState.isReady {
-            // Solo habÃ­a preparaciÃ³n (sin escribir): se descarta.
+            // Solo habia preparacion (sin escribir): se descarta.
             discardPreparation()
             return
         }
@@ -2920,9 +2957,32 @@ final class AppState: ObservableObject {
                     try SandboxPatchEngine.shared.restore()
                 }.value
                 let restoreMs = Int(Date().timeIntervalSince(restoreStarted) * 1000)
-                self.appendLog("Restauración aplicada en \(restoreMs) ms", kind: .info)
+                self.appendLog("Restauracion aplicada en \(restoreMs) ms", kind: .info)
                 self.applyDeactivateSuccess()
             } catch {
+                // Atajos/Siri/voz: el usuario ordeno DESACTIVAR y espera los
+                // originales de Aim y Holo. Si el juego toco los archivos
+                // parcheados, se reintenta forzado sin pedir confirmacion.
+                if forceIfNeeded, SandboxPatchEngine.shared.hasJournal {
+                    let reason = (error as? LocalizedError)?.errorDescription ?? "error de restauracion"
+                    self.appendLog(
+                        "Atajo: restauracion normal bloqueada (\(reason)) · reintentando forzada para restaurar Aim y Holo",
+                        kind: .warning
+                    )
+                    let forcedStarted = Date()
+                    do {
+                        try await Task.detached(priority: .userInitiated) {
+                            try SandboxPatchEngine.shared.restore(allowChangedTargets: true)
+                        }.value
+                        let forcedMs = Int(Date().timeIntervalSince(forcedStarted) * 1000)
+                        self.appendLog("Restauracion forzada del atajo aplicada en \(forcedMs) ms", kind: .warning)
+                        self.applyDeactivateSuccess(forced: true)
+                        return
+                    } catch {
+                        self.handleDeactivateFailure(error)
+                        return
+                    }
+                }
                 self.handleDeactivateFailure(error)
             }
         }
@@ -2951,7 +3011,7 @@ final class AppState: ObservableObject {
                 let restoreMs = Int(Date().timeIntervalSince(restoreStarted) * 1000)
                 self.appendLog("Restauración forzada: se descartaron cambios del juego en los archivos parcheados", kind: .warning)
                 self.appendLog("Restauración forzada aplicada en \(restoreMs) ms", kind: .info)
-                self.applyDeactivateSuccess()
+                self.applyDeactivateSuccess(forced: true)
             } catch {
                 self.handleDeactivateFailure(error)
             }
@@ -2975,12 +3035,28 @@ final class AppState: ObservableObject {
         autoActivateAfterPrepare = false
     }
 
-    private func applyDeactivateSuccess() {
+    /// Camino de exito comun de DESACTIVAR / restauracion forzada.
+    private func applyDeactivateSuccess(forced: Bool = false) {
+        // Resumen honesto de lo restaurado: se lee la clave de lo ESCRITO
+        // antes de limpiar el estado.
+        var restoredComponents: [String] = []
+        if let written = activeConfigKey {
+            let parts = written.split(separator: "|", omittingEmptySubsequences: false)
+            if let first = parts.first, String(first) != AimType.none.rawValue {
+                restoredComponents.append("Aim")
+            }
+            if parts.count >= 2, parts[1] != "none" {
+                let token = String(parts[1])
+                let art = HoloArt.allCases.first { $0.remoteToken == token }?.title ?? token
+                restoredComponents.append("Holo \(art)")
+            }
+        }
         clearTransientPatchWork()
         PreparedPackageStore.clear()
         activatedAt = nil
         backgroundedAt = nil
         autoRestoreInFlight = false
+        lastDeactivateResumeAt = nil
         preparedPackages = []
         preparedConfigKey = nil
         activeConfigKey = nil
@@ -2994,13 +3070,18 @@ final class AppState: ObservableObject {
                 kind: .success
             )
         }
-        appendLog("Original restaurado y verificado", kind: .success)
+        let scope = restoredComponents.isEmpty ? "juego original" : restoredComponents.joined(separator: " + ")
+        appendLog("Original restaurado y verificado: \(scope)", kind: .success)
         if let started = externalCommandStartedAt {
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             appendLog("Desactivación completada en \(ms) ms", kind: .info)
             externalCommandStartedAt = nil
         }
-        showToast("Desactivado Â· juego original", style: .info)
+        if forced {
+            showToast("Desactivado · originales de Aim y Holo restaurados (forzado)", style: .info)
+        } else {
+            showToast("Desactivado · juego original", style: .info)
+        }
     }
 
     /// Mensaje claro para destinos cambiados; el resto de errores, tal cual.
@@ -3379,21 +3460,34 @@ final class AppState: ObservableObject {
         ) { [weak self] _ in
             self?.resumeKillSwitchHeartbeatIfNeeded()
             self?.refreshLicenseLockout()
+            self?.resumeInterruptedRestoreIfNeeded()
             self?.maybeAutoRestoreAfterReturn()
         })
     }
 
-    /// Restauración automática al volver a JARVIS.
+    /// Restauracion automatica al volver a JARVIS.
     ///
-    /// No existe API para saber si el jugador está en el lobby; el proxy seguro
-    /// es "el usuario volvió a JARVIS tras haber estado fuera con parches
+    /// No existe API para saber si el jugador esta en el lobby; el proxy seguro
+    /// es "el usuario volvio a JARVIS tras haber estado fuera con parches
     /// activos". Se exige un margen desde ACTIVAR (45 s) y algo de tiempo en
     /// segundo plano (3 s) para no restaurar si solo vino a mirar.
+    ///
+    /// 0.10.16 (ritual Holo en frio -> Aim al 40%): si la sesion activa es SOLO
+    /// Holo, el usuario esta a mitad del ritual y vuelve a JARVIS al 40% para
+    /// anadir el Aim. Restaurar aqui le dejaba el Aim bloqueado y le quitaba el
+    /// Holo antes de tiempo; por eso no se hace: la desactivacion del lobby la
+    /// ordena el atajo DESACTIVAR (que siempre restaura ambos originales).
     private func maybeAutoRestoreAfterReturn() {
         guard autoRestoreOnReturn,
               activationState == .active,
               !autoRestoreInFlight,
               !isDemoSession else { return }
+        // Holo activo sin Aim (o con una adicion pendiente) = ritual a medias.
+        guard !(activeIncludesHolo && !activeIncludesAim) else {
+            appendLog("Ritual en curso (solo Holo): no se restaura al volver; anade el Aim al 40% o desactiva en el lobby", kind: .info)
+            return
+        }
+        guard !needsIncrementalPrepareForCurrentSelection else { return }
         guard let activatedAt else { return }
         guard Date().timeIntervalSince(activatedAt) >= 45 else { return }
         if let backgroundedAt,
@@ -3402,7 +3496,26 @@ final class AppState: ObservableObject {
         }
         autoRestoreInFlight = true
         appendLog("Volviste a JARVIS: restaurando originales del lobby…", kind: .info)
-        deactivatePatches()
+        // Forzado si el juego toco los archivos: al volver al lobby deben
+        // quedar los originales de Aim y Holo, no un componente a medias.
+        deactivatePatches(forceIfNeeded: true)
+    }
+
+    /// Si un DESACTIVAR fallo (journal vivo) y el usuario vuelve a JARVIS, se
+    /// reintenta la restauracion forzada: asi no queda un componente restaurado
+    /// y el otro parcheado. Se limita a un intento por minuto para no repetir
+    /// en bucle si el fallo es permanente.
+    private func resumeInterruptedRestoreIfNeeded() {
+        guard activationState.isFailed,
+              SandboxPatchEngine.shared.hasJournal,
+              !activationState.isBusy else { return }
+        if let last = lastDeactivateResumeAt,
+           Date().timeIntervalSince(last) < 60 {
+            return
+        }
+        lastDeactivateResumeAt = Date()
+        appendLog("Motor: reintentando restaurar los originales pendientes (Aim y Holo)…", kind: .info)
+        deactivatePatches(forceIfNeeded: true)
     }
 
     /// Arranca el heartbeat si hay sesiÃ³n vÃ¡lida, la app no estÃ¡ en demo y no
@@ -3484,9 +3597,11 @@ final class AppState: ObservableObject {
             showToast("Voz: activar", style: .info)
             activatePatches()
         case .deactivate:
-            appendLog("Voz: desactivar (segundo plano)", kind: .info)
+            appendLog("Atajo/Voz: desactivar (segundo plano)", kind: .info)
             showToast("Voz: desactivar", style: .info)
-            deactivatePatches()
+            // El atajo DEBE dejar los originales de Aim y Holo: si el juego
+            // toco los archivos parcheados se reintenta forzado automatico.
+            deactivatePatches(forceIfNeeded: true)
         case .activateThenOpen:
             // Fase A: con Free Fire cerrado, activar PRIMERO (el Holo se lee
             // al arrancar el juego) y abrir en cuanto termine.

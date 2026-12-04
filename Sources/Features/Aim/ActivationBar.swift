@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Barra de activación: botón AIM · 40% (un toque), DESACTIVAR y micrófono.
-/// El Holo se activa con su propio botón en la pantalla Holo.
+/// El Holo se elige y se activa desde su mini-tarjeta en la pantalla Aim.
 struct ActivationBar: View {
     @EnvironmentObject private var state: AppState
 
@@ -289,7 +289,7 @@ struct ActivationBar: View {
         .disabled(blocked)
         .opacity(blocked ? 0.55 : 1)
         .accessibilityLabel(t(titleKey))
-        .accessibilityHint("Activa o añade solo el Aim; el Holo se activa en su pantalla")
+        .accessibilityHint("Activa o añade solo el Aim; el Holo se activa desde su mini-tarjeta en Aim")
     }
 
     private var deactivateButton: some View {

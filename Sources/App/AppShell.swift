@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Shell principal: una NavigationStack por pestaña, tab bar flotante,
-/// toast global y presentación de hojas.
+/// Shell principal: contenido por pestaña, tab bar flotante, toast global y
+/// presentación de hojas. No hay `NavigationStack`: la navegación es propia
+/// (decisión tomada en 0.10.9 para evitar conflictos de gestos).
 struct AppShell: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -36,8 +37,6 @@ struct AppShell: View {
         switch state.selectedTab {
         case .aim:
             AimView()
-        case .holoArm:
-            HoloArmView()
         case .funciones:
             // Las pantallas internas de Funciones se muestran como capa, sin
             // NavigationStack (no hay gesto de arrastre posible).

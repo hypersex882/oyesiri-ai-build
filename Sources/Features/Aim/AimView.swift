@@ -140,15 +140,20 @@ struct AimView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 0.8.6: cuadro del preview más largo (formato retrato) y contenido
-            // desplazable, para que el personaje se vea completo y con presencia.
-            let previewHeight = max(360, geo.size.height * 0.60)
+            // 0.10.17: el preview deja aire para el rail de zonas y para la
+            // mini-tarjeta de Holo; el personaje se sigue viendo completo.
+            let previewHeight = max(340, geo.size.height * 0.52)
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     header
                     deviceStatus
                     previewCard
                         .frame(height: previewHeight)
+                    zoneRail
+                    HStack(alignment: .center, spacing: 10) {
+                        HoloMiniCard()
+                        assistiveShortcutButton
+                    }
                     ActivationBar()
                     caption
                 }
@@ -214,10 +219,10 @@ struct AimView: View {
 
     private var header: some View {
         ScreenHeader(
-            eyebrow: "AIM · ENTERPRISE",
+            eyebrow: "AIM · PRECISION",
             title: "Aim",
             subtitle: "Ajusta la zona de apuntado y comprueba el estado del motor.",
-            tint: AimEnterprise.green
+            tint: Tokens.accentHi
         ) {
             livePill
         }
@@ -260,26 +265,14 @@ struct AimView: View {
     private var previewCard: some View {
         GeometryReader { geometry in
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Tokens.bgElevated.opacity(0.62))
-
-                RadialGradient(
-                    colors: [
-                        AimEnterprise.green.opacity(0.20),
-                        Tokens.accent.opacity(0.08),
-                        Color.clear
-                    ],
-                    center: .bottom,
-                    startRadius: 20,
-                    endRadius: max(240, geometry.size.height * 0.75)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                AimStudioBackdrop()
 
                 AimPreview3DView(
                     aim: aim,
                     tracker: tracker,
                     characterURL: outfit.modelURL,
                     characterRevision: outfit.revision,
+                    animates: !reduceMotion,
                     onLoadFailure: { error in
                         // 0.8.2: diagnóstico del GLB en el servidor + aviso al usuario.
                         let name = outfit.modelURL?.lastPathComponent ?? "sin-url"
@@ -303,13 +296,19 @@ struct AimView: View {
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(AimEnterprise.borderGradient, lineWidth: 1.2)
+                    .strokeBorder(Tokens.stroke, lineWidth: 1)
             )
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Tokens.heroBorderGradient, lineWidth: 1.4)
+                    .opacity(0.75)
+            }
             .overlay(alignment: .bottomLeading) {
                 outfitChip
                     .padding(12)
             }
-            .shadow(color: AimEnterprise.green.opacity(0.18), radius: 26, x: 0, y: 16)
+            .shadow(color: Color.black.opacity(0.45), radius: 30, x: 0, y: 18)
+            .shadow(color: Tokens.accent.opacity(0.10), radius: 24, x: 0, y: 10)
         }
     }
 
@@ -403,10 +402,16 @@ struct AimView: View {
     }
 
     private var badges: some View {
-        HStack {
-            badge("3D LIVE", icon: "cube", tint: AimEnterprise.greenHi)
-            Spacer()
-            badge("ENTERPRISE", icon: "building.2.fill", tint: AimEnterprise.green)
+        HStack(spacing: 6) {
+            badge("3D LIVE", icon: "cube", tint: Tokens.accentHi)
+            Spacer(minLength: 8)
+            badge(
+                aim == .none
+                    ? L10n.t("SIN AIM", state.language)
+                    : L10n.t(aim.title, state.language).uppercased(),
+                icon: aim == .none ? "nosign" : "scope",
+                tint: aim == .none ? Tokens.textTertiary : Tokens.success
+            )
         }
     }
 
@@ -427,21 +432,93 @@ struct AimView: View {
 
     // MARK: - Checks dentro del preview
 
+    /// 0.10.17: dentro del 3D solo vive la zona seleccionada (etiqueta + línea).
+    /// Las demás zonas se eligen desde el rail de abajo, no encima del cuerpo.
     private func zoneOverlay(in size: CGSize) -> some View {
         ZStack {
-            ForEach(AimType.allCases.filter { $0 != .none }) { option in
-                connectorLine(for: option, in: size)
-            }
-            ForEach(AimType.allCases) { option in
-                zonePill(option)
+            if aim != .none {
+                connectorLine(for: aim, in: size)
+                selectedZoneBadge(for: aim)
                     .position(
-                        x: size.width * option.checkAnchor.x,
-                        y: size.height * option.checkAnchor.y
+                        x: size.width * aim.checkAnchor.x,
+                        y: size.height * aim.checkAnchor.y
                     )
             }
-            assistiveShortcutButton
-                .position(x: size.width * 0.78, y: size.height * 0.92)
         }
+    }
+
+    private func selectedZoneBadge(for option: AimType) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                aim = .none
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "scope")
+                    .font(.system(size: 9, weight: .bold))
+                Text(L10n.t(option.title, state.language).uppercased())
+                    .font(.system(size: 9.5, weight: .heavy))
+                    .kerning(0.8)
+            }
+            .foregroundStyle(Tokens.textPrimary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Tokens.bgElevated.opacity(0.80), in: Capsule())
+            .overlay(Capsule().strokeBorder(Tokens.accent.opacity(0.55), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(optionLocked)
+        .opacity(optionLocked ? 0.55 : 1)
+        .accessibilityLabel("Quitar AIM \(option.title)")
+    }
+
+    // MARK: - Rail de zonas (debajo del preview)
+
+    private var zoneRail: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(AimType.allCases) { option in
+                    zoneChip(option)
+                }
+            }
+            .padding(.horizontal, 1)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func zoneChip(_ option: AimType) -> some View {
+        let selected = option == aim
+        return Button {
+            guard !optionLocked else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                aim = option
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: option == .none ? "nosign" : "scope")
+                    .font(.system(size: 11, weight: .bold))
+                Text(option == .none ? L10n.t("SIN AIM", state.language) : L10n.t(option.title, state.language))
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(selected ? Tokens.accentSoft : Tokens.surface, in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(
+                    selected ? Tokens.accent.opacity(0.60) : Tokens.stroke,
+                    lineWidth: 1
+                )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(optionLocked)
+        .opacity(optionLocked ? 0.5 : 1)
+        .accessibilityLabel(L10n.t(option == .none ? "SIN AIM" : option.title, state.language))
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
     }
 
     private var assistiveShortcutButton: some View {
@@ -450,42 +527,28 @@ struct AimView: View {
             showAssistiveGuide = true
         } label: {
             VStack(spacing: 2) {
-                ShortcutsGlyph(size: 24)
+                ShortcutsGlyph(size: 22)
                 Text("ATAJOS")
-                    .font(.system(size: 5.8, weight: .heavy))
+                    .font(.system(size: 8, weight: .heavy))
                     .kerning(0.5)
                     .foregroundStyle(Tokens.textSecondary)
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
+            .frame(width: 54, height: 54)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Tokens.surface.opacity(0.94))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Tokens.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(AimEnterprise.green.opacity(0.55), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Tokens.stroke, lineWidth: 1)
             )
-            .shadow(color: AimEnterprise.green.opacity(0.22), radius: 8, x: 0, y: 3)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Crear accesos de AssistiveTouch")
     }
 
-    /// Color de la guía según la zona (mismo lenguaje visual del Estudio).
-    private func guideColor(for option: AimType) -> Color {
-        switch option {
-        case .none: return Tokens.textTertiary
-        case .cabeza: return AimEnterprise.green
-        case .cuello: return AimEnterprise.teal
-        case .pecho: return Color(red: 0.95, green: 0.72, blue: 0.30)
-        case .drag: return AimEnterprise.greenHi
-        case .balasMagicas: return Color(red: 0.62, green: 0.82, blue: 1.0)
-        }
-    }
-
     private func connectorLine(for option: AimType, in size: CGSize) -> some View {
-        guard option != .none else { return AnyView(EmptyView().frame(width: 0, height: 0)) }
         let start = CGPoint(
             x: size.width * option.checkAnchor.x,
             y: size.height * option.checkAnchor.y
@@ -498,8 +561,7 @@ struct AimView: View {
         // levita y la mira se mueve con el drag).
         let projected = tracker.positions[option]
         let end = projected.map { CGPoint(x: $0.x, y: $0.y) } ?? fallbackTarget
-        let selected = option == aim
-        let tint = guideColor(for: option)
+        let tint = Tokens.accentHi
 
         // Curva suave con un arco ligero hacia un lado (aspecto de instrumento).
         let dx = end.x - start.x
@@ -507,7 +569,7 @@ struct AimView: View {
         let length = max(1.0, sqrt(dx * dx + dy * dy))
         let nx = -dy / length
         let ny = dx / length
-        let bow = min(34.0, length * 0.18) * (selected ? 1.0 : 0.7)
+        let bow = min(30.0, length * 0.16)
         let c1 = CGPoint(x: start.x + dx * 0.32 + nx * bow,
                          y: start.y + dy * 0.32 + ny * bow)
         let c2 = CGPoint(x: start.x + dx * 0.68 + nx * bow * 0.7,
@@ -517,101 +579,43 @@ struct AimView: View {
             path.move(to: start)
             path.addCurve(to: end, control1: c1, control2: c2)
         }
-        let opacity = selected ? 1.0 : 0.42
-        return AnyView(
-            ZStack {
-                // halo suave
-                guide
-                    .stroke(tint.opacity(0.12 * opacity), style: StrokeStyle(lineWidth: selected ? 6 : 4, lineCap: .round))
-                // línea principal con degradado
-                guide
-                    .stroke(
-                        LinearGradient(
-                            colors: [tint.opacity(0.85 * opacity), tint.opacity(0.22 * opacity)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        style: StrokeStyle(
-                            lineWidth: selected ? 1.6 : 1.0,
-                            lineCap: .round,
-                            dash: selected ? [] : [4, 4]
-                        )
-                    )
-                // marca de inicio
-                Circle()
-                    .fill(tint.opacity(0.55 * opacity))
-                    .frame(width: 5, height: 5)
-                    .position(start)
-                // punta: anillo + punto (estilo visor)
-                ZStack {
-                    Circle()
-                        .strokeBorder(tint.opacity(0.85 * opacity), lineWidth: selected ? 1.4 : 1.0)
-                        .frame(width: selected ? 15 : 11, height: selected ? 15 : 11)
-                    Circle()
-                        .fill(tint.opacity(0.95 * opacity))
-                        .frame(width: 4, height: 4)
-                }
-                .position(end)
-                // halo del punto final
-                Circle()
-                    .fill(tint.opacity(0.16 * opacity))
-                    .frame(width: selected ? 26 : 18, height: selected ? 26 : 18)
-                    .position(end)
-            }
-            .frame(width: size.width, height: size.height)
-            .allowsHitTesting(false)
-        )
-    }
-
-    private func zonePill(_ option: AimType) -> some View {
-        let selected = option == aim
-        return Button {
-            if reduceMotion {
-                aim = option
-            } else {
-                withAnimation(.easeOut(duration: 0.16)) { aim = option }
-            }
-            _ = option
-        } label: {
-            HStack(spacing: 6) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(selected ? AimEnterprise.green : Color.clear)
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(selected ? AimEnterprise.green : Tokens.textTertiary.opacity(0.6), lineWidth: 1.3)
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 7.5, weight: .black))
-                            .foregroundStyle(AimEnterprise.greenHi)
-                    }
-                }
-                .frame(width: 14, height: 14)
-                Text(L10n.t(option.title, state.language))
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(selected ? Tokens.textPrimary : Tokens.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(
-                (selected ? AimEnterprise.greenSoft : Tokens.bg.opacity(0.55)),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule().strokeBorder(
-                    selected ? AimEnterprise.green.opacity(0.55) : Tokens.stroke,
-                    lineWidth: 1
+        return ZStack {
+            // halo suave
+            guide
+                .stroke(tint.opacity(0.14), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            // línea principal con degradado
+            guide
+                .stroke(
+                    LinearGradient(
+                        colors: [tint.opacity(0.90), tint.opacity(0.30)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ),
+                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
                 )
-            )
-            .contentShape(Capsule())
+            // marca de inicio
+            Circle()
+                .fill(tint.opacity(0.55))
+                .frame(width: 5, height: 5)
+                .position(start)
+            // punta: anillo + punto (estilo visor)
+            ZStack {
+                Circle()
+                    .strokeBorder(tint.opacity(0.90), lineWidth: 1.4)
+                    .frame(width: 15, height: 15)
+                Circle()
+                    .fill(tint)
+                    .frame(width: 4, height: 4)
+            }
+            .position(end)
+            // halo del punto final
+            Circle()
+                .fill(tint.opacity(0.16))
+                .frame(width: 26, height: 26)
+                .position(end)
         }
-        .buttonStyle(.plain)
-        .frame(minHeight: 32)
-        .disabled(optionLocked)
-        .opacity(optionLocked ? 0.55 : 1)
-        .accessibilityLabel("AIM \(option.title)")
-        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
     }
 
     // MARK: - Pie
@@ -734,5 +738,40 @@ struct AimView: View {
                 }
             }
         }
+    }
+}
+
+/// Fondo del estudio del preview 3D: neutro, con foco cenital y viñeta, para
+/// que el personaje (outfit real) sea lo único saturado del cuadro.
+private struct AimStudioBackdrop: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.055, green: 0.050, blue: 0.070),
+                    Color(red: 0.020, green: 0.017, blue: 0.028)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            RadialGradient(
+                colors: [Color.white.opacity(0.075), Color.clear],
+                center: UnitPoint(x: 0.5, y: 0.42),
+                startRadius: 4,
+                endRadius: 230
+            )
+            RadialGradient(
+                colors: [Color.clear, Color.black.opacity(0.46)],
+                center: .center,
+                startRadius: 120,
+                endRadius: 430
+            )
+            LinearGradient(
+                colors: [Color.clear, Tokens.accent.opacity(0.05)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }

@@ -46,7 +46,7 @@ enum ActivationState: Equatable {
     var detailKey: String {
         switch self {
         case .inactive:
-            return "Juego original. HOLO se activa en su pantalla; AIM · 40% añade el Aim cuando quieras."
+            return "Juego original. HOLO se elige y se activa en su tarjeta de Aim; AIM · 40% añade el Aim cuando quieras."
         case .preparing:
             return "Generando el paquete en el servidor y respaldando originales. No se escribe nada en el juego."
         case .ready:

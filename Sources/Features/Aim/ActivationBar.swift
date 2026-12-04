@@ -1,15 +1,38 @@
 import SwiftUI
+import UIKit
 
-/// Barra de activación: botón AIM · 40% (un toque), DESACTIVAR y micrófono.
-/// El Holo se elige y se activa desde su mini-tarjeta en la pantalla Aim.
+/// Consola de activación: estado del motor, componentes preparados, progreso de
+/// las operaciones y acciones del ritual. 0.10.20: rediseño profesional del
+/// sistema de activado y del feedback al preparar la selección.
+///
+/// No cambia la semántica del motor: los botones llaman a las mismas acciones
+/// (`activateAimAt40`, `deactivatePatches`, `discardPreparation`, …).
 struct ActivationBar: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// A-3: confirmación destructiva para la desactivación forzada.
     @State private var confirmForceDeactivate = false
+    /// Momento en el que empezó la operación en curso (para el tiempo real).
+    @State private var busyStartedAt: Date?
 
     private func t(_ key: String) -> String {
         L10n.t(key, state.language)
+    }
+
+    // MARK: - Estado
+
+    private var isBusy: Bool {
+        state.activationState.isBusy
+    }
+
+    private var busyTitle: String {
+        switch state.activationState {
+        case .preparing: return t("PREPARANDO EL PAQUETE")
+        case .activating: return t("ACTIVANDO EN EL JUEGO")
+        case .deactivating: return t("RESTAURANDO ORIGINALES")
+        default: return t(state.activationState.titleKey)
+        }
     }
 
     private var stateColor: Color {
@@ -24,97 +47,74 @@ struct ActivationBar: View {
 
     private var stateIcon: String {
         switch state.activationState {
-        case .active: return "bolt.fill"
-        case .ready: return "checkmark.seal.fill"
+        case .active: return "checkmark.seal.fill"
+        case .ready: return "tray.and.arrow.down.fill"
         case .failed, .unsupported: return "exclamationmark.triangle.fill"
-        case .preparing, .activating, .deactivating: return "arrow.triangle.2.circlepath"
-        case .inactive: return "circle"
+        case .preparing, .activating, .deactivating: return "gearshape.2.fill"
+        case .inactive: return "circle.dashed"
         }
     }
 
-    /// Solo se puede desactivar lo que de verdad está escrito en el juego; si la
-    /// restauración falló por destinos cambiados, se ofrece la vía forzada (A-3).
-    private var canDeactivate: Bool {
-        state.activationState == .active || state.forceDeactivateAvailable
+    /// Paso actual del ritual (1…4) para la guía inferior.
+    private var currentStep: Int {
+        switch state.activationState {
+        case .active, .deactivating:
+            return 4
+        case .ready, .activating:
+            return 3
+        case .preparing:
+            return 2
+        case .failed, .unsupported:
+            return 2
+        case .inactive:
+            return state.hasActivationSelection ? 2 : 1
+        }
     }
 
-    /// Resumen de lo que hay escrito / listo: AIM, HOLO o ambos.
-    private var selectionSummary: String {
-        var parts: [String] = []
-        if state.selectedAim != .none {
-            parts.append("AIM \(t(state.selectedAim.title))")
-        }
-        if state.holoEnabled {
-            parts.append("HOLO \(state.selectedHoloArt.title)")
-        }
-        return parts.joined(separator: " + ")
+    private var stepTitles: [String] {
+        [t("Elegir"), t("Preparar"), t("Activar"), t("Desactivar")]
     }
+
+    private func stepIcon(_ index: Int) -> String {
+        switch index {
+        case 1: return "hand.tap.fill"
+        case 2: return "shippingbox.fill"
+        case 3: return "bolt.fill"
+        default: return "arrow.uturn.backward"
+        }
+    }
+
+    // MARK: - Cuerpo
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                aimButton
-                deactivateButton
-                voiceButton
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            components
+            progressSection
+            actions
+            if !isBusy {
+                lastActionRow
+                stepsRow
             }
-
-            if state.hasActivationSelection {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.stack.3d.up.fill")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Tokens.textTertiary)
-                    Text(selectionSummary)
-                        .font(.system(size: 9.5, weight: .heavy))
-                        .kerning(0.5)
-                        .foregroundStyle(Tokens.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Spacer(minLength: 0)
-                }
-            }
-
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: stateIcon)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(stateColor)
-                    .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t(state.activationState.titleKey))
-                        .font(.system(size: 10, weight: .heavy))
-                        .kerning(1.1)
-                        .foregroundStyle(stateColor)
-                    Text(state.hasActivationSelection ? t(state.activationState.detailKey) : t("Selecciona una zona de Aim o un Holo para preparar el paquete."))
-                        .font(Typography.caption)
-                        .foregroundStyle(Tokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-
-            if ExploitSupport.backend == .kernel {
-                kernelRow
-            }
-
-            if state.forceDeactivateAvailable {
-                forceDeactivateButton
-            }
-
-            if state.activationState.isReady {
-                discardButton
-            }
-
-            if state.activationState.isActive {
-                Toggle(isOn: $state.autoRestoreOnReturn) {
-                    Text(t("Restaurar al volver a JARVIS"))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Tokens.textSecondary)
-                }
-                .toggleStyle(.switch)
-                .tint(Tokens.success)
-            }
+            extras
         }
-        .padding(12)
-        .glassCardBackground(cornerRadius: 14)
+        .padding(13)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Tokens.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1)
+        )
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: state.activationState)
+        .onChange(of: state.activationState) { _, newValue in
+            updateBusyClock(newValue)
+            playStateHaptic(newValue)
+        }
+        .onAppear {
+            updateBusyClock(state.activationState)
+        }
         .confirmationDialog(
             "¿Forzar la desactivación?",
             isPresented: $confirmForceDeactivate,
@@ -129,110 +129,281 @@ struct ActivationBar: View {
         }
     }
 
-    /// A-3: salida desde Aim cuando DESACTIVAR falló (destinos cambiados o
-    /// sesión a medias), sin obligar a navegar a Funciones → Diagnóstico.
-    private var forceDeactivateButton: some View {
-        Button {
-            confirmForceDeactivate = true
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 12, weight: .bold))
-                Text("FORZAR DESACTIVACIÓN")
-                    .font(.system(size: 10, weight: .heavy))
-                    .kerning(0.8)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(Tokens.danger)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 38)
-            .background(
-                Tokens.danger.opacity(0.10),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Tokens.danger.opacity(0.30), lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(state.activationState.isBusy)
-        .accessibilityLabel("Forzar desactivación")
-    }
+    // MARK: - Cabecera
 
-    /// Fila exclusiva del backend kernel (iOS 17 / 18.0–18.7.1): hay que
-    /// desbloquear el motor una vez por lanzamiento antes de preparar nada.
-    private var kernelRow: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Divider().overlay(Tokens.separator)
-            HStack(spacing: 8) {
-                Image(systemName: state.kernelUnlocked ? "checkmark.shield.fill" : "lock.shield.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(state.kernelUnlocked ? Tokens.success : Tokens.warning)
-                Text(state.kernelUnlocked ? "KERNEL ACTIVO" : "KERNEL BLOQUEADO")
-                    .font(.system(size: 10, weight: .heavy))
+    private var header: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: stateIcon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(stateColor)
+                .frame(width: 26, height: 26)
+                .background(stateColor.opacity(0.12), in: Circle())
+                .overlay(Circle().strokeBorder(stateColor.opacity(0.28), lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(isBusy ? busyTitle : t(state.activationState.titleKey))
+                    .font(.system(size: 11, weight: .heavy))
                     .kerning(1.0)
-                    .foregroundStyle(state.kernelUnlocked ? Tokens.success : Tokens.warning)
-                Spacer(minLength: 0)
-                if state.kernelUnlockRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(Tokens.warning)
-                } else if !state.kernelUnlocked {
-                    Button {
-                        state.unlockKernel()
-                    } label: {
-                        Text(t("DESBLOQUEAR"))
-                            .font(.system(size: 10, weight: .heavy))
-                            .kerning(0.9)
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 30)
-                            .background(Tokens.buttonGradient, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Text(state.kernelUnlockMessage.isEmpty
-                 ? "iOS 17/18: desbloquea el motor una vez por lanzamiento (10–30 s)."
-                 : state.kernelUnlockMessage)
-                .font(Typography.caption)
-                .foregroundStyle(Tokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let error = state.kernelUnlockError {
-                Text(error)
+                    .foregroundStyle(stateColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(state.hasActivationSelection
+                     ? t(state.activationState.detailKey)
+                     : t("Selecciona una zona de Aim o un Holo para preparar el paquete."))
                     .font(Typography.caption)
-                    .foregroundStyle(Tokens.danger)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Spacer(minLength: 4)
+
+            if let started = busyStartedAt {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(elapsedText(from: started, now: context.date))
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Tokens.textTertiary)
+                        .monospacedDigit()
+                }
+            }
+
+            Button {
+                state.present(.logs)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(t("REGISTRO"))
+                        .font(.system(size: 8.5, weight: .heavy))
+                        .kerning(0.6)
+                }
+                .foregroundStyle(Tokens.textSecondary)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 30)
+                .background(Tokens.surfaceStrong, in: Capsule())
+                .overlay(Capsule().strokeBorder(Tokens.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("Abrir registro de activación"))
         }
     }
 
-    /// Descarta el paquete preparado sin tocar el juego (no confundir con DESACTIVAR).
-    private var discardButton: some View {
-        Button {
-            state.discardPreparation()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "xmark.circle")
-                    .font(.system(size: 10, weight: .bold))
-                Text(t("DESCARTAR"))
-                    .font(.system(size: 10, weight: .heavy))
-                    .kerning(1.0)
-            }
-            .foregroundStyle(Tokens.textSecondary)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 34)
-            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Tokens.stroke, lineWidth: 1)
+    // MARK: - Componentes (Aim / Holo)
+
+    private var components: some View {
+        HStack(spacing: 8) {
+            componentChip(
+                icon: "scope",
+                title: t("AIM"),
+                value: state.selectedAim == .none
+                    ? t("SIN AIM")
+                    : state.selectedAim.title.uppercased(),
+                phase: componentPhase(includesAim: true, selected: state.selectedAim != .none),
+                tint: Tokens.accentHi
             )
-            .contentShape(Rectangle())
+            componentChip(
+                icon: "sparkles",
+                title: t("HOLO"),
+                value: state.holoEnabled
+                    ? "\(state.selectedHoloArt.title) · \(state.selectedHoloGame.title)"
+                    : t("SIN HOLO"),
+                phase: componentPhase(includesAim: false, selected: state.holoEnabled),
+                tint: Tokens.accentHi
+            )
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(t("Descartar preparación"))
+    }
+
+    private enum ComponentPhase: Equatable {
+        case none
+        case chosen
+        case preparing
+        case ready
+        case active
+        case failed
+    }
+
+    private func componentPhase(includesAim: Bool, selected: Bool) -> ComponentPhase {
+        guard selected else { return .none }
+        switch state.activationState {
+        case .preparing: return .preparing
+        case .ready: return .ready
+        case .activating: return .preparing
+        case .deactivating: return .active
+        case .active:
+            let included = includesAim ? state.activeIncludesAim : state.activeIncludesHolo
+            return included ? .active : .chosen
+        case .failed, .unsupported: return .failed
+        case .inactive: return .chosen
+        }
+    }
+
+    private func componentChip(icon: String, title: String, value: String, phase: ComponentPhase, tint: Color) -> some View {
+        let phaseColor: Color = {
+            switch phase {
+            case .none: return Tokens.textTertiary
+            case .chosen: return Tokens.textSecondary
+            case .preparing: return Tokens.warning
+            case .ready: return Tokens.warning
+            case .active: return Tokens.success
+            case .failed: return Tokens.danger
+            }
+        }()
+        let phaseText: String = {
+            switch phase {
+            case .none: return t("SIN ELEGIR")
+            case .chosen: return t("ELEGIDO")
+            case .preparing: return t("PREPARANDO")
+            case .ready: return t("LISTO")
+            case .active: return t("ACTIVO")
+            case .failed: return t("ERROR")
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(phase == .none ? Tokens.textTertiary : tint)
+                Text(title)
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .kerning(0.8)
+                    .foregroundStyle(Tokens.textTertiary)
+                Spacer(minLength: 2)
+                Circle()
+                    .fill(phaseColor)
+                    .frame(width: 6, height: 6)
+                Text(phaseText)
+                    .font(.system(size: 7.5, weight: .heavy))
+                    .kerning(0.5)
+                    .foregroundStyle(phaseColor)
+            }
+            Text(value)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(phase == .none ? Tokens.textTertiary : Tokens.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tokens.bgElevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(
+                    phase == .active ? Tokens.success.opacity(0.35) : Tokens.stroke,
+                    lineWidth: 1
+                )
+        )
+    }
+
+    // MARK: - Progreso / tiempo real
+
+    private func elapsedText(from start: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(start))
+        return String(format: "%.1f s", seconds)
+    }
+
+    private func updateBusyClock(_ value: ActivationState) {
+        if value.isBusy {
+            if busyStartedAt == nil { busyStartedAt = Date() }
+        } else {
+            busyStartedAt = nil
+        }
+    }
+
+    private func playStateHaptic(_ value: ActivationState) {
+        switch value {
+        case .ready, .active:
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .failed, .unsupported:
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case .preparing, .activating, .deactivating:
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .inactive:
+            break
+        }
+    }
+
+    @ViewBuilder
+    private var progressSection: some View {
+        if isBusy {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(stateColor)
+                    Text(progressDetail)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Tokens.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }
+                progressBar
+            }
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    private var progressDetail: String {
+        switch state.activationState {
+        case .preparing:
+            return t("Generando el paquete en el Estudio y respaldando originales…")
+        case .activating:
+            return t("Escribiendo y verificando los archivos del juego…")
+        case .deactivating:
+            return t("Restaurando los originales y verificando hashes…")
+        default:
+            return t("Procesando…")
+        }
+    }
+
+    private var progressBar: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Tokens.surfaceStrong)
+                if reduceMotion {
+                    Capsule()
+                        .fill(stateColor.opacity(0.85))
+                        .frame(width: width * 0.42)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                        let duration: Double = 1.6
+                        let raw = context.date.timeIntervalSinceReferenceDate
+                        let phase = (raw.truncatingRemainder(dividingBy: duration)) / duration
+                        let barWidth = max(56.0, width * 0.38)
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Tokens.accent.opacity(0.15),
+                                        stateColor.opacity(0.95),
+                                        Tokens.accent.opacity(0.15)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: barWidth)
+                            .offset(x: CGFloat(phase) * (width + barWidth) - barWidth)
+                    }
+                }
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 4)
+        .accessibilityLabel(t("Progreso de activación"))
+    }
+
+    // MARK: - Acciones principales
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            aimButton
+            deactivateButton
+            voiceButton
+        }
     }
 
     /// AIM · 40%: un solo gesto. Inactivo → prepara y activa SOLO el Aim.
@@ -265,14 +436,16 @@ struct ActivationBar: View {
                     .font(.system(size: 12, weight: .bold))
                 Text(t(titleKey))
                     .font(.system(size: 11, weight: .heavy))
-                    .kerning(0.7)
+                    .kerning(0.6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if state.activationState.isBusy {
                     ProgressView().controlSize(.mini).tint(.white)
                 }
             }
             .foregroundStyle(Color.white)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 44)
+            .frame(minHeight: 46)
             .background(
                 activeAim
                     ? AnyShapeStyle(Tokens.success)
@@ -289,11 +462,12 @@ struct ActivationBar: View {
         .disabled(blocked)
         .opacity(blocked ? 0.55 : 1)
         .accessibilityLabel(t(titleKey))
-        .accessibilityHint("Activa o añade solo el Aim; el Holo se activa desde su mini-tarjeta en Aim")
+        .accessibilityHint("Activa o añade solo el Aim; el Holo se prepara desde su tarjeta en Aim")
     }
 
     private var deactivateButton: some View {
-        Button {
+        let canDeactivate = state.activationState == .active || state.forceDeactivateAvailable
+        return Button {
             state.deactivatePatches()
         } label: {
             HStack(spacing: 6) {
@@ -301,11 +475,13 @@ struct ActivationBar: View {
                     .font(.system(size: 12, weight: .bold))
                 Text(t("DESACTIVAR"))
                     .font(.system(size: 11, weight: .heavy))
-                    .kerning(0.7)
+                    .kerning(0.6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .foregroundStyle(Tokens.textPrimary)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 44)
+            .frame(minHeight: 46)
             .background(Tokens.surfaceStrong, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -316,6 +492,7 @@ struct ActivationBar: View {
         .buttonStyle(.plain)
         .disabled(!canDeactivate || state.activationState.isBusy)
         .opacity(canDeactivate ? 1 : 0.45)
+        .accessibilityLabel(t("DESACTIVAR"))
     }
 
     private var voiceButton: some View {
@@ -331,7 +508,7 @@ struct ActivationBar: View {
                     .kerning(0.8)
                     .foregroundStyle(state.voiceEnabled ? Tokens.accentHi : Tokens.textTertiary)
             }
-            .frame(width: 54, height: 44)
+            .frame(width: 56, height: 46)
             .background(
                 state.voiceEnabled ? Tokens.accentSoft : Tokens.surface,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -347,5 +524,196 @@ struct ActivationBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(t("Comandos de voz"))
+    }
+
+    // MARK: - Última acción y pasos
+
+    @ViewBuilder
+    private var lastActionRow: some View {
+        if let last = state.logs.last {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .padding(.top, 1)
+                Text("\(t("ÚLTIMA ACCIÓN")) · \(last.text)")
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                Text(Formatting.timestamp(last.date))
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Tokens.textTertiary)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var stepsRow: some View {
+        HStack(spacing: 5) {
+            ForEach(1...4, id: \.self) { index in
+                let isCurrent = index == currentStep
+                let isDone = index < currentStep
+                HStack(spacing: 4) {
+                    Image(systemName: isDone ? "checkmark" : stepIcon(index))
+                        .font(.system(size: 7.5, weight: .bold))
+                        .foregroundStyle(isCurrent ? Tokens.accentHi : (isDone ? Tokens.success : Tokens.textTertiary))
+                        .frame(width: 15, height: 15)
+                        .background(
+                            (isCurrent ? Tokens.accentSoft : Tokens.surfaceStrong),
+                            in: Circle()
+                        )
+                        .overlay(
+                            Circle().strokeBorder(
+                                isCurrent ? Tokens.accent.opacity(0.5) : Tokens.stroke,
+                                lineWidth: 1
+                            )
+                        )
+                    Text(stepTitles[index - 1])
+                        .font(.system(size: 8, weight: isCurrent ? .heavy : .medium))
+                        .foregroundStyle(isCurrent ? Tokens.textPrimary : Tokens.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                if index < 4 {
+                    Rectangle()
+                        .fill(Tokens.separator)
+                        .frame(height: 0.8)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .accessibilityLabel("\(t("PASO")) \(currentStep) \(t("de")) 4")
+    }
+
+    // MARK: - Filas extra (kernel, forzado, descartar, auto-restore)
+
+    @ViewBuilder
+    private var extras: some View {
+        if ExploitSupport.backend == .kernel {
+            kernelRow
+        }
+        if state.forceDeactivateAvailable {
+            forceDeactivateButton
+        }
+        if state.activationState.isReady {
+            discardButton
+        }
+        if state.activationState.isActive {
+            Toggle(isOn: $state.autoRestoreOnReturn) {
+                Text(t("Restaurar al volver a JARVIS"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Tokens.textSecondary)
+            }
+            .toggleStyle(.switch)
+            .tint(Tokens.success)
+        }
+    }
+
+    /// Fila exclusiva del backend kernel (iOS 17 / 18.0–18.7.1): hay que
+    /// desbloquear el motor una vez por lanzamiento antes de preparar nada.
+    private var kernelRow: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider().overlay(Tokens.separator)
+            HStack(spacing: 8) {
+                Image(systemName: state.kernelUnlocked ? "checkmark.shield.fill" : "lock.shield.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(state.kernelUnlocked ? Tokens.success : Tokens.warning)
+                Text(state.kernelUnlocked ? t("KERNEL ACTIVO") : t("KERNEL BLOQUEADO"))
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(1.0)
+                    .foregroundStyle(state.kernelUnlocked ? Tokens.success : Tokens.warning)
+                Spacer(minLength: 0)
+                if state.kernelUnlockRunning {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Tokens.warning)
+                } else if !state.kernelUnlocked {
+                    Button {
+                        state.unlockKernel()
+                    } label: {
+                        Text(t("DESBLOQUEAR"))
+                            .font(.system(size: 10, weight: .heavy))
+                            .kerning(0.9)
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 30)
+                            .background(Tokens.buttonGradient, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text(state.kernelUnlockMessage.isEmpty
+                 ? t("iOS 17/18: desbloquea el motor una vez por lanzamiento (10–30 s).")
+                 : state.kernelUnlockMessage)
+                .font(Typography.caption)
+                .foregroundStyle(Tokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error = state.kernelUnlockError {
+                Text(error)
+                    .font(Typography.caption)
+                    .foregroundStyle(Tokens.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// A-3: salida desde Aim cuando DESACTIVAR falló (destinos cambiados o
+    /// sesión a medias), sin obligar a navegar a Funciones → Diagnóstico.
+    private var forceDeactivateButton: some View {
+        Button {
+            confirmForceDeactivate = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12, weight: .bold))
+                Text(t("FORZAR DESACTIVACIÓN"))
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(0.8)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Tokens.danger)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 38)
+            .background(
+                Tokens.danger.opacity(0.10),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Tokens.danger.opacity(0.30), lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(state.activationState.isBusy)
+        .accessibilityLabel(t("Forzar desactivación"))
+    }
+
+    /// Descarta el paquete preparado sin tocar el juego (no confundir con DESACTIVAR).
+    private var discardButton: some View {
+        Button {
+            state.discardPreparation()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "xmark.circle")
+                    .font(.system(size: 10, weight: .bold))
+                Text(t("DESCARTAR"))
+                    .font(.system(size: 10, weight: .heavy))
+                    .kerning(1.0)
+            }
+            .foregroundStyle(Tokens.textSecondary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 34)
+            .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Tokens.stroke, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t("Descartar preparación"))
     }
 }

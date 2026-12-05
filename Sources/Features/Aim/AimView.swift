@@ -150,6 +150,7 @@ struct AimView: View {
                     previewCard
                         .frame(height: previewHeight)
                     HoloMiniCard()
+                    HoloWeaponPreviewCard()
                     ActivationBar()
                     caption
                 }

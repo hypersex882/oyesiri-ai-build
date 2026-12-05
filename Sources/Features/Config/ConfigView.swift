@@ -24,6 +24,7 @@ enum ConfigLinks {
 struct ConfigView: View {
     @EnvironmentObject private var state: AppState
     @State private var showSettings = false
+    @State private var showFunciones = false
 
     private func t(_ key: String) -> String {
         L10n.t(key, state.language)
@@ -100,6 +101,7 @@ struct ConfigView: View {
                 header
                 licenseCard
                 deviceCard
+                herramientasCard
                 socialCard
             }
             .padding(.horizontal, 18)
@@ -110,6 +112,14 @@ struct ConfigView: View {
         .sheet(isPresented: $showSettings) {
             ConfigSettingsSheet()
                 .environmentObject(state)
+        }
+        // 0.10.23: las Funciones ya no son pestaña; se abren desde aquí a
+        // pantalla completa y conservan su propia navegación interna.
+        .fullScreenCover(isPresented: $showFunciones) {
+            FuncionesDetailContainer(title: "Funciones", onClose: { showFunciones = false }) {
+                FuncionesHubView()
+            }
+            .environmentObject(state)
         }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-openSettings") {
@@ -250,6 +260,57 @@ struct ConfigView: View {
                 }
             }
             .padding(.vertical, 6)
+        }
+        .padding(16)
+        .background(configCardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Tokens.stroke, lineWidth: 1)
+        )
+    }
+
+    // MARK: - Herramientas (0.10.23: Funciones movida desde la barra)
+
+    private var herramientasCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("HERRAMIENTAS")
+                .font(.system(size: 10, weight: .heavy))
+                .kerning(1.4)
+                .foregroundStyle(Tokens.accent)
+                .padding(.bottom, 8)
+
+            Button {
+                showFunciones = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Tokens.accentHi)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Funciones")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Tokens.textPrimary)
+                        Text("Dispositivo, diagnóstico, limpiador y probador.")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Tokens.textSecondary)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 54)
+                .background(Tokens.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Tokens.stroke, lineWidth: 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Funciones")
         }
         .padding(16)
         .background(configCardBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))

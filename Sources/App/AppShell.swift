@@ -41,10 +41,10 @@ struct AppShell: View {
             StatsView()
         case .skins:
             SkinsView()
-        case .funciones:
-            // Las pantallas internas de Funciones se muestran como capa, sin
-            // NavigationStack (no hay gesto de arrastre posible).
-            FuncionesHubView()
+        case .esp:
+            // 0.10.23: la pestaña ESP ocupa el hueco de Funciones. Las
+            // herramientas de mantenimiento viven ahora en Config → Herramientas.
+            ESPView()
         case .cofing:
             ConfigView()
         }

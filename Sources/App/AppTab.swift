@@ -2,15 +2,15 @@ import Foundation
 
 /// Pestañas principales de JARVIS.
 ///
-/// 0.10.19: nuevo orden — Aim · Estado · Skins · Funciones · Config.
-/// «Estado» (perfil/estadísticas de Free Fire) sale del hub de Funciones y pasa
-/// a ser pestaña de primer nivel. La antigua pestaña Holo Arma sigue integrada
-/// en la tarjeta de Holo de Aim.
+/// 0.10.23: Aim · Estado · Skins · ESP · Config.
+/// «Funciones» deja de ser pestaña de primer nivel y pasa a Config →
+/// Herramientas → Funciones (misma pantalla, se abre a pantalla completa).
+/// El hueco que deja en la barra inferior lo ocupa la nueva pestaña «ESP».
 enum AppTab: String, CaseIterable, Identifiable {
     case aim
     case estado
     case skins
-    case funciones
+    case esp
     case cofing
 
     var id: String { rawValue }
@@ -20,7 +20,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .aim: return "Aim"
         case .estado: return "Estado"
         case .skins: return "Skins"
-        case .funciones: return "Funciones"
+        case .esp: return "ESP"
         case .cofing: return "Config"
         }
     }
@@ -30,7 +30,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .aim: return "viewfinder"
         case .estado: return "chart.bar"
         case .skins: return "tshirt"
-        case .funciones: return "square.grid.2x2"
+        case .esp: return "eye"
         case .cofing: return "gearshape.fill"
         }
     }
@@ -40,7 +40,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .aim: return "viewfinder"
         case .estado: return "chart.bar.fill"
         case .skins: return "tshirt.fill"
-        case .funciones: return "square.grid.2x2.fill"
+        case .esp: return "eye.fill"
         case .cofing: return "gearshape.fill"
         }
     }

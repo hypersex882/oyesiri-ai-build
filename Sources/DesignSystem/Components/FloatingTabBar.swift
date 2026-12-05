@@ -3,7 +3,7 @@ import UIKit
 
 /// Barra de pestañas flotante estilo «pill», con material y acento rojo.
 /// 0.10.19: pestaña seleccionada con tinte de marca, icono más grande y
-/// etiquetas legibles (5 pestañas: Aim · Estado · Skins · ESP · Config).
+/// etiquetas legibles (5 pestañas: Aim · ESP · Estado · Skins · Config).
 struct FloatingTabBar: View {
     @Binding var selection: AppTab
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

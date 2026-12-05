@@ -11,9 +11,31 @@ struct AppShell: View {
         ZStack {
             AppBackground()
             tabContent
+
+            // 0.10.26: Funciones como capa propia (sin fullScreenCover ni
+            // NavigationStack) para que no haya gesto de presentación que
+            // arrastre la pantalla de lado a lado.
+            if state.showFunciones {
+                FuncionesDetailContainer(title: "Funciones", onClose: {
+                    if reduceMotion {
+                        state.showFunciones = false
+                    } else {
+                        withAnimation(.easeOut(duration: 0.22)) { state.showFunciones = false }
+                    }
+                }) {
+                    FuncionesHubView()
+                        .environmentObject(state)
+                }
+                .environmentObject(state)
+                .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                .zIndex(20)
+            }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: state.showFunciones)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            FloatingTabBar(selection: $state.selectedTab)
+            if !state.showFunciones {
+                FloatingTabBar(selection: $state.selectedTab)
+            }
         }
         .overlay(alignment: .bottom) {
             if let toast = state.toast {

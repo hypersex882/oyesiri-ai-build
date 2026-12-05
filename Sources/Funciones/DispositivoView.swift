@@ -52,6 +52,7 @@ struct DispositivoView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .clipped()
         .navigationTitle("Dispositivo")
         .navigationBarTitleDisplayMode(.inline)
         // El hub oculta la barra; al entrar aquí se muestra con un Atrás

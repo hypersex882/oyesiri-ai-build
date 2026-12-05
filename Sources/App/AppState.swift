@@ -178,6 +178,10 @@ final class AppState: ObservableObject {
     @Published var language: AppLanguage
     @Published var activeSheet: AppSheet?
     @Published var toast: ToastMessage?
+    /// 0.10.26: Funciones se muestra como capa propia del shell (sin
+    /// `fullScreenCover`), así ninguna presentación del sistema puede
+    /// arrastrar la pantalla.
+    @Published var showFunciones: Bool = false
 
     // MARK: - Datos
 

@@ -3,9 +3,10 @@ import SwiftUI
 /// Contenedor de las pantallas internas de Funciones (Dispositivo, Diagnóstico,
 /// Limpiador, Estadísticas, Probador).
 ///
-/// Se muestra como capa dentro de la pestaña, SIN `NavigationStack`: al no
-/// existir controlador de navegación no hay gesto de "volver" que arrastre la
-/// pantalla de lado a lado en iOS. La salida es siempre el botón «Atrás».
+/// Se muestra como capa propia del shell, SIN `NavigationStack` y desde la
+/// 0.10.26 tampoco como `fullScreenCover`: no hay presentación del sistema ni
+/// controlador de navegación, así que ningún gesto arrastra la pantalla (iOS 27
+/// permitía moverla en cualquier dirección). La salida es el botón «Atrás».
 struct FuncionesDetailContainer<Content: View>: View {
     let title: String
     let onClose: () -> Void

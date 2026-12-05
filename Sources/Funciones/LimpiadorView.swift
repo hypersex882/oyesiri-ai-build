@@ -69,6 +69,7 @@ struct LimpiadorView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .clipped()
         .navigationTitle("Limpiador")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

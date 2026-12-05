@@ -24,7 +24,6 @@ enum ConfigLinks {
 struct ConfigView: View {
     @EnvironmentObject private var state: AppState
     @State private var showSettings = false
-    @State private var showFunciones = false
 
     private func t(_ key: String) -> String {
         L10n.t(key, state.language)
@@ -113,14 +112,9 @@ struct ConfigView: View {
             ConfigSettingsSheet()
                 .environmentObject(state)
         }
-        // 0.10.23: las Funciones ya no son pestaña; se abren desde aquí a
-        // pantalla completa y conservan su propia navegación interna.
-        .fullScreenCover(isPresented: $showFunciones) {
-            FuncionesDetailContainer(title: "Funciones", onClose: { showFunciones = false }) {
-                FuncionesHubView()
-            }
-            .environmentObject(state)
-        }
+        // 0.10.26: Funciones se abre como capa propia del shell (AppShell),
+        // NO con fullScreenCover: la presentación del sistema permitía arrastrar
+        // toda la pantalla (lateral y vertical) y no se puede desactivar.
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-openSettings") {
                 showSettings = true
@@ -280,7 +274,7 @@ struct ConfigView: View {
                 .padding(.bottom, 8)
 
             Button {
-                showFunciones = true
+                state.showFunciones = true
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "square.grid.2x2.fill")

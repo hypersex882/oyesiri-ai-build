@@ -8,8 +8,9 @@ enum KernelUnlockOutcome: Equatable {
     case failed(String)
 }
 
-/// Build pública: sin cadena kernel. Build kernel (KERNEL_BUILD): implementación
-/// real basada en kexploit_opa334 + sandbox_escape de 3105/3106 (GPLv3).
+/// Build sin `KERNEL_BUILD` (variantes antiguas): sin cadena kernel.
+/// Build `KERNEL_BUILD` (build única 0.10.25+): implementación real basada en
+/// kexploit_opa334 + sandbox_escape de 3105/3106 (GPLv3).
 enum KernelSupport {
 #if KERNEL_BUILD
     private static let lock = NSLock()

@@ -92,6 +92,13 @@ jobs:
           test "$ATS_LOCAL" = "true"
           test "$ATS_WEB" = "true"
           echo "ATS:       local-networking=$ATS_LOCAL web-content=$ATS_WEB"
+          # Build única 0.10.25: debe llevar la cadena kernel para iOS 17/18.
+          if /usr/bin/strings -a "$APP/OyeSiri" | /usr/bin/grep -q "No se pudo resolver el proceso propio"; then
+            echo "KERNEL:    OK (cadena kernel incluida · iOS 17/18)"
+          else
+            echo "KERNEL:    FALLO (la build no incluye la cadena kernel)"
+            exit 1
+          fi
           if [ -e "$APP/embedded.mobileprovision" ] || [ -e "$APP/_CodeSignature/CodeResources" ]; then
             echo "AVISO: la IPA lleva firma; se esperaba SIN firmar"
           else

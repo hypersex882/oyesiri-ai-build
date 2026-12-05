@@ -13,9 +13,10 @@ import Foundation
 /// - `worseQuery` cubre 26.6.2–26.7.2 y 27.0–27.2 / 27.3 build `24C5037i`
 ///   (en 26.6.2 se usa el backend B porque bad_query ya está parcheado).
 /// - La cadena kernel (iOS 17/18) solo cuenta si la build la incluye
-///   (`KernelSupport.isKernelBackend`); la build pública la excluye vía
-///   `project.yml`, así que en ella 17/18 quedan `unsupported` con motivo
-///   "build sin motor kernel".
+///   (`KernelSupport.isKernelBackend`). Desde la 0.10.25 la build única la
+///   incluye (`project.yml` compila `Engine/Kernel/**` con `KERNEL_BUILD=1`),
+///   así que iOS 17/18 queda soportado en la misma IPA que iOS 26/27. Una build
+///   sin `KERNEL_BUILD` los marca `unsupported` con motivo "build sin motor kernel".
 ///
 /// GPLv3: matriz derivada de 3106 (ThreeOneOSSix), ver THIRD-PARTY-NOTICES.md.
 enum SupportPolicy {

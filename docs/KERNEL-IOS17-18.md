@@ -4,6 +4,12 @@
 de 3106: iOS 17.0–17.7.x · iOS 18.0–18.7.1 (kernel), 26.0–26.6.1 (bad_query),
 26.7–26.7.2 y 27.0–27.2 (worse_query), 27.3 beta 1 (24C5037i).
 
+> **Actualización 0.10.25:** la build única ya incluye la cadena kernel
+> (`project.yml` compila `Engine/Kernel/**` con `KERNEL_BUILD=1`). La misma
+> IPA cubre iOS 17/18 con kernel y iOS 26/27 con los motores A/B; ya no hace
+> falta una build kernel separada (`project-kernel.yml` queda como variante
+> histórica).
+
 ## 1 · Qué se ha hecho
 
 JARVIS incorpora ahora la **cadena kernel** de la app de referencia para

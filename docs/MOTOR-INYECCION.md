@@ -58,7 +58,7 @@ El código es **GPLv3** (ver `THIRD-PARTY-NOTICES.md` y `LICENSE-GPLv3.txt`).
 | 26.7 – 26.7.2 | `worse_query` | **App Group** en el perfil de firma |
 | 27.0 – 27.2 | `worse_query` | **App Group** en el perfil de firma |
 | 27.3 beta 1 (`24C5037i`) | `worse_query` | **App Group** en el perfil de firma |
-| 17.0–17.7.x / 18.0–18.7.1 | kernel | **No incluido en la build pública** |
+| 17.0–17.7.x / 18.0–18.7.1 | kernel | Incluida en la build única desde 0.10.25 · hay que pulsar **DESBLOQUEAR** en cada arranque |
 | 16.x · 18.7.2+ · 26.6.2+ · 26.7.3+ · 27.3 otras builds · 27.4+ | — | **No soportado** (motivo visible en la app) |
 
 La matriz es **fail-closed**: cualquier combinación no enumerada se rechaza con

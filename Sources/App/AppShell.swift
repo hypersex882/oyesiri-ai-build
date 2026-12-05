@@ -16,13 +16,21 @@ struct AppShell: View {
             // NavigationStack) para que no haya gesto de presentación que
             // arrastre la pantalla de lado a lado.
             if state.showFunciones {
-                FuncionesDetailContainer(title: "Funciones", onClose: {
-                    if reduceMotion {
-                        state.showFunciones = false
-                    } else {
-                        withAnimation(.easeOut(duration: 0.22)) { state.showFunciones = false }
+                // 0.10.27: una sola barra. Si hay una pantalla interna abierta,
+                // el título cambia y «Atrás» vuelve al hub; si no, cierra.
+                FuncionesDetailContainer(
+                    title: state.funcionesRoute?.title ?? "Funciones",
+                    onClose: {
+                        let goingBack = state.funcionesRoute != nil
+                        if reduceMotion {
+                            if goingBack { state.funcionesRoute = nil } else { state.showFunciones = false }
+                        } else {
+                            withAnimation(.easeOut(duration: 0.22)) {
+                                if goingBack { state.funcionesRoute = nil } else { state.showFunciones = false }
+                            }
+                        }
                     }
-                }) {
+                ) {
                     FuncionesHubView()
                         .environmentObject(state)
                 }

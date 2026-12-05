@@ -25,7 +25,6 @@ enum FuncionesRoute: String, Identifiable, Hashable {
 struct FuncionesHubView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
-    @State private var route: FuncionesRoute?
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -35,11 +34,8 @@ struct FuncionesHubView: View {
     var body: some View {
         ZStack {
             hubBody
-            if let destino = route {
-                FuncionesDetailContainer(title: destino.title, onClose: { route = nil }) {
-                    destinationView(for: destino)
-                }
-                .zIndex(10)
+            if let destino = state.funcionesRoute {
+                destinationView(for: destino)
             }
         }
         .task {
@@ -64,7 +60,7 @@ struct FuncionesHubView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -220,7 +216,7 @@ struct FuncionesHubView: View {
         tint: Color
     ) -> some View {
         Button {
-            route = destino
+            state.funcionesRoute = destino
         } label: {
             FuncionesTile(icon: icon, title: title, subtitle: subtitle, tint: tint)
         }

@@ -182,6 +182,9 @@ final class AppState: ObservableObject {
     /// `fullScreenCover`), así ninguna presentación del sistema puede
     /// arrastrar la pantalla.
     @Published var showFunciones: Bool = false
+    /// 0.10.27: pantalla interna abierta dentro de Funciones. La barra única
+    /// del contenedor cambia de título y «Atrás» vuelve un nivel.
+    @Published var funcionesRoute: FuncionesRoute?
 
     // MARK: - Datos
 

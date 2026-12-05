@@ -39,13 +39,11 @@ struct TryOnView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Tokens.bg)
-        .navigationTitle("Probador")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await loadCatalogIfNeeded(activeSlot) }
         .onChange(of: activeSlot) { _, newValue in
             Task { await loadCatalogIfNeeded(newValue) }

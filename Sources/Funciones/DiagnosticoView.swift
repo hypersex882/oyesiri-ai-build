@@ -32,13 +32,11 @@ struct DiagnosticoView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
         .clipped()
-        .navigationTitle("Diagnóstico")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await engine.runDiagnostics() }
         .confirmationDialog(
             "¿Reiniciar la caché de acceso?",

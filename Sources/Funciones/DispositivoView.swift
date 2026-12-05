@@ -7,7 +7,6 @@ import UIKit
 struct DispositivoView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var engine = FuncionesEngine.shared
-    @Environment(\.dismiss) private var dismiss
 
     // MARK: - Derivados
 
@@ -48,33 +47,11 @@ struct DispositivoView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
         .clipped()
-        .navigationTitle("Dispositivo")
-        .navigationBarTitleDisplayMode(.inline)
-        // El hub oculta la barra; al entrar aquí se muestra con un Atrás
-        // explícito y se desactiva el swipe de borde para que el contenido no
-        // se desplace de derecha a izquierda por accidente.
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .bold))
-                        Text("Atrás")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .foregroundStyle(Tokens.textPrimary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Volver")
-            }
-        }
         .task { engine.refreshAll() }
     }
 

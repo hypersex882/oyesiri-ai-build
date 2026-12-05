@@ -65,13 +65,11 @@ struct LimpiadorView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
         .clipped()
-        .navigationTitle("Limpiador")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if engine.containers.isEmpty && !engine.isLoadingContainers {
                 Task { await engine.reloadContainers() }

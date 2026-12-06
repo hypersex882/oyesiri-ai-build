@@ -24,6 +24,7 @@ enum FuncionesRoute: String, Identifiable, Hashable {
 /// limpiador de caché y diagnóstico. Sin escritura manual de archivos.
 struct FuncionesHubView: View {
     @EnvironmentObject private var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var engine = FuncionesEngine.shared
 
     private let columns = [
@@ -33,11 +34,17 @@ struct FuncionesHubView: View {
 
     var body: some View {
         ZStack {
-            hubBody
+            // 0.10.28: una cosa O la otra. Antes se pintaban a la vez el hub y
+            // la pantalla interna (transparente) y los textos se superponían.
             if let destino = state.funcionesRoute {
                 destinationView(for: destino)
+                    .transition(.opacity)
+            } else {
+                hubBody
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: state.funcionesRoute)
         .task {
             engine.refreshAll()
             if engine.containers.isEmpty, !engine.isLoadingContainers {
@@ -216,7 +223,11 @@ struct FuncionesHubView: View {
         tint: Color
     ) -> some View {
         Button {
-            state.funcionesRoute = destino
+            if reduceMotion {
+                state.funcionesRoute = destino
+            } else {
+                withAnimation(.easeInOut(duration: 0.16)) { state.funcionesRoute = destino }
+            }
         } label: {
             FuncionesTile(icon: icon, title: title, subtitle: subtitle, tint: tint)
         }

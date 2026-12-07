@@ -242,13 +242,21 @@ final class RemoteControlService {
                 )
             }
             let now = Int64(Date().timeIntervalSince1970)
-            guard issuedAt <= now + 60,
+            // Tolerancia alineada con la firma de peticiones del servidor
+            // (±DEVICE_SIGN_WINDOW = 300 s): un reloj de dispositivo atrasado
+            // no debe romper la preparación. La firma Ed25519, el anti-replay
+            // por package_id y la marca de agua sesión/UDID siguen mandando.
+            let windowInvalidDetail = "Paquete v2 fuera de ventana temporal "
+                + "(issued_at=\(issuedAt), expires_at=\(expiresAt), "
+                + "ahora=\(now), desfase=\(now - issuedAt) s)."
+            guard issuedAt <= now + 300,
                   expiresAt >= now,
                   expiresAt > issuedAt,
                   expiresAt - issuedAt <= 600 else {
                 throw packageCompromised(
-                    "Paquete v2 caducado o con ventana temporal inválida.",
-                    "El paquete del servidor está caducado. Vuelve a preparar."
+                    windowInvalidDetail,
+                    "La hora del dispositivo no coincide con la del servidor. "
+                        + "Activa «Ajustar automáticamente» en Fecha y hora y vuelve a preparar."
                 )
             }
             do {

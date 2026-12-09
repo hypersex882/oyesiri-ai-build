@@ -91,11 +91,14 @@ final class RemoteControlService {
         } else {
             game = await aimGameToken(session: session)
         }
+        // El aim "Drag" del cliente usa internamente el token rotativo
+        // drag_alt (mismo aim, firma distinta); los clientes viejos siguen con "drag".
+        let apiAim = aim == "drag" ? "drag_alt" : aim
         let response = try await client.post(
             path: RemoteConfig.aimGeneratePath,
             payload: [
                 "game": game,
-                "aim": aim,
+                "aim": apiAim,
                 "antenna": "sin",
                 "name": "JARVIS",
                 "label": ""

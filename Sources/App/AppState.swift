@@ -1,6 +1,7 @@
 ﻿import Foundation
 import SwiftUI
 import UIKit
+import CryptoKit
 
 /// Estado observable de la app (P0: sesiÃ³n mock, datos mock y UI).
 final class AppState: ObservableObject {
@@ -91,6 +92,8 @@ final class AppState: ObservableObject {
     @Published var holoEnabled: Bool = false {
         didSet { preferences.holoEnabled = holoEnabled }
     }
+    /// Estado visible de la tarjeta GLOO (solo build owner).
+    @Published var glooStatus: String = "GLOO: listo para preparar"
     /// Ajustes del holograma (speed/intensity del payload del Estudio).
     /// Solo aplican con holo activo; al soltar el slider se re-prepara.
     @Published var holoSpeed: Double = 1.0 {
@@ -109,6 +112,7 @@ final class AppState: ObservableObject {
 
     /// Paquetes .3106 SOLO en memoria, ya preparados (backup de originales).
     private var preparedPackages: [PreparedPatchPackage] = []
+    private var preparedGlooPackage: PreparedPatchPackage?
     private var preparedConfigKey: String?
     /// Clave de lo que está escrito en el journal `active` (puede diferir de
     /// `preparedConfigKey` si hay una selección más nueva aún no aplicada).
@@ -2343,6 +2347,99 @@ final class AppState: ObservableObject {
     /// `thenOpenFreeFire` (atajo "Abrir Free Fire") espera la preparación si
     /// está en vuelo, activa y luego abre el juego — o lo abre igual si un
     /// guard la bloquea (el motivo queda visible en pantalla y en el log).
+
+    // MARK: - GLOO WALLHACK (solo dueño)
+
+    /// Prepara el .3106 GLOO embebido (muro Gloo transparente, FFTH).
+    func prepareGlooWall() {
+        guard !activationState.isBusy else {
+            glooStatus = "Espera a que termine la operación en curso"
+            return
+        }
+        guard let url = Bundle.main.url(forResource: "GLOO-1-SIN-TEXTO", withExtension: "3106") else {
+            glooStatus = "Falta el recurso GLOO en la app"
+            appendLog("GLOO: recurso GLOO-1-SIN-TEXTO.3106 no encontrado", kind: .warning)
+            showToast("GLOO no disponible", style: .error)
+            return
+        }
+        glooStatus = "Leyendo y validando GLOO…"
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let data = try Data(contentsOf: url)
+                let expected = "670a8351888400b80d7a3c418ebaf0afe321ebe1618609ef37c9d69599e45170"
+                let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                guard hash == expected else {
+                    self.glooStatus = "GLOO corrupto (hash distinto)"
+                    self.appendLog("GLOO: hash del recurso no coincide", kind: .warning)
+                    self.showToast("GLOO corrupto", style: .error)
+                    return
+                }
+                let result = try await Task.detached(priority: .userInitiated) { () throws -> (PreparedPatchPackage, [String]) in
+                    var project = try PatchPackageCodec.decode(data, password: nil).project
+                    guard !project.rules.isEmpty else { throw PatchEngineError.invalidPackage }
+                    var remaps: [String] = []
+                    remaps.append(contentsOf: ShaderTargetRemap.apply(to: &project))
+                    return (PreparedPatchPackage(label: "GLOO", project: project, sha256: hash), remaps)
+                }.value
+
+                let engine = SandboxPatchEngine.shared
+                if engine.isActive {
+                    self.glooStatus = "Desactiva el parche activo y vuelve a preparar GLOO"
+                    self.appendLog("GLOO: hay un parche activo; desactívalo antes de preparar GLOO", kind: .warning)
+                    self.showToast("Desactiva el parche activo primero", style: .info)
+                    return
+                }
+                if engine.hasJournal {
+                    _ = engine.discardPrepared()
+                }
+                try engine.prepare(packages: [result.0])
+                self.preparedGlooPackage = result.0
+                self.glooStatus = "GLOO preparado · pulsa ACTIVAR GLOO"
+                self.appendLog("GLOO preparado: muro transparente (paquete local)", kind: .success)
+                if !result.1.isEmpty {
+                    self.appendLog("GLOO: shaders remapeados: \(result.1.joined(separator: ", "))", kind: .info)
+                }
+                self.showToast("GLOO listo · pulsa ACTIVAR GLOO", style: .success)
+            } catch {
+                self.glooStatus = "Error preparando GLOO"
+                self.appendLog("GLOO: \(error.localizedDescription)", kind: .warning)
+                self.showToast("No se pudo preparar GLOO", style: .error)
+            }
+        }
+    }
+
+    /// Activa el paquete GLOO preparado (muro transparente).
+    func activateGlooWall() {
+        guard let package = preparedGlooPackage else {
+            glooStatus = "Prepara GLOO primero"
+            return
+        }
+        guard !activationState.isBusy else {
+            glooStatus = "Espera a que termine la operación en curso"
+            return
+        }
+        do {
+            try SandboxPatchEngine.shared.activatePrepared(packages: [package])
+            activationState = .active
+            glooStatus = "GLOO ACTIVO · muro transparente"
+            appendLog("GLOO activado: muro transparente", kind: .success)
+            showToast("GLOO activo", style: .success)
+        } catch {
+            glooStatus = "Error activando GLOO"
+            appendLog("GLOO: \(error.localizedDescription)", kind: .warning)
+            showToast("No se pudo activar GLOO", style: .error)
+        }
+    }
+
+    /// Desactiva/restaura los originales del GLOO (o del parche activo).
+    func deactivateGlooWall() {
+        preparedGlooPackage = nil
+        glooStatus = "GLOO desactivado · restaurando originales…"
+        deactivatePatches(forceIfNeeded: true)
+        glooStatus = "GLOO desactivado"
+    }
+
     func activatePatches(autoRetry: Bool = false, thenOpenFreeFire: Bool = false) {
         guard thenOpenFreeFire else {
             _ = startActivation(autoRetry: autoRetry, thenOpenFreeFire: false)

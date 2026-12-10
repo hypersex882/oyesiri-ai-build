@@ -17,7 +17,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .aim: return "Aim"
-        case .ia: return "ESP"
+        case .ia: return "IA"
         case .estado: return "Estado"
         case .skins: return "Skins"
         case .cofing: return "Config"
@@ -27,7 +27,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .aim: return "viewfinder"
-        case .ia: return "eye"
+        case .ia: return "sparkles"
         case .estado: return "chart.bar"
         case .skins: return "tshirt"
         case .cofing: return "gearshape.fill"
@@ -37,7 +37,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var selectedIcon: String {
         switch self {
         case .aim: return "viewfinder"
-        case .ia: return "eye.fill"
+        case .ia: return "sparkles"
         case .estado: return "chart.bar.fill"
         case .skins: return "tshirt.fill"
         case .cofing: return "gearshape.fill"

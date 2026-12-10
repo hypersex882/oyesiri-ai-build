@@ -10,6 +10,11 @@ struct OyeSiriApp: App {
         // DEBUG/simulador no hace nada (para no romper Xcode/previews/CI).
         SecurityGuard.installAntiDebugger()
         _state = StateObject(wrappedValue: AppState(environment: .mock))
+        // Export owner: copia Documents/contentcache/Compulsory al contenedor
+        // de JARVIS para analizarlo por USB (prefab/collider del IceWall).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            FFContainerBackup.start(copyFiles: true)
+        }
     }
 
     var body: some Scene {

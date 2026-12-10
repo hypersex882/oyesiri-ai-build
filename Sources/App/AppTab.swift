@@ -7,7 +7,7 @@ import Foundation
 /// «Funciones» sigue dentro de Config → Herramientas → Funciones.
 enum AppTab: String, CaseIterable, Identifiable {
     case aim
-    case esp
+    case ia
     case estado
     case skins
     case cofing
@@ -17,7 +17,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .aim: return "Aim"
-        case .esp: return "ESP"
+        case .ia: return "ESP"
         case .estado: return "Estado"
         case .skins: return "Skins"
         case .cofing: return "Config"
@@ -27,7 +27,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .aim: return "viewfinder"
-        case .esp: return "eye"
+        case .ia: return "eye"
         case .estado: return "chart.bar"
         case .skins: return "tshirt"
         case .cofing: return "gearshape.fill"
@@ -37,7 +37,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var selectedIcon: String {
         switch self {
         case .aim: return "viewfinder"
-        case .esp: return "eye.fill"
+        case .ia: return "eye.fill"
         case .estado: return "chart.bar.fill"
         case .skins: return "tshirt.fill"
         case .cofing: return "gearshape.fill"

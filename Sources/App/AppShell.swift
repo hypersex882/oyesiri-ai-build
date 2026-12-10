@@ -71,10 +71,9 @@ struct AppShell: View {
             StatsView()
         case .skins:
             SkinsView()
-        case .esp:
-            // 0.10.23: la pestaña ESP ocupa el hueco de Funciones. Las
-            // herramientas de mantenimiento viven ahora en Config → Herramientas.
-            ESPView()
+        case .ia:
+            // 0.10.38: la pestaña IA sustituye a ESP.
+            CopilotView()
         case .cofing:
             ConfigView()
         }
